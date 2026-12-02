@@ -663,9 +663,8 @@ const char* WIFI_SSID = "YOUR_WIFI_SSID";
 const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
 
 const int LED_PIN = 2;
-bool ledState = false;
-bool ledBlinking = false;
-unsigned long lastBlinkMs = 0;
+volatile bool ledState = false;
+volatile bool ledBlinking = false;
 const unsigned long BLINK_INTERVAL_MS = 500;
 
 // Terikat ketat pada 1 alat & profil hardware tertentu
@@ -711,29 +710,34 @@ void reportOtaStatus(int rolloutId, const char* status, int pct, bool healthOk, 
   http.end();
 }
 
-void performOtaUpdate(int rolloutId, const char* firmwareUrl) {
+void performOtaUpdate(int rolloutId, const char* firmwareUrl, size_t expectedSize = 0) {
   reportOtaStatus(rolloutId, "DOWNLOADING", 10, true);
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
+  http.useHTTP10(true);
   if (!http.begin(client, firmwareUrl)) {
     reportOtaStatus(rolloutId, "FAILED", 0, false, "HTTP begin failed");
     return;
   }
   http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
+  http.addHeader("Accept-Encoding", "identity");
   if (http.GET() != HTTP_CODE_OK) {
     reportOtaStatus(rolloutId, "FAILED", 0, false, "Firmware download failed");
     http.end();
     return;
   }
   int len = http.getSize();
-  if (len <= 0 || !Update.begin(len)) {
-    reportOtaStatus(rolloutId, "FAILED", 0, false, "Update.begin failed");
+  size_t updateSize = (len > 0) ? (size_t)len : (expectedSize > 0 ? expectedSize : UPDATE_SIZE_UNKNOWN);
+  if (!Update.begin(updateSize)) {
+    reportOtaStatus(rolloutId, "FAILED", 0, false, Update.errorString());
     http.end();
     return;
   }
   reportOtaStatus(rolloutId, "FLASHING", 50, true);
-  if (Update.writeStream(*http.getStreamPtr()) != (size_t)len || !Update.end() || !Update.isFinished()) {
+  size_t written = Update.writeStream(*http.getStreamPtr());
+  if ((updateSize != UPDATE_SIZE_UNKNOWN && written != updateSize) ||
+      !Update.end(updateSize == UPDATE_SIZE_UNKNOWN) || !Update.isFinished()) {
     reportOtaStatus(rolloutId, "FAILED", 85, false, Update.errorString());
     Update.abort();
     http.end();
@@ -759,9 +763,8 @@ void checkOta() {
     StaticJsonDocument<1024> res;
     if (deserializeJson(res, http.getString()) == DeserializationError::Ok && (res["update_available"] | false)) {
       JsonObject m = res["manifest"].as<JsonObject>();
-      int rid = m["rollout_id"] | 0;
       const char* url = m["download_url"] | "";
-      if (strlen(url) > 0) { http.end(); performOtaUpdate(rid, url); return; }
+      if (strlen(url) > 0) { http.end(); performOtaUpdate(m["rollout_id"] | 0, url, m["size_bytes"] | 0); return; }
     }
   }
   http.end();
@@ -774,21 +777,33 @@ void onWsEvent(WStype_t type, uint8_t* payload, size_t length) {
   StaticJsonDocument<512> doc;
   if (deserializeJson(doc, payload, length)) return;
   const char* t = doc["type"] | "";
+  if (strcmp(t, "connection.ready") == 0 || strcmp(t, "ota.up_to_date") == 0 ||
+      strcmp(t, "ota.status_ack") == 0 || strcmp(t, "led.status") == 0 || strcmp(t, "error") == 0) return;
   if (strcmp(t, "ota.manifest") == 0) {
     JsonObject m = doc["payload"].as<JsonObject>();
     const char* url = m["download_url"] | "";
-    if (strlen(url) > 0) performOtaUpdate(m["rollout_id"] | 0, url);
+    if (strlen(url) > 0) performOtaUpdate(m["rollout_id"] | 0, url, m["size_bytes"] | 0);
+  }
+}
+
+void blinkTask(void* pv) {
+  while (true) {
+    if (ledBlinking) setLed(!ledState);
+    vTaskDelay(pdMS_TO_TICKS(BLINK_INTERVAL_MS));
   }
 }
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTimeout(50);
   pinMode(LED_PIN, OUTPUT);
+  xTaskCreate(blinkTask, "blinkTask", 2048, NULL, 1, NULL);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   while (WiFi.status() != WL_CONNECTED) delay(500);
   Serial.printf("[WiFi] CONNECTED IP: %s\\n", WiFi.localIP().toString().c_str());
 
   esp_ota_mark_app_valid_cancel_rollback();
+  Serial.printf("[OTA] Active partition: %s\\n", esp_ota_get_running_partition()->label);
   otaPrefs.begin("ota", false);
   int pid = otaPrefs.getInt("pending_id", 0);
   if (pid > 0) { otaPrefs.remove("pending_id"); reportOtaStatus(pid, "COMPLETED", 100, true); }
@@ -804,15 +819,12 @@ void setup() {
 
 void loop() {
   wsOta.loop();
-  if (ledBlinking && millis() - lastBlinkMs >= BLINK_INTERVAL_MS) {
-    lastBlinkMs = millis();
-    setLed(!ledState);
-  }
   if (Serial.available()) {
     String cmd = Serial.readStringUntil('\\n'); cmd.trim(); cmd.toUpperCase();
     if (cmd == "ON") { ledBlinking = false; setLed(true); }
     else if (cmd == "OFF") { ledBlinking = false; setLed(false); }
-    else if (cmd == "KEDIP") { ledBlinking = true; lastBlinkMs = millis(); }
+    else if (cmd == "KEDIP" || cmd == "KEDIP2" || cmd == "BLINK") { ledBlinking = true; setLed(true); }
+    else if (cmd == "STATUS") { Serial.printf("[OTA] Active partition: %s\\n", esp_ota_get_running_partition()->label); }
   }
 }`;
 
@@ -2197,6 +2209,38 @@ curl -X POST ${origin}/api/http/ota/status \\
             ? cirkitSimulationCode
             : curlOtaCode}
         </pre>
+
+        <div className="mt-4 p-4 bg-surface-2 border border-line rounded-[6px] space-y-2">
+          <p className="text-xs font-semibold text-ink">
+            Catatan Perbaikan &amp; Checklist Dual-OTA ESP32 (Verified Production)
+          </p>
+          <ul className="text-[11.5px] text-muted space-y-1 list-disc pl-4 leading-relaxed">
+            <li>
+              <strong className="text-ink">Auto-Compile .ino -&gt; .bin Server:</strong> Memakai{" "}
+              <code>arduino-cli</code> + core <code>esp32:esp32</code> di <code>/opt/arduino</code> agar menghasilkan binary ELF ESP32 asli (~1.1 MB), bukan packager teks.
+            </li>
+            <li>
+              <strong className="text-ink">Partition Scheme Wajib OTA:</strong> Di Arduino IDE pilih{" "}
+              <code>ESP32 Dev Module</code> -&gt; <code>Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)</code> agar partisi bergantian <code>app0</code> &lt;-&gt; <code>app1</code> aktif.
+            </li>
+            <li>
+              <strong className="text-ink">Fix Chunked Download (-1 bytes):</strong> ESP32 memakai{" "}
+              <code>http.useHTTP10(true)</code> + <code>Accept-Encoding: identity</code> serta fallback{" "}
+              <code>size_bytes</code> dari payload <code>ota.manifest</code> saat <code>http.getSize() == -1</code>.
+            </li>
+            <li>
+              <strong className="text-ink">Konfirmasi Boot Pasca-Reboot:</strong> <code>rollout_id</code> disimpan di{" "}
+              <code>Preferences</code> sebelum <code>ESP.restart()</code>, lalu mengirim <code>COMPLETED (100%)</code> setelah{" "}
+              <code>esp_ota_mark_app_valid_cancel_rollback()</code> sukses.
+            </li>
+            <li>
+              <strong className="text-ink">Simulasi vs Alat Asli &amp; LED Kedip:</strong>{" "}
+              <code>HTTP_SIMULATOR</code> tidak lagi menimpa <code>firmware_version</code> perangkat asli; mode{" "}
+              <code>KEDIP</code> berjalan via FreeRTOS <code>blinkTask</code> dan mengabaikan frame{" "}
+              <code>ota.status_ack</code> / <code>led.status</code>.
+            </li>
+          </ul>
+        </div>
       </div>
     </div>
   );
