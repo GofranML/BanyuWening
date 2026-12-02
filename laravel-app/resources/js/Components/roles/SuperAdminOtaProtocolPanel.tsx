@@ -652,7 +652,6 @@ export function SuperAdminOtaProtocolPanel({
 
   const esp32OtaCode = `#include <WiFi.h>
 #include <WiFiClientSecure.h>
-#include <WebSocketsClient_Generic.h>
 #include <HTTPClient.h>
 #include <Update.h>
 #include <ArduinoJson.h>
@@ -666,18 +665,15 @@ const int LED_PIN = 2;
 volatile bool ledState = false;
 volatile bool ledBlinking = false;
 const unsigned long BLINK_INTERVAL_MS = 500;
+const unsigned long OTA_POLL_INTERVAL_MS = 10000;
 
 // Terikat ketat pada 1 alat & profil hardware tertentu
 const char* DEVICE_CODE      = "${sampleCode}";
 const char* HARDWARE_PROFILE = "${sampleHw}";
 const char* DEVICE_TOKEN     = "${sampleToken}";
-const char* WS_HOST          = "${wsMeta.host}";
-const uint16_t WS_PORT       = ${wsMeta.port};
-const char* WS_PATH          = "/ws/ota";
 const char* OTA_CHECK_URL    = "${origin}/api/http/ota/check";
 const char* OTA_STATUS_URL   = "${origin}/api/http/ota/status";
 
-WebSocketsClient wsOta;
 Preferences otaPrefs;
 
 void setLed(bool on) {
@@ -686,10 +682,10 @@ void setLed(bool on) {
   Serial.printf("[LED] D2 (GPIO %d) -> %s\\n", LED_PIN, ledState ? "ON" : "OFF");
 }
 
-void reportOtaStatus(int rolloutId, const char* status, int pct, bool healthOk, const char* err = nullptr) {
-  StaticJsonDocument<256> doc;
-  doc["type"] = "ota.status";
+void reportOtaStatus(int rolloutId, const char* status, int pct, bool healthOk, const char* err = nullptr, const char* toVersion = nullptr) {
+  StaticJsonDocument<320> doc;
   doc["rollout_id"] = rolloutId;
+  if (toVersion && strlen(toVersion) > 0) doc["to_version"] = toVersion;
   doc["status"] = status;
   doc["progress_pct"] = pct;
   doc["active_partition"] = esp_ota_get_running_partition()->label;
@@ -698,92 +694,101 @@ void reportOtaStatus(int rolloutId, const char* status, int pct, bool healthOk, 
 
   String body;
   serializeJson(doc, body);
-  if (wsOta.isConnected()) { wsOta.sendTXT(body); return; }
 
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
+  http.setTimeout(10000);
   if (!http.begin(client, OTA_STATUS_URL)) return;
   http.addHeader("Content-Type", "application/json");
   http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
+  http.addHeader("X-Device-Token", DEVICE_TOKEN);
   http.POST(body);
   http.end();
 }
 
-void performOtaUpdate(int rolloutId, const char* firmwareUrl, size_t expectedSize = 0) {
-  reportOtaStatus(rolloutId, "DOWNLOADING", 10, true);
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.useHTTP10(true);
-  if (!http.begin(client, firmwareUrl)) {
-    reportOtaStatus(rolloutId, "FAILED", 0, false, "HTTP begin failed");
-    return;
-  }
-  http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
-  http.addHeader("Accept-Encoding", "identity");
-  if (http.GET() != HTTP_CODE_OK) {
-    reportOtaStatus(rolloutId, "FAILED", 0, false, "Firmware download failed");
-    http.end();
-    return;
-  }
-  int len = http.getSize();
-  size_t updateSize = (len > 0) ? (size_t)len : (expectedSize > 0 ? expectedSize : UPDATE_SIZE_UNKNOWN);
+void performOtaUpdate(int rolloutId, const char* firmwareUrl, size_t expectedSize = 0, const char* toVersion = nullptr) {
+  reportOtaStatus(rolloutId, "DOWNLOADING", 10, true, nullptr, toVersion);
+  size_t updateSize = expectedSize > 0 ? expectedSize : UPDATE_SIZE_UNKNOWN;
   if (!Update.begin(updateSize)) {
-    reportOtaStatus(rolloutId, "FAILED", 0, false, Update.errorString());
-    http.end();
+    reportOtaStatus(rolloutId, "FAILED", 0, false, Update.errorString(), toVersion);
     return;
   }
-  reportOtaStatus(rolloutId, "FLASHING", 50, true);
-  size_t written = Update.writeStream(*http.getStreamPtr());
-  if ((updateSize != UPDATE_SIZE_UNKNOWN && written != updateSize) ||
-      !Update.end(updateSize == UPDATE_SIZE_UNKNOWN) || !Update.isFinished()) {
-    reportOtaStatus(rolloutId, "FAILED", 85, false, Update.errorString());
+  reportOtaStatus(rolloutId, "FLASHING", 50, true, nullptr, toVersion);
+
+  const size_t CHUNK_SIZE = 65536;
+  uint8_t* chunkBuf = (uint8_t*)malloc(CHUNK_SIZE);
+  if (!chunkBuf) { Update.abort(); return; }
+
+  size_t written = 0;
+  bool ok = true;
+  while (written < updateSize) {
+    size_t chunkEnd = min(written + CHUNK_SIZE - 1, updateSize - 1);
+    size_t chunkTarget = (chunkEnd - written) + 1;
+    bool chunkOk = false;
+    for (int attempt = 1; attempt <= 5 && !chunkOk; attempt++) {
+      WiFiClientSecure client; client.setInsecure();
+      HTTPClient http; http.useHTTP10(true); http.setTimeout(15000);
+      if (!http.begin(client, firmwareUrl)) { delay(800); continue; }
+      http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
+      http.addHeader("X-Device-Token", DEVICE_TOKEN);
+      http.addHeader("Accept-Encoding", "identity");
+      http.addHeader("Range", String("bytes=") + String((unsigned long)written) + "-" + String((unsigned long)chunkEnd));
+      int code = http.GET();
+      if (code != HTTP_CODE_PARTIAL_CONTENT && code != HTTP_CODE_OK) { http.end(); delay(800); continue; }
+      WiFiClient* stream = http.getStreamPtr();
+      size_t chunkRead = 0; unsigned long lastMs = millis();
+      while (chunkRead < chunkTarget) {
+        size_t avail = stream->available();
+        if (avail > 0) {
+          int len = stream->readBytes(chunkBuf + chunkRead, min(avail, chunkTarget - chunkRead));
+          if (len > 0) { chunkRead += len; lastMs = millis(); }
+        } else {
+          if (!http.connected() && stream->available() == 0) break;
+          if (millis() - lastMs > 10000) break;
+          delay(2);
+        }
+      }
+      http.end();
+      if (chunkRead == chunkTarget && Update.write(chunkBuf, chunkTarget) == chunkTarget) {
+        written += chunkTarget; chunkOk = true; delay(50);
+      } else { delay(800); }
+    }
+    if (!chunkOk) { ok = false; break; }
+  }
+  free(chunkBuf);
+
+  if (!ok || written != updateSize || !Update.end(false) || !Update.isFinished()) {
+    reportOtaStatus(rolloutId, "FAILED", 60, false, "Incomplete firmware write", toVersion);
     Update.abort();
-    http.end();
     return;
   }
-  http.end();
+
   otaPrefs.begin("ota", false);
   otaPrefs.putInt("pending_id", rolloutId);
+  if (toVersion && strlen(toVersion) > 0) otaPrefs.putString("pending_ver", toVersion);
   otaPrefs.end();
-  reportOtaStatus(rolloutId, "REBOOTING", 95, true);
+  reportOtaStatus(rolloutId, "REBOOTING", 95, true, nullptr, toVersion);
   delay(500);
   ESP.restart();
 }
 
 void checkOta() {
   if (WiFi.status() != WL_CONNECTED) return;
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
+  WiFiClientSecure client; client.setInsecure();
+  HTTPClient http; http.setTimeout(10000);
   if (!http.begin(client, OTA_CHECK_URL)) return;
   http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
+  http.addHeader("X-Device-Token", DEVICE_TOKEN);
   if (http.GET() == HTTP_CODE_OK) {
     StaticJsonDocument<1024> res;
     if (deserializeJson(res, http.getString()) == DeserializationError::Ok && (res["update_available"] | false)) {
       JsonObject m = res["manifest"].as<JsonObject>();
       const char* url = m["download_url"] | "";
-      if (strlen(url) > 0) { http.end(); performOtaUpdate(m["rollout_id"] | 0, url, m["size_bytes"] | 0); return; }
+      if (strlen(url) > 0) { http.end(); performOtaUpdate(m["rollout_id"] | 0, url, m["size_bytes"] | 0, m["version"] | ""); return; }
     }
   }
   http.end();
-}
-
-void onWsEvent(WStype_t type, uint8_t* payload, size_t length) {
-  if (type == WStype_CONNECTED) { Serial.println("[WS] Connected"); return; }
-  if (type == WStype_DISCONNECTED) { Serial.println("[WS] Disconnected"); return; }
-  if (type != WStype_TEXT) return;
-  StaticJsonDocument<512> doc;
-  if (deserializeJson(doc, payload, length)) return;
-  const char* t = doc["type"] | "";
-  if (strcmp(t, "connection.ready") == 0 || strcmp(t, "ota.up_to_date") == 0 ||
-      strcmp(t, "ota.status_ack") == 0 || strcmp(t, "led.status") == 0 || strcmp(t, "error") == 0) return;
-  if (strcmp(t, "ota.manifest") == 0) {
-    JsonObject m = doc["payload"].as<JsonObject>();
-    const char* url = m["download_url"] | "";
-    if (strlen(url) > 0) performOtaUpdate(m["rollout_id"] | 0, url, m["size_bytes"] | 0);
-  }
 }
 
 void blinkTask(void* pv) {
@@ -800,31 +805,29 @@ void setup() {
   xTaskCreate(blinkTask, "blinkTask", 2048, NULL, 1, NULL);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   while (WiFi.status() != WL_CONNECTED) delay(500);
-  Serial.printf("[WiFi] CONNECTED IP: %s\\n", WiFi.localIP().toString().c_str());
 
   esp_ota_mark_app_valid_cancel_rollback();
-  Serial.printf("[OTA] Active partition: %s\\n", esp_ota_get_running_partition()->label);
   otaPrefs.begin("ota", false);
   int pid = otaPrefs.getInt("pending_id", 0);
-  if (pid > 0) { otaPrefs.remove("pending_id"); reportOtaStatus(pid, "COMPLETED", 100, true); }
+  String pver = otaPrefs.getString("pending_ver", "");
+  if (pid > 0) { otaPrefs.remove("pending_id"); otaPrefs.remove("pending_ver"); reportOtaStatus(pid, "COMPLETED", 100, true, nullptr, pver.c_str()); }
   otaPrefs.end();
 
-  String hdr = String("Authorization: Bearer ") + DEVICE_TOKEN;
-  wsOta.setExtraHeaders(hdr.c_str());
-  wsOta.beginSSL(WS_HOST, WS_PORT, WS_PATH);
-  wsOta.onEvent(onWsEvent);
-  wsOta.setReconnectInterval(5000);
   checkOta();
 }
 
+unsigned long lastOtaPoll = 0;
 void loop() {
-  wsOta.loop();
+  if (WiFi.status() == WL_CONNECTED && millis() - lastOtaPoll >= OTA_POLL_INTERVAL_MS) {
+    lastOtaPoll = millis();
+    checkOta();
+  }
   if (Serial.available()) {
     String cmd = Serial.readStringUntil('\\n'); cmd.trim(); cmd.toUpperCase();
     if (cmd == "ON") { ledBlinking = false; setLed(true); }
     else if (cmd == "OFF") { ledBlinking = false; setLed(false); }
     else if (cmd == "KEDIP" || cmd == "KEDIP2" || cmd == "BLINK") { ledBlinking = true; setLed(true); }
-    else if (cmd == "STATUS") { Serial.printf("[OTA] Active partition: %s\\n", esp_ota_get_running_partition()->label); }
+    else if (cmd == "CHECK") { checkOta(); }
   }
 }`;
 
@@ -2212,36 +2215,36 @@ curl -X POST ${origin}/api/http/ota/status \\
 
         <div className="mt-4 p-4 bg-surface-2 border border-line rounded-[6px] space-y-2">
           <p className="text-xs font-semibold text-ink">
-            Catatan Perbaikan &amp; Checklist Dual-OTA ESP32 (Verified Production)
+            Catatan Perbaikan &amp; Checklist Dual-OTA ESP32 (HTTP Mode — Verified Production)
           </p>
           <ul className="text-[11.5px] text-muted space-y-1 list-disc pl-4 leading-relaxed">
             <li>
-              <strong className="text-ink">Auto-Compile .ino -&gt; .bin Server:</strong> Memakai{" "}
-              <code>arduino-cli</code> + core <code>esp32:esp32</code> di <code>/opt/arduino</code> agar menghasilkan binary ELF ESP32 asli (~1.1 MB), bukan packager teks.
+              <strong className="text-ink">Protokol HTTP Murni (Hemat ~45 KB RAM):</strong> Polling{" "}
+              <code>GET /api/http/ota/check</code> tiap 10s, unduh binary via{" "}
+              <code>GET /api/http/ota/download/&#123;version&#125;</code>, dan lapor progres via{" "}
+              <code>POST /api/http/ota/status</code> dengan header <code>Authorization</code> &amp; <code>X-Device-Token</code>.
             </li>
             <li>
-              <strong className="text-ink">Partition Scheme Wajib OTA:</strong> Di Arduino IDE pilih{" "}
+              <strong className="text-ink">Range 64 KB + HTTP/1.0 Anti-Chunked:</strong> Memakai{" "}
+              <code>http.useHTTP10(true)</code> + <code>Range: bytes=start-end</code> dalam buffer RAM 64 KB (retry 5x) agar tidak terkena header{" "}
+              <code>Transfer-Encoding: chunked</code> (<code>Update.write failed at 0</code>) maupun putus koneksi di tengah stream Cloudflare.
+            </li>
+            <li>
+              <strong className="text-ink">Auto-Compile .ino -&gt; .bin Server:</strong> Memakai{" "}
+              <code>arduino-cli</code> + core <code>esp32:esp32</code> di <code>/opt/arduino</code> agar menghasilkan binary ELF ESP32 asli (~1.1 MB).
+            </li>
+            <li>
+              <strong className="text-ink">Partition Scheme Wajib OTA:</strong> Pilih{" "}
               <code>ESP32 Dev Module</code> -&gt; <code>Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)</code> agar partisi bergantian <code>app0</code> &lt;-&gt; <code>app1</code> aktif.
             </li>
             <li>
-              <strong className="text-ink">Fix Chunked Download (-1 bytes):</strong> ESP32 memakai{" "}
-              <code>http.useHTTP10(true)</code> + <code>Accept-Encoding: identity</code> serta fallback{" "}
-              <code>size_bytes</code> dari payload <code>ota.manifest</code> saat <code>http.getSize() == -1</code>.
-            </li>
-            <li>
-              <strong className="text-ink">Konfirmasi Boot Pasca-Reboot:</strong> <code>rollout_id</code> disimpan di{" "}
-              <code>Preferences</code> sebelum <code>ESP.restart()</code>, lalu mengirim <code>COMPLETED (100%)</code> setelah{" "}
-              <code>esp_ota_mark_app_valid_cancel_rollback()</code> sukses.
-            </li>
-            <li>
-              <strong className="text-ink">Simulasi vs Alat Asli &amp; LED Kedip:</strong>{" "}
-              <code>HTTP_SIMULATOR</code> tidak lagi menimpa <code>firmware_version</code> perangkat asli; mode{" "}
-              <code>KEDIP</code> berjalan via FreeRTOS <code>blinkTask</code> dan mengabaikan frame{" "}
-              <code>ota.status_ack</code> / <code>led.status</code>.
+              <strong className="text-ink">Anti Ping-Pong Downgrade &amp; Konfirmasi Reboot:</strong>{" "}
+              <code>checkForDevice()</code> hanya memilih rilis aktif paling baru (tidak fallback ke versi lama), dan{" "}
+              <code>Preferences</code> mengirim <code>COMPLETED (100%)</code> setelah <code>esp_ota_mark_app_valid_cancel_rollback()</code> sukses.
             </li>
           </ul>
         </div>
-      </div>
+        </div>
     </div>
   );
 }
