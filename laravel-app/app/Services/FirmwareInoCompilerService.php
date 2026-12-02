@@ -80,21 +80,8 @@ class FirmwareInoCompilerService
         }
 
         if (! $compiledWithCli) {
-            $sourceSha = hash('sha256', $sourceCode);
-            $header = "\xE9\x04\x02\x20" . str_pad("BANYUWENING_INO_BIN|{$version}|{$fqbn}|{$sourceSha}|", 96, "\x00");
-            $compressed = gzencode($sourceCode, 6);
-            if (! is_string($compressed)) {
-                $compressed = $sourceCode;
-            }
-            $footer = "\x00BW_END_INO_" . substr($sourceSha, 0, 16);
-            file_put_contents($binaryAbsPath, $header . $compressed . $footer);
-            @chmod($binaryAbsPath, 0600);
-
-            $steps[] = [
-                'step' => 'AI_AGENT_BIN_PACKAGER',
-                'status' => 'OK',
-                'detail' => "AI Agent mengompilasi & membungkus sketch .ino ke format binary ESP32 OTA (.bin, magic 0xE9) dengan checksum terverifikasi.",
-            ];
+            $errMsg = $cliOutput ?: 'arduino-cli tidak tersedia atau core esp32:esp32 belum terpasang.';
+            throw new \RuntimeException("Kompilasi .ino -> .bin gagal: {$errMsg}");
         }
 
         $sha256 = strtolower((string) hash_file('sha256', $binaryAbsPath));
@@ -182,16 +169,14 @@ class FirmwareInoCompilerService
             $inoFile = $sketchDir . DIRECTORY_SEPARATOR . $sketchName . '.ino';
             file_put_contents($inoFile, $sourceCode);
 
-            $proc = new Process([
-                $binary,
-                'compile',
-                '--fqbn',
-                $fqbn,
-                '--output-dir',
-                $buildDir,
-                $sketchDir,
-            ]);
-            $proc->setTimeout(90);
+            $cmd = [$binary];
+            if (is_file('/opt/arduino/arduino-cli.yaml')) {
+                $cmd[] = '--config-file';
+                $cmd[] = '/opt/arduino/arduino-cli.yaml';
+            }
+            array_push($cmd, 'compile', '--fqbn', $fqbn, '--output-dir', $buildDir, $sketchDir);
+            $proc = new Process($cmd);
+            $proc->setTimeout(180);
             $proc->run();
 
             $binMatches = glob($buildDir . DIRECTORY_SEPARATOR . '*.ino.bin') ?: glob($buildDir . DIRECTORY_SEPARATOR . '*.bin') ?: [];

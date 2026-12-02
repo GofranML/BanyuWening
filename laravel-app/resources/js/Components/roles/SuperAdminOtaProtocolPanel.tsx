@@ -651,11 +651,22 @@ export function SuperAdminOtaProtocolPanel({
   ];
 
   const esp32OtaCode = `#include <WiFi.h>
-#include <WebSocketsClient.h>
+#include <WiFiClientSecure.h>
+#include <WebSocketsClient_Generic.h>
 #include <HTTPClient.h>
 #include <Update.h>
 #include <ArduinoJson.h>
+#include <Preferences.h>
 #include "esp_ota_ops.h"
+
+const char* WIFI_SSID = "YOUR_WIFI_SSID";
+const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
+
+const int LED_PIN = 2;
+bool ledState = false;
+bool ledBlinking = false;
+unsigned long lastBlinkMs = 0;
+const unsigned long BLINK_INTERVAL_MS = 500;
 
 // Terikat ketat pada 1 alat & profil hardware tertentu
 const char* DEVICE_CODE      = "${sampleCode}";
@@ -663,10 +674,18 @@ const char* HARDWARE_PROFILE = "${sampleHw}";
 const char* DEVICE_TOKEN     = "${sampleToken}";
 const char* WS_HOST          = "${wsMeta.host}";
 const uint16_t WS_PORT       = ${wsMeta.port};
+const char* WS_PATH          = "/ws/ota";
 const char* OTA_CHECK_URL    = "${origin}/api/http/ota/check";
 const char* OTA_STATUS_URL   = "${origin}/api/http/ota/status";
 
 WebSocketsClient wsOta;
+Preferences otaPrefs;
+
+void setLed(bool on) {
+  ledState = on;
+  digitalWrite(LED_PIN, ledState ? HIGH : LOW);
+  Serial.printf("[LED] D2 (GPIO %d) -> %s\\n", LED_PIN, ledState ? "ON" : "OFF");
+}
 
 void reportOtaStatus(int rolloutId, const char* status, int pct, bool healthOk, const char* err = nullptr) {
   StaticJsonDocument<256> doc;
@@ -682,12 +701,119 @@ void reportOtaStatus(int rolloutId, const char* status, int pct, bool healthOk, 
   serializeJson(doc, body);
   if (wsOta.isConnected()) { wsOta.sendTXT(body); return; }
 
+  WiFiClientSecure client;
+  client.setInsecure();
   HTTPClient http;
-  http.begin(OTA_STATUS_URL);
+  if (!http.begin(client, OTA_STATUS_URL)) return;
   http.addHeader("Content-Type", "application/json");
   http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
   http.POST(body);
   http.end();
+}
+
+void performOtaUpdate(int rolloutId, const char* firmwareUrl) {
+  reportOtaStatus(rolloutId, "DOWNLOADING", 10, true);
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  if (!http.begin(client, firmwareUrl)) {
+    reportOtaStatus(rolloutId, "FAILED", 0, false, "HTTP begin failed");
+    return;
+  }
+  http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
+  if (http.GET() != HTTP_CODE_OK) {
+    reportOtaStatus(rolloutId, "FAILED", 0, false, "Firmware download failed");
+    http.end();
+    return;
+  }
+  int len = http.getSize();
+  if (len <= 0 || !Update.begin(len)) {
+    reportOtaStatus(rolloutId, "FAILED", 0, false, "Update.begin failed");
+    http.end();
+    return;
+  }
+  reportOtaStatus(rolloutId, "FLASHING", 50, true);
+  if (Update.writeStream(*http.getStreamPtr()) != (size_t)len || !Update.end() || !Update.isFinished()) {
+    reportOtaStatus(rolloutId, "FAILED", 85, false, Update.errorString());
+    Update.abort();
+    http.end();
+    return;
+  }
+  http.end();
+  otaPrefs.begin("ota", false);
+  otaPrefs.putInt("pending_id", rolloutId);
+  otaPrefs.end();
+  reportOtaStatus(rolloutId, "REBOOTING", 95, true);
+  delay(500);
+  ESP.restart();
+}
+
+void checkOta() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  if (!http.begin(client, OTA_CHECK_URL)) return;
+  http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
+  if (http.GET() == HTTP_CODE_OK) {
+    StaticJsonDocument<1024> res;
+    if (deserializeJson(res, http.getString()) == DeserializationError::Ok && (res["update_available"] | false)) {
+      JsonObject m = res["manifest"].as<JsonObject>();
+      int rid = m["rollout_id"] | 0;
+      const char* url = m["download_url"] | "";
+      if (strlen(url) > 0) { http.end(); performOtaUpdate(rid, url); return; }
+    }
+  }
+  http.end();
+}
+
+void onWsEvent(WStype_t type, uint8_t* payload, size_t length) {
+  if (type == WStype_CONNECTED) { Serial.println("[WS] Connected"); return; }
+  if (type == WStype_DISCONNECTED) { Serial.println("[WS] Disconnected"); return; }
+  if (type != WStype_TEXT) return;
+  StaticJsonDocument<512> doc;
+  if (deserializeJson(doc, payload, length)) return;
+  const char* t = doc["type"] | "";
+  if (strcmp(t, "ota.manifest") == 0) {
+    JsonObject m = doc["payload"].as<JsonObject>();
+    const char* url = m["download_url"] | "";
+    if (strlen(url) > 0) performOtaUpdate(m["rollout_id"] | 0, url);
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED_PIN, OUTPUT);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  while (WiFi.status() != WL_CONNECTED) delay(500);
+  Serial.printf("[WiFi] CONNECTED IP: %s\\n", WiFi.localIP().toString().c_str());
+
+  esp_ota_mark_app_valid_cancel_rollback();
+  otaPrefs.begin("ota", false);
+  int pid = otaPrefs.getInt("pending_id", 0);
+  if (pid > 0) { otaPrefs.remove("pending_id"); reportOtaStatus(pid, "COMPLETED", 100, true); }
+  otaPrefs.end();
+
+  String hdr = String("Authorization: Bearer ") + DEVICE_TOKEN;
+  wsOta.setExtraHeaders(hdr.c_str());
+  wsOta.beginSSL(WS_HOST, WS_PORT, WS_PATH);
+  wsOta.onEvent(onWsEvent);
+  wsOta.setReconnectInterval(5000);
+  checkOta();
+}
+
+void loop() {
+  wsOta.loop();
+  if (ledBlinking && millis() - lastBlinkMs >= BLINK_INTERVAL_MS) {
+    lastBlinkMs = millis();
+    setLed(!ledState);
+  }
+  if (Serial.available()) {
+    String cmd = Serial.readStringUntil('\\n'); cmd.trim(); cmd.toUpperCase();
+    if (cmd == "ON") { ledBlinking = false; setLed(true); }
+    else if (cmd == "OFF") { ledBlinking = false; setLed(false); }
+    else if (cmd == "KEDIP") { ledBlinking = true; lastBlinkMs = millis(); }
+  }
 }`;
 
   const cirkitSimulationCode = `// ============================================================================

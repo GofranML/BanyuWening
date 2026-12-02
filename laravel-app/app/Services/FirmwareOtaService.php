@@ -587,12 +587,14 @@ class FirmwareOtaService
             $updates['boot_health_ok'] = true;
             $updates['completed_at'] = now();
 
-            $device->update([
-                'firmware_version' => $rollout->to_version,
-                'status' => 'ONLINE',
-                'transport_protocol' => $normalizedTransport,
-                'last_heartbeat_at' => now(),
-            ]);
+            if ($normalizedTransport !== 'HTTP_SIMULATOR') {
+                $device->update([
+                    'firmware_version' => $rollout->to_version,
+                    'status' => 'ONLINE',
+                    'transport_protocol' => $normalizedTransport,
+                    'last_heartbeat_at' => now(),
+                ]);
+            }
         } elseif ($status === 'ROLLED_BACK') {
             $updates['boot_health_ok'] = false;
             $updates['rolled_back_at'] = now();

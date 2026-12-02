@@ -501,6 +501,16 @@ class WebSocketServeCommand extends Command
 
                 $statusData = is_array($msg['payload'] ?? null) ? $msg['payload'] : $msg;
                 $rollout = $otaService->recordDeviceStatus($device, $statusData, 'WEBSOCKET');
+                $this->line("[OTA] {$device->device_code} rollout=#" . ($rollout?->id ?? '?') . " status=" . ($rollout?->status ?? '?') . " pct=" . ($rollout?->progress_pct ?? 0) . "% part=" . ($rollout?->active_partition ?? '-'));
+                Log::info('WS OTA status', [
+                    'device_code' => $device->device_code,
+                    'rollout_id' => $rollout?->id,
+                    'status' => $rollout?->status,
+                    'progress_pct' => $rollout?->progress_pct,
+                    'active_partition' => $rollout?->active_partition,
+                    'boot_health_ok' => $rollout?->boot_health_ok,
+                    'error_message' => $rollout?->error_message,
+                ]);
                 $this->sendJson($id, [
                     'type' => 'ota.status_ack',
                     'protocol' => 'banyuwening.ota.v1',
