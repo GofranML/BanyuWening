@@ -773,20 +773,27 @@ void performOtaUpdate(int rolloutId, const char* firmwareUrl, size_t expectedSiz
   ESP.restart();
 }
 
+int consecutiveCheckFailures = 0;
+
 void checkOta() {
   if (WiFi.status() != WL_CONNECTED) return;
-  WiFiClientSecure client; client.setInsecure();
-  HTTPClient http; http.setTimeout(10000);
+  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(15);
+  HTTPClient http; http.useHTTP10(true); http.setTimeout(15000);
   if (!http.begin(client, OTA_CHECK_URL)) return;
   http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
   http.addHeader("X-Device-Token", DEVICE_TOKEN);
-  if (http.GET() == HTTP_CODE_OK) {
+  int code = http.GET();
+  if (code == HTTP_CODE_OK) {
+    consecutiveCheckFailures = 0;
     StaticJsonDocument<1024> res;
     if (deserializeJson(res, http.getString()) == DeserializationError::Ok && (res["update_available"] | false)) {
       JsonObject m = res["manifest"].as<JsonObject>();
       const char* url = m["download_url"] | "";
       if (strlen(url) > 0) { http.end(); performOtaUpdate(m["rollout_id"] | 0, url, m["size_bytes"] | 0, m["version"] | ""); return; }
     }
+  } else if (++consecutiveCheckFailures >= 3) {
+    consecutiveCheckFailures = 0;
+    WiFi.disconnect(false); WiFi.reconnect();
   }
   http.end();
 }
@@ -2236,6 +2243,11 @@ curl -X POST ${origin}/api/http/ota/status \\
             <li>
               <strong className="text-ink">Partition Scheme Wajib OTA:</strong> Pilih{" "}
               <code>ESP32 Dev Module</code> -&gt; <code>Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)</code> agar partisi bergantian <code>app0</code> &lt;-&gt; <code>app1</code> aktif.
+            </li>
+            <li>
+              <strong className="text-ink">Auto-Recovery checkOta HTTP -1:</strong>{" "}
+              <code>client.setHandshakeTimeout(15)</code> + <code>http.useHTTP10(true)</code>, dan otomatis{" "}
+              <code>WiFi.reconnect()</code> jika <code>checkOta</code> gagal 3x berturut-turut.
             </li>
             <li>
               <strong className="text-ink">Anti Ping-Pong Downgrade &amp; Konfirmasi Reboot:</strong>{" "}
