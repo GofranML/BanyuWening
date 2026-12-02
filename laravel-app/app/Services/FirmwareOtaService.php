@@ -488,18 +488,19 @@ class FirmwareOtaService
             ];
         }
 
-        // Jika belum ada rollout manual, cek rilis aktif terbaru yang memang mengizinkan token alat & kompatibel
-        $authorizedRelease = FirmwareRelease::where('is_active', true)
+        // Jika belum ada rollout manual, hanya cek rilis aktif PALING BARU yang kompatibel (cegah ping-pong downgrade ke rilis lama)
+        $latestCompatible = FirmwareRelease::where('is_active', true)
             ->where('scan_status', 'CLEAN')
             ->latest('id')
             ->get()
             ->first(function (FirmwareRelease $r) use ($device) {
-                if ($r->version === $device->firmware_version) {
-                    return false;
-                }
                 $compat = $this->evaluateCompatibility($device, $r);
                 return $compat['can_install'];
             });
+
+        $authorizedRelease = ($latestCompatible && $latestCompatible->version !== $device->firmware_version)
+            ? $latestCompatible
+            : null;
 
         if ($authorizedRelease) {
             $rollout = FirmwareRollout::create([
