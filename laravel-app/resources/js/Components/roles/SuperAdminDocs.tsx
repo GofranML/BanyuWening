@@ -961,9 +961,14 @@ export function SuperAdminDocs({
           </div>
 
           <div className="p-4 bg-surface-2 rounded border border-line">
-            <div className="font-semibold text-ink mb-1">Dual-OTA ESP32 &amp; Rollback 60 Detik</div>
-            <p className="text-[12px] text-muted">
-              Protokol <code>banyuwening.ota.v1</code> (WS + HTTP Fallback <code>/api/http/ota/*</code>) mengirim signed manifest HMAC-SHA256 dan mengaktifkan rollback otomatis bila health-check 60s gagal.
+            <div className="font-semibold text-ink mb-1">Dual-OTA ESP32 &amp; Rollback 60 Detik (HTTP + WS)</div>
+            <p className="text-[12px] text-muted leading-relaxed">
+              Protokol <code>banyuwening.ota.v1</code> (<code>/ws/ota</code> + HTTP <code>/api/http/ota/check</code>,{" "}
+              <code>/download/&#123;version&#125;</code>, <code>/status</code>) dengan auto-compile{" "}
+              <code>arduino-cli</code> (<code>esp32:esp32</code>), skema partisi{" "}
+              <code>Minimal SPIFFS (1.9MB APP with OTA)</code>, unduhan Range 64 KB{" "}
+              <code>useHTTP10(true)</code> anti-chunked, proteksi anti ping-pong downgrade, dan konfirmasi{" "}
+              <code>COMPLETED</code> pasca-reboot via <code>Preferences</code>.
             </p>
           </div>
         </div>
