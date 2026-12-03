@@ -8,34 +8,10 @@ export interface ThreeUICoreHub3DStageProps {
   className?: string;
 }
 
-interface Point3D {
-  x: number;
-  y: number;
-  z: number;
-}
-
-interface ProjectedPoint {
-  x: number;
-  y: number;
-  z: number;
-  scale: number;
-}
-
-interface MicroBubble {
-  x: number;
-  y: number;
-  r: number;
-  rMax: number;
-  grow: number;
-  vy: number;
-  alpha: number;
-}
-
-interface SurfaceRipple {
-  x: number;
-  y: number;
-  r0: number;
-  born: number;
+declare global {
+  interface Window {
+    THREE?: any;
+  }
 }
 
 interface PhaseMeta {
@@ -72,1359 +48,1378 @@ const PHASE_METADATA: Record<CoreHubPhase, PhaseMeta> = {
   },
 };
 
-const BANYU_COLORS = {
-  bg: "#0F2321",
-  surface: "#16302D",
-  surface2: "#1D3A36",
-  line: "#2A4743",
-  ink: "#E8ECE9",
-  muted: "#9DB0AB",
-  embun: "#8CC2BA",
-  banyu: "#33706A",
-  aman: "#7FD3A0",
-  waspada: "#F2C46B",
-  bahaya: "#FF9C92",
-} as const;
-
-const DEFAULT_YAW = Math.PI / 4;
-const DEFAULT_PITCH = Math.PI / 6;
+const DEFAULT_YAW = 0.58;
+const DEFAULT_PITCH = 0.44;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-// Rotates a 3D coordinate by camera yaw and pitch before applying isometric-perspective projection
-// adapted from ThreeUI DiagnosticsPanel projectIso(x, y, z).
-function project3D(
-  x: number,
-  y: number,
-  z: number,
-  yaw: number,
-  pitch: number,
-  unitScale: number
-): ProjectedPoint {
-  const cosY = Math.cos(yaw);
-  const sinY = Math.sin(yaw);
-  const x1 = x * cosY - z * sinY;
-  const z1 = x * sinY + z * cosY;
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
 
-  const cosP = Math.cos(pitch);
-  const sinP = Math.sin(pitch);
-  const y2 = y * cosP - z1 * sinP;
-  const z2 = y * sinP + z1 * cosP;
+function createCoreHubEnv(THREE: any, renderer: any): any {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const roomMat = new THREE.MeshBasicMaterial({ color: 0x111918, side: THREE.BackSide });
+  const room = new THREE.Mesh(boxGeo, roomMat);
+  room.scale.set(24, 18, 24);
+  envScene.add(room);
 
-  const cameraDistance = 760;
-  const persp = cameraDistance / Math.max(200, cameraDistance + z2);
+  const panels: Array<[number, number, number, number, number, number, number, number]> = [
+    [-8, 6.5, 7.5, 6.5, 4.2, 0.2, 1.35, 0xf2efe7],
+    [9, 5.2, -5.5, 5.5, 4.2, 0.2, 1.15, 0x8cc2ba],
+    [0, 9.0, 0.5, 6.0, 0.2, 6.0, 1.25, 0xd6c39a],
+    [-4.5, 2.5, -8.5, 4.5, 2.4, 0.2, 0.85, 0x33706a],
+    [5.5, 3.0, 8.0, 4.0, 2.2, 0.2, 0.9, 0xf2efe7],
+  ];
+  const panelMats: any[] = [];
+  for (const [x, y, z, sx, sy, sz, intensity, tint] of panels) {
+    const m = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(tint).multiplyScalar(intensity),
+    });
+    panelMats.push(m);
+    const mesh = new THREE.Mesh(boxGeo, m);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(sx, sy, sz);
+    envScene.add(mesh);
+  }
+  const rt = pmrem.fromScene(envScene, 0.035);
+  boxGeo.dispose();
+  roomMat.dispose();
+  panelMats.forEach((m) => m.dispose());
+  pmrem.dispose();
+  return rt;
+}
+
+function createAnodizedTitaniumMaps(THREE: any, maxAniso: number) {
+  const size = 512;
+  const mask = size - 1;
+  const albedo = new Uint8Array(size * size * 4);
+  const normal = new Uint8Array(size * size * 4);
+  const rough = new Uint8Array(size * size * 4);
+  const height = new Float32Array(size * size);
+
+  const hash = (ix: number, iy: number) => {
+    let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263)) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+
+  for (let y = 0; y < size; y++) {
+    const streak =
+      0.5 +
+      0.28 * Math.sin(y * 0.37) +
+      0.14 * Math.cos(y * 0.93 + 1.4) +
+      0.08 * hash(y, 17);
+    for (let x = 0; x < size; x++) {
+      const fine =
+        0.5 +
+        0.3 * Math.sin(x * 0.032 + y * 0.08) +
+        0.2 * Math.cos(x * 0.085 - y * 0.045);
+      const hVal = clamp(streak * 0.68 + fine * 0.32, 0, 1);
+      const idx = y * size + x;
+      height[idx] = hVal;
+
+      const t = hVal;
+      const out = idx * 4;
+      albedo[out] = Math.round(lerp(18, 36, t));
+      albedo[out + 1] = Math.round(lerp(38, 72, t));
+      albedo[out + 2] = Math.round(lerp(35, 66, t));
+      albedo[out + 3] = 255;
+
+      const r = Math.round(clamp(0.24 + (1 - streak) * 0.16, 0.2, 0.44) * 255);
+      rough[out] = r;
+      rough[out + 1] = r;
+      rough[out + 2] = r;
+      rough[out + 3] = 255;
+    }
+  }
+
+  for (let y = 0; y < size; y++) {
+    const row = y * size;
+    const rowUp = ((y + mask) & mask) * size;
+    const rowDn = ((y + 1) & mask) * size;
+    for (let x = 0; x < size; x++) {
+      const xL = (x + mask) & mask;
+      const xR = (x + 1) & mask;
+      const dx = (height[row + xR] - height[row + xL]) * 1.4;
+      const dy = (height[rowDn + x] - height[rowUp + x]) * 1.8;
+      const invLen = 1 / Math.hypot(-dx, -dy, 1.0);
+      const out = (row + x) * 4;
+      normal[out] = Math.round(((-dx * invLen) * 0.5 + 0.5) * 255);
+      normal[out + 1] = Math.round(((-dy * invLen) * 0.5 + 0.5) * 255);
+      normal[out + 2] = Math.round(((1.0 * invLen) * 0.5 + 0.5) * 255);
+      normal[out + 3] = 255;
+    }
+  }
+
+  const makeTex = (buf: Uint8Array, isColor: boolean) => {
+    const tex = new THREE.DataTexture(buf, size, size, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(8, maxAniso || 1);
+    if (isColor) tex.encoding = THREE.sRGBEncoding;
+    tex.needsUpdate = true;
+    return tex;
+  };
   return {
-    x: x1 * persp * unitScale,
-    y: y2 * persp * unitScale,
-    z: z2,
-    scale: persp * unitScale,
+    albedoMap: makeTex(albedo, true),
+    normalMap: makeTex(normal, false),
+    roughnessMap: makeTex(rough, false),
   };
 }
 
-function drawRoundedTag(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  text: string,
-  accentColor: string,
-  align: "left" | "right" | "center" = "left"
-) {
-  ctx.save();
-  ctx.font = "600 11px Manrope, system-ui, sans-serif";
-  const metrics = ctx.measureText(text);
-  const padX = 8;
-  const boxW = metrics.width + padX * 2;
-  const boxH = 22;
+function createGoldEnigPcbMaps(THREE: any, maxAniso: number) {
+  const size = 512;
+  const albCanvas = document.createElement("canvas");
+  const bumpCanvas = document.createElement("canvas");
+  const roughCanvas = document.createElement("canvas");
+  albCanvas.width = bumpCanvas.width = roughCanvas.width = size;
+  albCanvas.height = bumpCanvas.height = roughCanvas.height = size;
 
-  let drawX = x;
-  if (align === "right") drawX = x - boxW;
-  if (align === "center") drawX = x - boxW / 2;
-  const drawY = y - boxH / 2;
+  const aCtx = albCanvas.getContext("2d")!;
+  const bCtx = bumpCanvas.getContext("2d")!;
+  const rCtx = roughCanvas.getContext("2d")!;
 
-  ctx.fillStyle = "rgba(15, 35, 33, 0.92)";
-  ctx.strokeStyle = BANYU_COLORS.line;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  if (typeof ctx.roundRect === "function") {
-    ctx.roundRect(drawX, drawY, boxW, boxH, 4);
-  } else {
-    ctx.rect(drawX, drawY, boxW, boxH);
+  // Matte deep emerald-obsidian soldermask base
+  aCtx.fillStyle = "#0D2B27";
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = "#505050";
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = "#B8B8B8";
+  rCtx.fillRect(0, 0, size, size);
+
+  // Fine copper ground-plane hatch beneath soldermask
+  aCtx.strokeStyle = "rgba(35, 92, 82, 0.38)";
+  bCtx.strokeStyle = "#626262";
+  aCtx.lineWidth = 1;
+  bCtx.lineWidth = 1;
+  for (let g = 0; g < size; g += 16) {
+    aCtx.beginPath();
+    aCtx.moveTo(g, 0);
+    aCtx.lineTo(g, size);
+    aCtx.stroke();
+    bCtx.beginPath();
+    bCtx.moveTo(g, 0);
+    bCtx.lineTo(g, size);
+    bCtx.stroke();
   }
-  ctx.fill();
-  ctx.stroke();
 
-  ctx.fillStyle = accentColor;
-  ctx.fillRect(drawX + 4, drawY + 6, 3, boxH - 12);
+  // Gold ENIG differential trace buses
+  aCtx.strokeStyle = "#D6C39A";
+  bCtx.strokeStyle = "#D8D8D8";
+  rCtx.strokeStyle = "#3E3E3E";
+  aCtx.lineWidth = 3;
+  bCtx.lineWidth = 3;
+  rCtx.lineWidth = 3;
+  for (let t = 0; t < 18; t++) {
+    const y0 = 42 + t * 24;
+    aCtx.beginPath();
+    bCtx.beginPath();
+    rCtx.beginPath();
+    aCtx.moveTo(28, y0);
+    bCtx.moveTo(28, y0);
+    rCtx.moveTo(28, y0);
+    const knee = 130 + ((t * 37) % 180);
+    aCtx.lineTo(knee, y0);
+    bCtx.lineTo(knee, y0);
+    rCtx.lineTo(knee, y0);
+    aCtx.lineTo(knee + 28, y0 + (t % 2 === 0 ? 18 : -18));
+    bCtx.lineTo(knee + 28, y0 + (t % 2 === 0 ? 18 : -18));
+    rCtx.lineTo(knee + 28, y0 + (t % 2 === 0 ? 18 : -18));
+    aCtx.lineTo(484, y0 + (t % 2 === 0 ? 18 : -18));
+    bCtx.lineTo(484, y0 + (t % 2 === 0 ? 18 : -18));
+    rCtx.lineTo(484, y0 + (t % 2 === 0 ? 18 : -18));
+    aCtx.stroke();
+    bCtx.stroke();
+    rCtx.stroke();
+  }
 
-  ctx.fillStyle = BANYU_COLORS.ink;
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, drawX + padX + 3, y + 0.5);
-  ctx.restore();
+  // ENIG Via Arrays & SMD Pads
+  for (let i = 0; i < 42; i++) {
+    const vx = 44 + ((i * 89) % 424);
+    const vy = 44 + ((i * 53) % 424);
+    aCtx.fillStyle = "#E5D3A8";
+    aCtx.beginPath();
+    aCtx.arc(vx, vy, 5, 0, Math.PI * 2);
+    aCtx.fill();
+    aCtx.fillStyle = "#081413";
+    aCtx.beginPath();
+    aCtx.arc(vx, vy, 2.2, 0, Math.PI * 2);
+    aCtx.fill();
+
+    bCtx.fillStyle = "#ECECEC";
+    bCtx.beginPath();
+    bCtx.arc(vx, vy, 5, 0, Math.PI * 2);
+    bCtx.fill();
+    rCtx.fillStyle = "#333333";
+    rCtx.beginPath();
+    rCtx.arc(vx, vy, 5, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+
+  // Silkscreen markings
+  aCtx.fillStyle = "rgba(242, 239, 231, 0.85)";
+  aCtx.font = "bold 16px monospace";
+  aCtx.fillText("BANYUWENING CORE HUB v2.4 · IP65", 32, 30);
+  aCtx.font = "600 13px monospace";
+  aCtx.fillText("ESP32-WROOM   ADS1115 16-BIT   DS3231", 32, 488);
+
+  const wrap = (canvas: HTMLCanvasElement, isColor: boolean) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.anisotropy = Math.min(8, maxAniso || 1);
+    if (isColor) tex.encoding = THREE.sRGBEncoding;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  return {
+    albedoMap: wrap(albCanvas, true),
+    bumpMap: wrap(bumpCanvas, false),
+    roughnessMap: wrap(roughCanvas, false),
+  };
 }
 
-function drawSolidPrism(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  cz: number,
-  hx: number,
-  hy: number,
-  hz: number,
-  yaw: number,
-  pitch: number,
-  unitScale: number,
-  fillTop: string,
-  fillSideA: string,
-  fillSideB: string,
-  strokeColor: string,
-  lineWidth = 1.15
-) {
-  const corners: Point3D[] = [
-    { x: cx - hx, y: cy - hy, z: cz - hz },
-    { x: cx + hx, y: cy - hy, z: cz - hz },
-    { x: cx + hx, y: cy - hy, z: cz + hz },
-    { x: cx - hx, y: cy - hy, z: cz + hz },
-    { x: cx - hx, y: cy + hy, z: cz - hz },
-    { x: cx + hx, y: cy + hy, z: cz - hz },
-    { x: cx + hx, y: cy + hy, z: cz + hz },
-    { x: cx - hx, y: cy + hy, z: cz + hz },
-  ];
-
-  const p = corners.map((pt) => project3D(pt.x, pt.y, pt.z, yaw, pitch, unitScale));
-
-  // Faces sorted back-to-front by average Z
-  const faces = [
-    { idx: [0, 1, 2, 3], color: fillTop },    // Top (-y)
-    { idx: [4, 5, 6, 7], color: fillSideB },  // Bottom (+y)
-    { idx: [0, 1, 5, 4], color: fillSideA },  // Back (-z)
-    { idx: [2, 3, 7, 6], color: fillSideA },  // Front (+z)
-    { idx: [1, 2, 6, 5], color: fillSideB },  // Right (+x)
-    { idx: [3, 0, 4, 7], color: fillSideB },  // Left (-x)
-  ].map((face) => ({
-    ...face,
-    avgZ:
-      (p[face.idx[0]].z + p[face.idx[1]].z + p[face.idx[2]].z + p[face.idx[3]].z) /
-      4,
-  }));
-
-  faces.sort((a, b) => b.avgZ - a.avgZ);
-
-  ctx.save();
-  ctx.lineWidth = lineWidth;
-  ctx.strokeStyle = strokeColor;
-
-  for (const face of faces) {
-    ctx.beginPath();
-    ctx.moveTo(p[face.idx[0]].x, p[face.idx[0]].y);
-    ctx.lineTo(p[face.idx[1]].x, p[face.idx[1]].y);
-    ctx.lineTo(p[face.idx[2]].x, p[face.idx[2]].y);
-    ctx.lineTo(p[face.idx[3]].x, p[face.idx[3]].y);
-    ctx.closePath();
-    ctx.fillStyle = face.color;
-    ctx.fill();
-    ctx.stroke();
+function createKnurledMetalMaps(THREE: any, maxAniso: number) {
+  const size = 256;
+  const bump = new Uint8Array(size * size * 4);
+  const rough = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const k1 = Math.sin((x + y) * 0.45);
+      const k2 = Math.sin((x - y) * 0.45);
+      const v = clamp(0.5 + k1 * k2 * 0.48, 0, 1);
+      const out = (y * size + x) * 4;
+      const bv = Math.round(v * 255);
+      const rv = Math.round(lerp(0.18, 0.42, 1 - v) * 255);
+      bump[out] = bump[out + 1] = bump[out + 2] = bv;
+      bump[out + 3] = 255;
+      rough[out] = rough[out + 1] = rough[out + 2] = rv;
+      rough[out + 3] = 255;
+    }
   }
-  ctx.restore();
+  const wrap = (buf: Uint8Array) => {
+    const tex = new THREE.DataTexture(buf, size, size, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.repeat.set(3, 2);
+    tex.anisotropy = Math.min(8, maxAniso || 1);
+    tex.needsUpdate = true;
+    return tex;
+  };
+  return { bumpMap: wrap(bump), roughnessMap: wrap(rough) };
 }
 
+function createRoundedBoxGeo(THREE: any, w: number, h: number, d: number, r: number, bevel: number) {
+  const s = new THREE.Shape();
+  const hw = w / 2 - r;
+  const hd = d / 2 - r;
+  s.moveTo(-hw, -d / 2);
+  s.lineTo(hw, -d / 2);
+  s.quadraticCurveTo(w / 2, -d / 2, w / 2, -hd);
+  s.lineTo(w / 2, hd);
+  s.quadraticCurveTo(w / 2, d / 2, hw, d / 2);
+  s.lineTo(-hw, d / 2);
+  s.quadraticCurveTo(-w / 2, d / 2, -w / 2, hd);
+  s.lineTo(-w / 2, -hd);
+  s.quadraticCurveTo(-w / 2, -d / 2, -hw, -d / 2);
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: Math.max(0.02, h - bevel * 2),
+    steps: 1,
+    bevelEnabled: true,
+    bevelSegments: 4,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.center();
+  return geo;
+}
+
+/**
+ * Interactive Real-Time Three.js PBR & Shader 3D Hardware Stage for BanyuWening Architecture:
+ * - Explodable IP65 Core Hub enclosure revealing ESP32-WROOM, ADS1115 16-bit, MOSFET TDS & Relay 8-Ch
+ * - Live CanvasTexture OLED telemetry panel + 4 GX16 shielded conduits to 4 3D Stilling Well Bio-Ponds
+ * - 48 Instanced telemetry light-packets + Edge Fuzzy Fresnel pulse rings + Random Forest 3D Cloud Mesh
+ */
 export function ThreeUICoreHub3DStage({
   activePhase,
   progress,
   className = "",
 }: ThreeUICoreHub3DStageProps) {
-  const canvasHostRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  const propsRef = useRef({ activePhase, progress });
-  propsRef.current = { activePhase, progress };
-
-  const cameraTargetRef = useRef({ yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH });
-  const cameraCurrentRef = useRef({ yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH });
-  const triggerStaticRenderRef = useRef<(() => void) | null>(null);
-
   const [isDragging, setIsDragging] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const dragStateRef = useRef<{
-    active: boolean;
-    pointerId: number | null;
-    startX: number;
-    startY: number;
-    lastX: number;
-    lastY: number;
-  }>({
-    active: false,
-    pointerId: null,
-    startX: 0,
-    startY: 0,
+  const [fallbackMode, setFallbackMode] = useState(false);
+
+  const phaseRef = useRef<CoreHubPhase>(activePhase);
+  const progressRef = useRef<number>(progress);
+  phaseRef.current = activePhase;
+  progressRef.current = progress;
+
+  const orbitRef = useRef({
+    targetYaw: DEFAULT_YAW,
+    targetPitch: DEFAULT_PITCH,
+    yaw: DEFAULT_YAW,
+    pitch: DEFAULT_PITCH,
+  });
+
+  const dragStateRef = useRef({
+    dragging: false,
+    pointerId: -1,
     lastX: 0,
     lastY: 0,
   });
 
+  const renderOnceRef = useRef<(() => void) | null>(null);
+
   const handleResetAngle = useCallback(() => {
-    cameraTargetRef.current.yaw = DEFAULT_YAW;
-    cameraTargetRef.current.pitch = DEFAULT_PITCH;
-    if (reducedMotion) {
-      cameraCurrentRef.current.yaw = DEFAULT_YAW;
-      cameraCurrentRef.current.pitch = DEFAULT_PITCH;
-    }
-    triggerStaticRenderRef.current?.();
-  }, [reducedMotion]);
-
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const stepYaw = 0.14;
-      const stepPitch = 0.08;
-      let handled = true;
-
-      switch (event.key) {
-        case "ArrowLeft":
-          cameraTargetRef.current.yaw -= stepYaw;
-          break;
-        case "ArrowRight":
-          cameraTargetRef.current.yaw += stepYaw;
-          break;
-        case "ArrowUp":
-          cameraTargetRef.current.pitch = clamp(
-            cameraTargetRef.current.pitch - stepPitch,
-            0.14,
-            1.02
-          );
-          break;
-        case "ArrowDown":
-          cameraTargetRef.current.pitch = clamp(
-            cameraTargetRef.current.pitch + stepPitch,
-            0.14,
-            1.02
-          );
-          break;
-        case "r":
-        case "R":
-        case "Home":
-          handleResetAngle();
-          break;
-        default:
-          handled = false;
-      }
-
-      if (handled) {
-        event.preventDefault();
-        if (reducedMotion) {
-          cameraCurrentRef.current.yaw = cameraTargetRef.current.yaw;
-          cameraCurrentRef.current.pitch = cameraTargetRef.current.pitch;
-        }
-        triggerStaticRenderRef.current?.();
-      }
-    },
-    [handleResetAngle, reducedMotion]
-  );
+    orbitRef.current.targetYaw = DEFAULT_YAW;
+    orbitRef.current.targetPitch = DEFAULT_PITCH;
+    renderOnceRef.current?.();
+  }, []);
 
   const handlePointerDown = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
-    dragStateRef.current = {
-      active: true,
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-    };
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    dragStateRef.current.dragging = true;
+    dragStateRef.current.pointerId = event.pointerId;
+    dragStateRef.current.lastX = event.clientX;
+    dragStateRef.current.lastY = event.clientY;
     setIsDragging(true);
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
-      // Ignore synthetic events where pointer capture is unavailable
+      // Ignore if pointer capture is unavailable
     }
   }, []);
 
-  const handlePointerMove = useCallback(
-    (event: React.PointerEvent<HTMLCanvasElement>) => {
-      const drag = dragStateRef.current;
-      if (!drag.active || drag.pointerId !== event.pointerId) return;
+  const handlePointerMove = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragStateRef.current.dragging) return;
+    const dx = event.clientX - dragStateRef.current.lastX;
+    const dy = event.clientY - dragStateRef.current.lastY;
+    dragStateRef.current.lastX = event.clientX;
+    dragStateRef.current.lastY = event.clientY;
 
-      const dx = event.clientX - drag.lastX;
-      const dy = event.clientY - drag.lastY;
-      drag.lastX = event.clientX;
-      drag.lastY = event.clientY;
-
-      cameraTargetRef.current.yaw += dx * 0.0075;
-      cameraTargetRef.current.pitch = clamp(
-        cameraTargetRef.current.pitch + dy * 0.0055,
-        0.14,
-        1.02
-      );
-
-      if (reducedMotion) {
-        cameraCurrentRef.current.yaw = cameraTargetRef.current.yaw;
-        cameraCurrentRef.current.pitch = cameraTargetRef.current.pitch;
-        triggerStaticRenderRef.current?.();
-      }
-    },
-    [reducedMotion]
-  );
+    orbitRef.current.targetYaw -= dx * 0.0085;
+    orbitRef.current.targetPitch = clamp(
+      orbitRef.current.targetPitch + dy * 0.006,
+      0.1,
+      1.18
+    );
+    renderOnceRef.current?.();
+  }, []);
 
   const endPointerDrag = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
-    const drag = dragStateRef.current;
-    if (drag.pointerId === event.pointerId) {
-      drag.active = false;
-      drag.pointerId = null;
-      setIsDragging(false);
-      try {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        }
-      } catch {
-        // Safe cleanup fallback
+    if (!dragStateRef.current.dragging) return;
+    dragStateRef.current.dragging = false;
+    setIsDragging(false);
+    try {
+      if (event.currentTarget.hasPointerCapture(dragStateRef.current.pointerId)) {
+        event.currentTarget.releasePointerCapture(dragStateRef.current.pointerId);
       }
+    } catch {
+      // Ignore if already released
     }
   }, []);
 
-  useEffect(() => {
-    const host = canvasHostRef.current;
-    const canvas = canvasRef.current;
-    if (!host || !canvas) return undefined;
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      const step = 0.16;
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        orbitRef.current.targetYaw -= step;
+        renderOnceRef.current?.();
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        orbitRef.current.targetYaw += step;
+        renderOnceRef.current?.();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        orbitRef.current.targetPitch = clamp(orbitRef.current.targetPitch + step * 0.6, 0.1, 1.18);
+        renderOnceRef.current?.();
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        orbitRef.current.targetPitch = clamp(orbitRef.current.targetPitch - step * 0.6, 0.1, 1.18);
+        renderOnceRef.current?.();
+      } else if (event.key === "r" || event.key === "R") {
+        event.preventDefault();
+        handleResetAngle();
+      }
+    },
+    [handleResetAngle]
+  );
 
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) return undefined;
+  useEffect(() => {
+    const THREE = typeof window !== "undefined" ? window.THREE : undefined;
+    const host = hostRef.current;
+    const canvas = canvasRef.current;
+    if (!THREE || !host || !canvas) {
+      setFallbackMode(true);
+      return undefined;
+    }
 
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let isReduced = motionQuery.matches;
-    setReducedMotion(isReduced);
 
-    let cssWidth = 640;
-    let cssHeight = 420;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let rafId = 0;
+    let renderer: any;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      setFallbackMode(true);
+      return undefined;
+    }
+
+    const initW = Math.max(1, host.clientWidth);
+    const initH = Math.max(1, host.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(initW, initH, false);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x111918);
+    scene.fog = new THREE.FogExp2(0x111918, 0.032);
+
+    const envRT = createCoreHubEnv(THREE, renderer);
+    scene.environment = envRT.texture;
+    const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() || 1;
+    const tiMaps = createAnodizedTitaniumMaps(THREE, maxAniso);
+    const pcbMaps = createGoldEnigPcbMaps(THREE, maxAniso);
+    const knurlMaps = createKnurledMetalMaps(THREE, maxAniso);
+
+    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 100);
+
+    // Studio Softbox Lighting calibrated to production #111918 obsidian architectural stage
+    const hemiLight = new THREE.HemisphereLight(0xf2efe7, 0x132220, 0.62);
+    const keyLight = new THREE.DirectionalLight(0xf2efe7, 1.85);
+    keyLight.position.set(6, 9, 7);
+    const rimLight = new THREE.DirectionalLight(0x8cc2ba, 1.15);
+    rimLight.position.set(-7, 5, -6);
+    const hubPointLight = new THREE.PointLight(0x8cc2ba, 1.25, 9, 2);
+    hubPointLight.position.set(0, 1.4, 0.6);
+    scene.add(hemiLight, keyLight, rimLight, hubPointLight);
+
+    // Shared High-Craft PBR Materials with baked normal/bump/roughness maps
+    const pineChassisMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tiMaps.albedoMap,
+      normalMap: tiMaps.normalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughnessMap: tiMaps.roughnessMap,
+      metalness: 0.78,
+      roughness: 0.88,
+      envMapIntensity: 1.32,
+    });
+    const pcbBoardMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: pcbMaps.albedoMap,
+      bumpMap: pcbMaps.bumpMap,
+      bumpScale: 0.015,
+      roughnessMap: pcbMaps.roughnessMap,
+      metalness: 0.35,
+      roughness: 0.85,
+      envMapIntensity: 0.95,
+    });
+    const aluminumMat = new THREE.MeshStandardMaterial({
+      color: 0xd0dcd9,
+      bumpMap: knurlMaps.bumpMap,
+      bumpScale: 0.004,
+      roughnessMap: knurlMaps.roughnessMap,
+      metalness: 0.9,
+      roughness: 0.62,
+      envMapIntensity: 1.35,
+    });
+    const brassGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xd6c39a,
+      normalMap: tiMaps.normalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughnessMap: tiMaps.roughnessMap,
+      metalness: 0.92,
+      roughness: 0.55,
+      envMapIntensity: 1.38,
+    });
+    const copperCoilMat = new THREE.MeshStandardMaterial({
+      color: 0xc47b49,
+      metalness: 0.92,
+      roughness: 0.24,
+      envMapIntensity: 1.3,
+    });
+    const siliconDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x101716,
+      metalness: 0.28,
+      roughness: 0.34,
+      envMapIntensity: 0.75,
+    });
+    const smokedCoverMat = new THREE.MeshPhysicalMaterial
+      ? new THREE.MeshPhysicalMaterial({
+          color: 0xa2dcd3,
+          metalness: 0.06,
+          roughness: 0.08,
+          transparent: true,
+          opacity: 0.26,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          envMapIntensity: 1.25,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0xa2dcd3,
+          metalness: 0.12,
+          roughness: 0.12,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+
+    // -------------------------------------------------------------------------
+    // 1. ETCHED STUDIO RADIAL TELEMETRY FLOOR
+    // -------------------------------------------------------------------------
+    const floorUniforms = { uTime: { value: 0 }, uPhase: { value: 0 } };
+    const floorMat = new THREE.ShaderMaterial({
+      uniforms: floorUniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 vXZ;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vXZ = wp.xz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uPhase;
+        varying vec2 vXZ;
+        void main() {
+          float r = length(vXZ);
+          float angle = atan(vXZ.y, vXZ.x);
+          float rings = 1.0 - smoothstep(0.014, 0.036, abs(fract(r * 0.42) - 0.5));
+          float spokes = 1.0 - smoothstep(0.008, 0.024, abs(sin(angle * 4.0)));
+          float pulse = exp(-pow(fract(r * 0.18 - uTime * 0.25) - 0.5, 2.0) * 90.0) * 0.45;
+          float fade = exp(-r * 0.14);
+          vec3 col = mix(vec3(0.200, 0.439, 0.416), vec3(0.549, 0.761, 0.729), pulse + smoothstep(1.5, 4.5, r) * 0.3);
+          float alpha = (rings * 0.42 + spokes * 0.18 + pulse * 0.28) * fade;
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.52));
+        }
+      `,
+    });
+    const studioFloor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), floorMat);
+    studioFloor.rotation.x = -Math.PI / 2;
+    studioFloor.position.y = -0.85;
+    scene.add(studioFloor);
+
+    // -------------------------------------------------------------------------
+    // 2. EXPLODABLE IP65 CORE HUB CHASSIS + 5 PCB STRATA + LIVE OLED DISPLAY
+    // -------------------------------------------------------------------------
+    const rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+
+    const hubGroup = new THREE.Group();
+    rootGroup.add(hubGroup);
+
+    // Soft grounded ambient occlusion shadow shader shared under Core Hub & Bio-Ponds
+    const groundShadowMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        void main() {
+          float d = length((vUv - 0.5) * 2.0);
+          float a = exp(-d * d * 2.8) * (1.0 - smoothstep(0.65, 1.0, d)) * 0.58;
+          gl_FragColor = vec4(0.02, 0.05, 0.045, a);
+        }
+      `,
+    });
+
+    // Layer 0: Beveled CNC IP65 Enclosure Tray + Side Heatsink Fins + Brass Seal + Corner Hex Bolts
+    const baseTray = new THREE.Group();
+    const chassisBody = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.4, 0.36, 1.8, 0.16, 0.042), pineChassisMat);
+    const flange = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.66, 0.07, 2.04, 0.18, 0.015), pineChassisMat);
+    flange.position.y = -0.15;
+    baseTray.add(chassisBody, flange);
+
+    // 6 CNC extruded side heatsink cooling fins on Left & Right flanks
+    const finGeo = new THREE.BoxGeometry(0.11, 0.24, 0.055);
+    for (let f = 0; f < 6; f++) {
+      const fz = -0.58 + f * 0.23;
+      const finL = new THREE.Mesh(finGeo, aluminumMat);
+      finL.position.set(-1.24, 0.0, fz);
+      const finR = new THREE.Mesh(finGeo, aluminumMat);
+      finR.position.set(1.24, 0.0, fz);
+      baseTray.add(finL, finR);
+    }
+
+    // Recessed champagne-brass IP65 silicone seal collar around top lip of tray
+    const oRingMat = new THREE.MeshStandardMaterial({
+      color: 0xd6c39a,
+      emissive: 0x3b3019,
+      emissiveIntensity: 0.25,
+      metalness: 0.6,
+      roughness: 0.3,
+    });
+    const oRing = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.014, 8, 4), oRingMat);
+    oRing.rotation.x = Math.PI / 2;
+    oRing.rotation.z = Math.PI / 4;
+    oRing.scale.set(1.48, 1.12, 1);
+    oRing.position.y = 0.178;
+    baseTray.add(oRing);
+
+    const boltGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.09, 6);
+    for (const bx of [-1.18, 1.18]) {
+      for (const bz of [-0.88, 0.88]) {
+        const bolt = new THREE.Mesh(boltGeo, aluminumMat);
+        bolt.position.set(bx, -0.09, bz);
+        baseTray.add(bolt);
+      }
+    }
+
+    // Dual Rear Articulated RP-SMA WiFi / LoRa Antennas
+    for (const ax of [-0.62, 0.62]) {
+      const antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.08, 12), brassGoldMat);
+      antBase.rotation.x = Math.PI / 2;
+      antBase.position.set(ax, 0.02, -0.94);
+      const antMast = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.032, 0.72, 12), siliconDarkMat);
+      antMast.position.set(ax, 0.36, -0.99);
+      antMast.rotation.x = -0.14;
+      const antTip = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), brassGoldMat);
+      antTip.position.set(ax, 0.71, -1.04);
+      baseTray.add(antBase, antMast, antTip);
+    }
+
+    const hubShadow = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.2), groundShadowMat);
+    hubShadow.rotation.x = -Math.PI / 2;
+    hubShadow.position.y = -0.835;
+    hubGroup.add(baseTray, hubShadow);
+
+    // 4 Precision Knurled GX16 Aviation Shielded Ports with Locking Collars
+    const gxPortPositions: any[] = [];
+    for (let i = 0; i < 4; i++) {
+      const px = -0.72 + i * 0.48;
+      const pz = 0.93;
+      const gxFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.04, 16), aluminumMat);
+      gxFlange.rotation.x = Math.PI / 2;
+      gxFlange.position.set(px, -0.02, pz - 0.03);
+      const gxBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.088, 0.24, 16), aluminumMat);
+      gxBarrel.rotation.x = Math.PI / 2;
+      gxBarrel.position.set(px, -0.02, pz + 0.04);
+      const gxRing = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.017, 10, 24), brassGoldMat);
+      gxRing.position.set(px, -0.02, pz + 0.12);
+      baseTray.add(gxFlange, gxBarrel, gxRing);
+      gxPortPositions.push(new THREE.Vector3(px, -0.02, pz + 0.16));
+    }
+
+    // Layer 1: Gold-ENIG Power & Optocoupler Relay 8-Ch Deck
+    const relayLayer = new THREE.Group();
+    hubGroup.add(relayLayer);
+    const relayBoard = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.065, 1.48), pcbBoardMat);
+    relayLayer.add(relayBoard);
+    const relayMat = new THREE.MeshStandardMaterial({ color: 0x1b5f7d, roughness: 0.28, metalness: 0.25 });
+    for (let i = 0; i < 4; i++) {
+      const cube = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.34, 0.21, 0.46, 0.04, 0.015), relayMat);
+      cube.position.set(-0.62 + i * 0.41, 0.13, -0.34);
+      const capBand = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.14), copperCoilMat);
+      capBand.position.set(-0.62 + i * 0.41, 0.24, -0.34);
+      relayLayer.add(cube, capBand);
+    }
+    const termBlock = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.14, 0.18), new THREE.MeshStandardMaterial({ color: 0x265a4e, roughness: 0.4 }));
+    termBlock.position.set(0, 0.1, 0.52);
+    relayLayer.add(termBlock);
+
+    // Layer 2: Gold-ENIG ESP32-WROOM + 2x ADS1115 + Toroidal EMI Choke + RTC DS3231 PCB
+    const mainPcbLayer = new THREE.Group();
+    hubGroup.add(mainPcbLayer);
+    const mainBoard = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.065, 1.45), pcbBoardMat);
+    mainPcbLayer.add(mainBoard);
+
+    const espShield = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.68, 0.14, 0.56, 0.05, 0.012), aluminumMat);
+    espShield.position.set(-0.48, 0.1, -0.15);
+    const espAntenna = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.54), siliconDarkMat);
+    espAntenna.position.set(-0.92, 0.05, -0.15);
+    const espTrace = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.008, 0.42), brassGoldMat);
+    espTrace.position.set(-0.92, 0.075, -0.15);
+    mainPcbLayer.add(espShield, espAntenna, espTrace);
+
+    for (const ax of [0.22, 0.62]) {
+      const adsChip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.24), siliconDarkMat);
+      adsChip.position.set(ax, 0.075, -0.25);
+      const adsPins = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.18), brassGoldMat);
+      adsPins.position.set(ax, 0.055, -0.25);
+      mainPcbLayer.add(adsChip, adsPins);
+    }
+    const chokeTorus = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.036, 10, 24), copperCoilMat);
+    chokeTorus.rotation.x = Math.PI / 2;
+    chokeTorus.position.set(0.08, 0.08, 0.34);
+    const rtcBattery = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.055, 22), aluminumMat);
+    rtcBattery.position.set(0.56, 0.07, 0.34);
+    const rtcClip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.015, 0.07), brassGoldMat);
+    rtcClip.position.set(0.56, 0.1, 0.34);
+    mainPcbLayer.add(chokeTorus, rtcBattery, rtcClip);
+
+    // Layer 3: Interactive Live OLED Display + Chamfered Aluminum Bezel
+    const oledLayer = new THREE.Group();
+    hubGroup.add(oledLayer);
+
+    const oledCanvas = document.createElement("canvas");
+    oledCanvas.width = 512;
+    oledCanvas.height = 256;
+    const oledCtx = oledCanvas.getContext("2d");
+    const oledTex = new THREE.CanvasTexture(oledCanvas);
+    oledTex.encoding = THREE.sRGBEncoding;
+
+    const oledFrame = new THREE.Mesh(createRoundedBoxGeo(THREE, 1.54, 0.065, 0.9, 0.08, 0.012), siliconDarkMat);
+    const oledTrim = new THREE.Mesh(createRoundedBoxGeo(THREE, 1.44, 0.02, 0.8, 0.05, 0.008), aluminumMat);
+    oledTrim.position.y = 0.032;
+    const oledPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.36, 0.68),
+      new THREE.MeshBasicMaterial({ map: oledTex })
+    );
+    oledPlane.rotation.x = -Math.PI / 2;
+    oledPlane.position.y = 0.044;
+    oledLayer.add(oledFrame, oledTrim, oledPlane);
+
+    // Layer 4: Smoked Optical Polycarbonate Lid + Champagne Frame + 4 Corner Clamps
+    const lidLayer = new THREE.Group();
+    hubGroup.add(lidLayer);
+    const lidGlass = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.38, 0.075, 1.78, 0.14, 0.018), smokedCoverMat);
+    const lidRimMat = new THREE.MeshStandardMaterial({
+      color: 0x8cc2ba,
+      emissive: 0x33706a,
+      emissiveIntensity: 0.72,
+      metalness: 0.65,
+      roughness: 0.22,
+    });
+    const lidBorder = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.018, 10, 4), lidRimMat);
+    lidBorder.rotation.x = Math.PI / 2;
+    lidBorder.rotation.z = Math.PI / 4;
+    lidBorder.scale.set(1.36, 1.01, 1);
+    for (const [lx, lz] of [[-1.08, -0.78], [1.08, -0.78], [-1.08, 0.78], [1.08, 0.78]]) {
+      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.095, 0.14), aluminumMat);
+      latch.position.set(lx, 0, lz);
+      lidLayer.add(latch);
+    }
+    lidLayer.add(lidGlass, lidBorder);
+
+    // Precision Gyroscopic Astrolabe Brass Ring around Hub
+    const gyroRing = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.016, 12, 96), brassGoldMat);
+    gyroRing.rotation.set(0.32, 0.2, 0.1);
+    hubGroup.add(gyroRing);
+
+    // -------------------------------------------------------------------------
+    // 3. 4 SHIELDED GX16 CONDUITS + 4 LUXURY CUTAWAY BIO-PONDS + PACKETS
+    // -------------------------------------------------------------------------
+    const pondGroup = new THREE.Group();
+    rootGroup.add(pondGroup);
+
+    const pondPositions = [
+      new THREE.Vector3(-3.3, -0.52, 2.3),
+      new THREE.Vector3(-1.15, -0.52, 3.1),
+      new THREE.Vector3(1.15, -0.52, 3.1),
+      new THREE.Vector3(3.3, -0.52, 2.3),
+    ];
+
+    const cableMat = new THREE.MeshStandardMaterial({
+      color: 0x1c3a37,
+      normalMap: tiMaps.normalMap,
+      roughnessMap: knurlMaps.roughnessMap,
+      metalness: 0.62,
+      roughness: 0.45,
+      envMapIntensity: 0.9,
+    });
+    const pondRimMat = pineChassisMat;
+    const stillingWellMat = new THREE.MeshStandardMaterial({
+      color: 0xf2efe7,
+      metalness: 0.05,
+      roughness: 0.42,
+      envMapIntensity: 0.45,
+    });
+
+    const pondCurves: any[] = [];
+    const pondActors: Array<{
+      group: any;
+      waterMat: any;
+      probeMat: any;
+      diffuserRing: any;
+      idx: number;
+    }> = [];
+
+    for (let i = 0; i < 4; i++) {
+      const start = gxPortPositions[i];
+      const end = pondPositions[i];
+      const mid1 = new THREE.Vector3(
+        lerp(start.x, end.x, 0.35),
+        -0.38,
+        lerp(start.z, end.z, 0.38)
+      );
+      const mid2 = new THREE.Vector3(
+        lerp(start.x, end.x, 0.72),
+        -0.46,
+        lerp(start.z, end.z, 0.76)
+      );
+      const curve = new THREE.CatmullRomCurve3([
+        start,
+        mid1,
+        mid2,
+        new THREE.Vector3(end.x, end.y + 0.35, end.z - 0.15),
+      ]);
+      pondCurves.push(curve);
+      const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.026, 8, false), cableMat);
+      pondGroup.add(cableMesh);
+
+      const basinGrp = new THREE.Group();
+      basinGrp.position.copy(end);
+      pondGroup.add(basinGrp);
+
+      // Grounding shadow under each bio-pond
+      const pondShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85), groundShadowMat);
+      pondShadow.rotation.x = -Math.PI / 2;
+      pondShadow.position.y = -0.32;
+      basinGrp.add(pondShadow);
+
+      // Stepped CNC anodized dark-titanium plinth + translucent cutaway glass wall + brushed stainless rim
+      const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.73, 0.78, 0.14, 36), pondRimMat);
+      baseRing.position.y = -0.22;
+      const wall = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.68, 0.7, 0.36, 36, 1, true),
+        smokedCoverMat
+      );
+      wall.position.y = 0.02;
+      const topRim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.026, 12, 48), aluminumMat);
+      topRim.rotation.x = Math.PI / 2;
+      topRim.position.y = 0.2;
+      const plinthTrim = new THREE.Mesh(new THREE.TorusGeometry(0.735, 0.014, 8, 48), brassGoldMat);
+      plinthTrim.rotation.x = Math.PI / 2;
+      plinthTrim.position.y = -0.15;
+      basinGrp.add(baseRing, wall, topRim, plinthTrim);
+
+      // Dark stone basin floor inside pond (`y = -0.14`)
+      const floorPlate = new THREE.Mesh(
+        new THREE.CircleGeometry(0.67, 32),
+        new THREE.MeshStandardMaterial({ color: 0x0f2523, roughness: 0.78, metalness: 0.1 })
+      );
+      floorPlate.rotation.x = -Math.PI / 2;
+      floorPlate.position.y = -0.14;
+      basinGrp.add(floorPlate);
+
+      // Animated caustic water shader with subtle swimming fish silhouettes underneath
+      const waterUniforms = {
+        uTime: { value: 0 },
+        uFault: { value: 0 },
+        uSeed: { value: i * 1.7 },
+      };
+      const waterMat = new THREE.ShaderMaterial({
+        uniforms: waterUniforms,
+        transparent: true,
+        depthWrite: false,
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uFault;
+          uniform float uSeed;
+          varying vec2 vUv;
+          void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            float wave = sin(r * 18.0 - uTime * 3.4) * 0.5 + 0.5;
+            float caustic1 = sin(p.x * 11.0 + uTime * 1.3 + sin(p.y * 9.0 - uTime)) * 0.5 + 0.5;
+            float caustic2 = cos(p.y * 12.0 - uTime * 1.1 + cos(p.x * 8.0)) * 0.5 + 0.5;
+            float causticNet = pow(caustic1 * caustic2, 3.0);
+
+            // Subtle dark organic swimming fish silhouette beneath the water
+            float a = uTime * 0.65 + uSeed;
+            vec2 fPos = vec2(cos(a) * 0.44, sin(a * 0.9) * 0.36);
+            float fishMask = exp(-length((p - fPos) * vec2(3.2, 7.5)) * 4.2);
+
+            vec3 amanCol = mix(vec3(0.08, 0.25, 0.23), vec3(0.32, 0.64, 0.59), wave * 0.45 + causticNet * 0.55);
+            vec3 faultCol = mix(vec3(0.36, 0.12, 0.11), vec3(0.95, 0.54, 0.50), wave * 0.6 + causticNet * 0.4);
+            vec3 col = mix(amanCol, faultCol, uFault);
+            col = mix(col, vec3(0.03, 0.08, 0.08), fishMask * 0.55);
+            float rim = smoothstep(0.6, 0.98, r) * 0.28;
+            gl_FragColor = vec4(col + rim * 0.42, (1.0 - smoothstep(0.95, 1.0, r)) * 0.72);
+          }
+        `,
+      });
+      const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.66, 36), waterMat);
+      waterDisc.rotation.x = -Math.PI / 2;
+      waterDisc.position.y = 0.12;
+      basinGrp.add(waterDisc);
+
+      // Slotted Perforated Stilling-Well PVC Pipe with top cap + glowing optical sensor probe + brass gland
+      const pvcPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.54, 18), stillingWellMat);
+      pvcPipe.position.set(0, 0.14, -0.2);
+      const pvcCap = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.04, 18), aluminumMat);
+      pvcCap.position.set(0, 0.41, -0.2);
+      const probeMat = new THREE.MeshStandardMaterial({
+        color: 0x7fd3a0,
+        emissive: 0x7fd3a0,
+        emissiveIntensity: 0.95,
+        roughness: 0.18,
+      });
+      const probeBody = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.34, 10), aluminumMat);
+      probeBody.position.set(0.18, 0.04, -0.14);
+      const probeTip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), probeMat);
+      probeTip.position.set(0.18, -0.11, -0.14);
+
+      // Sleek Glowing Diffuser Ring inside pond (replacing crude flat yellow `+` sticks)
+      const diffuserRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.018, 10, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0x8cc2ba,
+          emissive: 0x33706a,
+          emissiveIntensity: 0.85,
+          roughness: 0.25,
+          metalness: 0.5,
+        })
+      );
+      diffuserRing.rotation.x = Math.PI / 2;
+      diffuserRing.position.set(-0.04, -0.1, 0.16);
+
+      basinGrp.add(pvcPipe, pvcCap, probeBody, probeTip, diffuserRing);
+      pondActors.push({ group: basinGrp, waterMat, probeMat, diffuserRing, idx: i });
+    }
+
+    // 48 Instanced Telemetry Data Packets traveling along the 4 GX16 cables
+    const packetCount = 48;
+    const packetGeo = new THREE.SphereGeometry(0.036, 10, 8);
+    const packetMat = new THREE.MeshBasicMaterial({
+      color: 0xa9f2e8,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const packetInst = new THREE.InstancedMesh(packetGeo, packetMat, packetCount);
+    const dummyObj = new THREE.Object3D();
+    const tmpVec = new THREE.Vector3();
+    pondGroup.add(packetInst);
+
+    // -------------------------------------------------------------------------
+    // 4. PHASE 02: FRESNEL EDGE FUZZY ACTUATION PULSE RINGS
+    // -------------------------------------------------------------------------
+    const pulseGroup = new THREE.Group();
+    rootGroup.add(pulseGroup);
+    const pulseRings: Array<{ mesh: any; mat: any; phase: number }> = [];
+    for (let i = 0; i < 3; i++) {
+      const pMat = new THREE.MeshBasicMaterial({
+        color: 0x7fd3a0,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 0.97, 64), pMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = -0.35;
+      pulseGroup.add(ring);
+      pulseRings.push({ mesh: ring, mat: pMat, phase: i / 3 });
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. PHASE 03: LUXURY HYBRID CLOUD OPTICAL CRYSTAL CORE & CONSTELLATION
+    // -------------------------------------------------------------------------
+    const cloudGroup = new THREE.Group();
+    cloudGroup.position.set(0, 2.35, 0);
+    rootGroup.add(cloudGroup);
+
+    const crystalCore = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.46, 0),
+      smokedCoverMat
+    );
+    const crystalInner = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x8cc2ba,
+        emissive: 0x45a397,
+        emissiveIntensity: 1.15,
+        metalness: 0.65,
+        roughness: 0.16,
+      })
+    );
+
+    // Constellation particle halo around Random Forest core
+    const constellCount = 96;
+    const constellPos = new Float32Array(constellCount * 3);
+    for (let i = 0; i < constellCount; i++) {
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / constellCount);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+      const rad = 0.72 + ((i * 19) % 100) / 100 * 0.42;
+      constellPos[i * 3] = Math.sin(phi) * Math.cos(theta) * rad;
+      constellPos[i * 3 + 1] = Math.cos(phi) * rad;
+      constellPos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rad;
+    }
+    const constellGeo = new THREE.BufferGeometry();
+    constellGeo.setAttribute("position", new THREE.BufferAttribute(constellPos, 3));
+    const constellPoints = new THREE.Points(
+      constellGeo,
+      new THREE.PointsMaterial({
+        color: 0xd6c39a,
+        size: 0.048,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      })
+    );
+
+    const uplinkBeamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        void main() {
+          float vertFade = sin(vUv.y * 3.14159);
+          float alpha = pow(vertFade, 1.6) * 0.24;
+          gl_FragColor = vec4(0.549, 0.761, 0.729, alpha);
+        }
+      `,
+    });
+    const uplinkBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.16, 1.85, 24, 1, true),
+      uplinkBeamMat
+    );
+    uplinkBeam.position.y = -1.1;
+
+    // 3 Sleek Horizon Forecast Trajectory Arcs (+1J, +2J, +3J)
+    const arcSpecs = [
+      { r: 1.08, tilt: 0.35, mat: brassGoldMat },
+      { r: 1.32, tilt: -0.45, mat: lidRimMat },
+      { r: 1.54, tilt: 0.72, mat: aluminumMat },
+    ];
+    const forecastArcs: any[] = [];
+    for (const as of arcSpecs) {
+      const aRing = new THREE.Mesh(
+        new THREE.TorusGeometry(as.r, 0.015, 10, 72, Math.PI * 1.45),
+        as.mat
+      );
+      aRing.rotation.set(as.tilt, 0.3, 0);
+      cloudGroup.add(aRing);
+      forecastArcs.push(aRing);
+    }
+    cloudGroup.add(crystalCore, crystalInner, constellPoints, uplinkBeam);
+
+    // -------------------------------------------------------------------------
+    // 6. STATE INTERPOLATION & RENDER LOOP
+    // -------------------------------------------------------------------------
     let disposed = false;
     let isVisible = true;
-    let simTime = 0;
-    let lastFrameMs = performance.now();
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    let lastOledDraw = -1;
 
-    // Offscreen sprite cache for micro-bubbles adapted from ThreeUI condensationRenderer.ts
-    const bubbleSprites = new Map<number, HTMLCanvasElement>();
-    let bubbles: MicroBubble[] = [];
-    let ripples: SurfaceRipple[] = [];
+    let smoothExplode = 0.25;
+    let smoothCloud = 0;
+    let smoothFault = 0;
+    let smoothCamDist = 6.4;
+    let smoothTargetY = 0.2;
 
-    const getBubbleSprite = (radius: number): HTMLCanvasElement => {
-      const quantized = Math.max(0.5, Math.round(radius * 2) / 2);
-      const cached = bubbleSprites.get(quantized);
-      if (cached) return cached;
+    const updateOledCanvas = (t: number, activePh: CoreHubPhase) => {
+      if (!oledCtx) return;
+      oledCtx.fillStyle = "#0F2321";
+      oledCtx.fillRect(0, 0, 512, 256);
 
-      const padding = Math.ceil(2 * dpr);
-      const physRadius = quantized * dpr;
-      const size = Math.max(4, Math.ceil(physRadius * 2 + padding * 2));
-      const sprite = document.createElement("canvas");
-      sprite.width = size;
-      sprite.height = size;
-      const sCtx = sprite.getContext("2d");
+      oledCtx.strokeStyle = "#33706A";
+      oledCtx.lineWidth = 3;
+      oledCtx.strokeRect(8, 8, 496, 240);
 
-      if (sCtx) {
-        const center = size / 2;
-        const lit = clamp(quantized / 4.2, 0.2, 1);
+      oledCtx.fillStyle = "#8CC2BA";
+      oledCtx.font = "bold 20px monospace";
+      oledCtx.fillText(`CORE HUB IP65 · FASE 0${activePh + 1}`, 24, 42);
 
-        // BanyuWening Embun (#8CC2BA) droplet body
-        sCtx.fillStyle = `rgba(140, 194, 186, ${0.14 + lit * 0.16})`;
-        sCtx.beginPath();
-        sCtx.arc(center, center, physRadius, 0, Math.PI * 2);
-        sCtx.fill();
+      oledCtx.fillStyle = activePh === 2 ? "#FF9C92" : "#7FD3A0";
+      oledCtx.font = "bold 22px monospace";
+      oledCtx.fillText(activePh === 2 ? "WATCHDOG POND-02" : "EDGE FUZZY <15ms", 268, 42);
 
-        sCtx.strokeStyle = `rgba(51, 112, 106, ${0.35 + lit * 0.28})`;
-        sCtx.lineWidth = Math.max(0.75, 0.85 * dpr);
-        sCtx.stroke();
-
-        // Crisp specular highlight
-        sCtx.fillStyle = `rgba(232, 236, 233, ${0.28 + lit * 0.24})`;
-        sCtx.beginPath();
-        sCtx.arc(
-          center - physRadius * 0.3,
-          center - physRadius * 0.32,
-          Math.max(0.5 * dpr, physRadius * 0.22),
-          0,
-          Math.PI * 2
-        );
-        sCtx.fill();
+      // Animated waveform
+      oledCtx.beginPath();
+      oledCtx.strokeStyle = activePh === 3 ? "#F2C46B" : "#8CC2BA";
+      oledCtx.lineWidth = 4;
+      for (let x = 24; x <= 488; x += 8) {
+        const nx = (x - 24) / 464;
+        const y =
+          128 +
+          Math.sin(nx * 14 - t * 3.4) * 26 * Math.sin(nx * Math.PI) +
+          Math.cos(nx * 24 + t * 2.1) * 9;
+        if (x === 24) oledCtx.moveTo(x, y);
+        else oledCtx.lineTo(x, y);
       }
+      oledCtx.stroke();
 
-      bubbleSprites.set(quantized, sprite);
-      return sprite;
+      oledCtx.fillStyle = "#F2EFE7";
+      oledCtx.font = "600 22px monospace";
+      oledCtx.fillText("pH 7.18   28.3C   TDS 412   DO 6.1", 24, 218);
+      oledTex.needsUpdate = true;
     };
 
-    const seedBubbles = () => {
-      const targetCount = clamp(Math.round((cssWidth * cssHeight) / 14000), 18, 42);
-      bubbles = [];
-      ripples = [];
-      for (let i = 0; i < targetCount; i += 1) {
-        bubbles.push({
-          x: (Math.random() - 0.5) * cssWidth * 0.85,
-          y: (Math.random() - 0.5) * cssHeight * 0.72,
-          r: 1.0 + Math.random() * 2.2,
-          rMax: 2.4 + Math.random() * 1.9,
-          grow: 0.002 + Math.random() * 0.003,
-          vy: 0.18 + Math.random() * 0.28,
-          alpha: 0.28 + Math.random() * 0.35,
-        });
-      }
-    };
-
-    const stepBubbles = (dtSec: number, nowSec: number) => {
-      const halfW = cssWidth * 0.44;
-      const topBound = -cssHeight * 0.34;
-      const bottomBound = cssHeight * 0.36;
-
-      for (let i = 0; i < bubbles.length; i += 1) {
-        const b = bubbles[i];
-        b.r = Math.min(b.rMax, b.r + b.grow * dtSec * 60);
-        b.y -= b.vy * dtSec * 38;
-        b.x += Math.sin(nowSec * 1.4 + i) * 0.12;
-
-        if (b.y < topBound) {
-          ripples.push({ x: b.x, y: topBound + 6, r0: b.r * 1.4, born: nowSec });
-          b.x = (Math.random() - 0.5) * halfW * 2;
-          b.y = bottomBound;
-          b.r = 0.9 + Math.random() * 1.1;
-        }
-      }
-
-      ripples = ripples.filter((r) => nowSec - r.born < 0.9);
-    };
-
-    const drawBackgroundGridAndBubbles = (
-      unitScale: number,
-      t: number,
-      bubbleStrength: number
-    ) => {
-      // Subtle 3D perspective pond floor mesh adapted from DiagnosticsPanel bg-waves
-      const cols = 12;
-      const rows = 9;
-      const spacing = 46;
-
-      ctx.save();
-      ctx.lineWidth = 1;
-
-      for (let z = 0; z < rows; z += 1) {
-        for (let x = 0; x < cols; x += 1) {
-          const px = (x - (cols - 1) / 2) * spacing;
-          const pz = (z - (rows - 1) / 2) * spacing;
-          const py = 115 + Math.sin(x * 0.45 + t * 0.9) * Math.cos(z * 0.45 + t * 0.8) * 5;
-          const pt = project3D(
-            px,
-            py,
-            pz,
-            cameraCurrentRef.current.yaw * 0.45,
-            cameraCurrentRef.current.pitch * 0.85,
-            unitScale
-          );
-
-          const depthFade = clamp(1 - (pt.z + 240) / 560, 0.12, 0.75);
-          ctx.fillStyle = `rgba(140, 194, 186, ${0.22 * depthFade})`;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 1.1 * pt.scale, 0, Math.PI * 2);
-          ctx.fill();
-
-          if (x > 0) {
-            const pxPrev = (x - 1 - (cols - 1) / 2) * spacing;
-            const pyPrev =
-              115 + Math.sin((x - 1) * 0.45 + t * 0.9) * Math.cos(z * 0.45 + t * 0.8) * 5;
-            const ptPrev = project3D(
-              pxPrev,
-              pyPrev,
-              pz,
-              cameraCurrentRef.current.yaw * 0.45,
-              cameraCurrentRef.current.pitch * 0.85,
-              unitScale
-            );
-            ctx.strokeStyle = `rgba(42, 71, 67, ${0.42 * depthFade})`;
-            ctx.beginPath();
-            ctx.moveTo(pt.x, pt.y);
-            ctx.lineTo(ptPrev.x, ptPrev.y);
-            ctx.stroke();
-          }
-        }
-      }
-
-      // Micro-bubbles from condensationRenderer.ts adapted for aeration droplets
-      if (bubbleStrength > 0.05) {
-        for (const b of bubbles) {
-          const sprite = getBubbleSprite(b.r);
-          ctx.globalAlpha = b.alpha * bubbleStrength;
-          const drawSize = sprite.width / dpr;
-          ctx.drawImage(
-            sprite,
-            b.x - drawSize / 2,
-            b.y - drawSize / 2,
-            drawSize,
-            drawSize
-          );
-        }
-        ctx.globalAlpha = 1;
-
-        for (const ripple of ripples) {
-          const life = (t - ripple.born) / 0.9;
-          if (life < 0 || life > 1) continue;
-          const radius = ripple.r0 + life * 12;
-          ctx.strokeStyle = `rgba(140, 194, 186, ${(1 - life) * 0.34 * bubbleStrength})`;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.ellipse(ripple.x, ripple.y, radius, radius * 0.34, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
-    };
-
-    // PHASE 0: 1 Core Hub IP65 -> 4 GX16 Shielded Cables -> 4 Modul Sensor Kolam (Stilling Well PVC)
-    const drawPhase0Topology = (
-      yaw: number,
-      pitch: number,
-      unitScale: number,
-      t: number,
-      localProgress: number
-    ) => {
-      const spread = 96 + localProgress * 22;
-      const pondDefs = [
-        { id: "Kolam 1", x: -spread, z: -spread, ph: "pH 7,1", statusColor: BANYU_COLORS.aman },
-        { id: "Kolam 2", x: spread, z: -spread, ph: "28,4 C", statusColor: BANYU_COLORS.aman },
-        { id: "Kolam 3", x: -spread, z: spread, ph: "352 ppm", statusColor: BANYU_COLORS.aman },
-        { id: "Kolam 4", x: spread, z: spread, ph: "Stilling Well", statusColor: BANYU_COLORS.embun },
-      ];
-
-      type DrawEntry = { z: number; render: () => void };
-      const drawQueue: DrawEntry[] = [];
-
-      // Shielded GX16 cable arcs drawn underneath elevated nodes
-      const hubAnchor = project3D(0, -4, 0, yaw, pitch, unitScale);
-
-      pondDefs.forEach((pond, idx) => {
-        const floatY = Math.sin(t * 1.4 + idx * 1.5) * 3;
-        const pWell = project3D(pond.x, 22 + floatY, pond.z, yaw, pitch, unitScale);
-        const gx16Port = project3D(
-          pond.x * 0.28,
-          6,
-          pond.z * 0.28,
-          yaw,
-          pitch,
-          unitScale
-        );
-
-        // Shielded cable curve (maks 3-5m)
-        const midX = (gx16Port.x + pWell.x) * 0.5;
-        const midY = (gx16Port.y + pWell.y) * 0.5 + 26 * unitScale;
-
-        ctx.save();
-        ctx.strokeStyle = "rgba(51, 112, 106, 0.85)";
-        ctx.lineWidth = 2 * unitScale;
-        ctx.beginPath();
-        ctx.moveTo(hubAnchor.x, hubAnchor.y);
-        ctx.lineTo(gx16Port.x, gx16Port.y);
-        ctx.quadraticCurveTo(midX, midY, pWell.x, pWell.y);
-        ctx.stroke();
-
-        // Inner shielded conductor glint
-        ctx.strokeStyle = "rgba(140, 194, 186, 0.45)";
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(gx16Port.x, gx16Port.y);
-        ctx.quadraticCurveTo(midX, midY, pWell.x, pWell.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Signal pulse packet from pond sensor to Core Hub
-        const packetT = isReduced ? 0.52 : (t * 0.45 + idx * 0.25) % 1;
-        const invT = 1 - packetT;
-        const px =
-          invT * invT * pWell.x + 2 * invT * packetT * midX + packetT * packetT * gx16Port.x;
-        const py =
-          invT * invT * pWell.y + 2 * invT * packetT * midY + packetT * packetT * gx16Port.y;
-
-        ctx.fillStyle = BANYU_COLORS.aman;
-        ctx.beginPath();
-        ctx.arc(px, py, 3 * unitScale, 0, Math.PI * 2);
-        ctx.fill();
-
-        // GX16 Port connector node
-        ctx.fillStyle = BANYU_COLORS.surface2;
-        ctx.strokeStyle = BANYU_COLORS.embun;
-        ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        ctx.arc(gx16Port.x, gx16Port.y, 4.2 * unitScale, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-
-        // Queue Stilling Well PVC + Modul Sensor Kolam
-        drawQueue.push({
-          z: pWell.z,
-          render: () => {
-            // Water surface ring around PVC Stilling Well
-            ctx.save();
-            ctx.strokeStyle = "rgba(140, 194, 186, 0.38)";
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.ellipse(pWell.x, pWell.y + 16 * unitScale, 20 * unitScale, 8 * unitScale, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-
-            // PVC Stilling Well vertical pipe prism
-            drawSolidPrism(
-              ctx,
-              pond.x,
-              26 + floatY,
-              pond.z,
-              11,
-              24,
-              11,
-              yaw,
-              pitch,
-              unitScale,
-              BANYU_COLORS.surface2,
-              BANYU_COLORS.surface,
-              BANYU_COLORS.bg,
-              BANYU_COLORS.banyu,
-              1.1
-            );
-
-            // Sensor cap head
-            drawSolidPrism(
-              ctx,
-              pond.x,
-              2 + floatY,
-              pond.z,
-              14,
-              5,
-              14,
-              yaw,
-              pitch,
-              unitScale,
-              BANYU_COLORS.surface2,
-              BANYU_COLORS.banyu,
-              BANYU_COLORS.surface,
-              pond.statusColor,
-              1.2
-            );
-
-            const labelPt = project3D(pond.x, -12 + floatY, pond.z, yaw, pitch, unitScale);
-            drawRoundedTag(
-              ctx,
-              labelPt.x,
-              labelPt.y - 8 * unitScale,
-              `${pond.id} · ${pond.ph}`,
-              pond.statusColor,
-              "center"
-            );
-          },
-        });
-      });
-
-      // Queue Center Core Hub IP65 Enclosure
-      const hubDepth = project3D(0, -10, 0, yaw, pitch, unitScale).z;
-      drawQueue.push({
-        z: hubDepth,
-        render: () => {
-          const hoverY = Math.cos(t * 1.1) * 3 - 10;
-          // IP65 base enclosure
-          drawSolidPrism(
-            ctx,
-            0,
-            hoverY,
-            0,
-            34,
-            22,
-            34,
-            yaw,
-            pitch,
-            unitScale,
-            BANYU_COLORS.surface2,
-            BANYU_COLORS.surface,
-            BANYU_COLORS.bg,
-            BANYU_COLORS.embun,
-            1.45
-          );
-          // Top IP65 sealed lid + LCD 16x2 status bezel
-          drawSolidPrism(
-            ctx,
-            0,
-            hoverY - 25,
-            0,
-            24,
-            5,
-            18,
-            yaw,
-            pitch,
-            unitScale,
-            BANYU_COLORS.banyu,
-            BANYU_COLORS.surface2,
-            BANYU_COLORS.surface,
-            BANYU_COLORS.aman,
-            1.2
-          );
-
-          const topAnchor = project3D(0, hoverY - 46, 0, yaw, pitch, unitScale);
-          drawRoundedTag(
-            ctx,
-            topAnchor.x,
-            topAnchor.y,
-            "Core Hub IP65 · 4 Port GX16 (3-5 m)",
-            BANYU_COLORS.embun,
-            "center"
-          );
-        },
-      });
-
-      drawQueue.sort((a, b) => b.z - a.z);
-      for (const item of drawQueue) {
-        item.render();
-      }
-    };
-
-    // PHASE 1: Exploded 3D PCB Stack (5 layers separating vertically along scroll)
-    // Direct adaptation of ThreeUI DiagnosticsPanel canvas-layers stacked isometric planes
-    const drawPhase1PCBStack = (
-      yaw: number,
-      pitch: number,
-      unitScale: number,
-      t: number,
-      localProgress: number
-    ) => {
-      const explodeFactor = Math.max(0.32, localProgress);
-      const layers = [
-        {
-          label: "Carrier PCB ESP32-WROOM",
-          accent: BANYU_COLORS.embun,
-          fill: BANYU_COLORS.surface2,
-          chipText: "RF",
-        },
-        {
-          label: "2-3x ADS1115 16-bit + MCP23017 + Level Shifter",
-          accent: BANYU_COLORS.aman,
-          fill: BANYU_COLORS.surface,
-          chipText: "I2C",
-        },
-        {
-          label: "MOSFET TDS + Filter EMI",
-          accent: BANYU_COLORS.embun,
-          fill: BANYU_COLORS.surface,
-          chipText: "EMI",
-        },
-        {
-          label: "Watchdog Hardware + RTC DS3231 + LittleFS Store-and-Forward",
-          accent: BANYU_COLORS.waspada,
-          fill: BANYU_COLORS.surface,
-          chipText: "FS",
-        },
-        {
-          label: "Relay 4-Ch / 8-Ch Optocoupler",
-          accent: BANYU_COLORS.banyu,
-          fill: BANYU_COLORS.bg,
-          chipText: "AC",
-        },
-      ];
-
-      const size = 64;
-      const gap = 14 + explodeFactor * 30;
-      const totalSpan = (layers.length - 1) * gap;
-
-      const getLayerY = (index: number) =>
-        index * gap - totalSpan / 2 + Math.sin(t * 1.2 + index * 0.45) * 2.5;
-
-      // Render bottom-to-top or sorted by projected Y/Z depending on pitch
-      const order = [4, 3, 2, 1, 0];
-
-      for (const i of order) {
-        const layer = layers[i];
-        const yOff = getLayerY(i);
-
-        const c1 = project3D(-size, yOff, -size, yaw, pitch, unitScale);
-        const c2 = project3D(size, yOff, -size, yaw, pitch, unitScale);
-        const c3 = project3D(size, yOff, size, yaw, pitch, unitScale);
-        const c4 = project3D(-size, yOff, size, yaw, pitch, unitScale);
-
-        // Dashed vertical bus pillars connecting to next layer
-        if (i < layers.length - 1) {
-          const nextY = getLayerY(i + 1);
-          const n1 = project3D(-size, nextY, -size, yaw, pitch, unitScale);
-          const n3 = project3D(size, nextY, size, yaw, pitch, unitScale);
-
-          ctx.save();
-          ctx.setLineDash([3, 3]);
-          ctx.strokeStyle = "rgba(140, 194, 186, 0.25)";
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(c1.x, c1.y);
-          ctx.lineTo(n1.x, n1.y);
-          ctx.moveTo(c3.x, c3.y);
-          ctx.lineTo(n3.x, n3.y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
-
-        // Layer plate
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(c1.x, c1.y);
-        ctx.lineTo(c2.x, c2.y);
-        ctx.lineTo(c3.x, c3.y);
-        ctx.lineTo(c4.x, c4.y);
-        ctx.closePath();
-        ctx.fillStyle = layer.fill;
-        ctx.fill();
-        ctx.strokeStyle = i === 0 ? BANYU_COLORS.embun : layer.accent;
-        ctx.lineWidth = i === 0 ? 1.6 : 1.15;
-        ctx.stroke();
-
-        // Inner PCB trace grid adapted from DiagnosticsPanel clipped scanlines
-        const m1 = project3D(-size * 0.56, yOff, -size * 0.56, yaw, pitch, unitScale);
-        const m2 = project3D(size * 0.56, yOff, -size * 0.56, yaw, pitch, unitScale);
-        const m3 = project3D(size * 0.56, yOff, size * 0.56, yaw, pitch, unitScale);
-        const m4 = project3D(-size * 0.56, yOff, size * 0.56, yaw, pitch, unitScale);
-
-        ctx.beginPath();
-        ctx.moveTo(m1.x, m1.y);
-        ctx.lineTo(m2.x, m2.y);
-        ctx.lineTo(m3.x, m3.y);
-        ctx.lineTo(m4.x, m4.y);
-        ctx.closePath();
-        ctx.strokeStyle = "rgba(140, 194, 186, 0.35)";
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-
-        for (let k = -0.4; k <= 0.4; k += 0.2) {
-          const sA = project3D(-size * 0.5, yOff, size * k, yaw, pitch, unitScale);
-          const sB = project3D(size * 0.5, yOff, size * k, yaw, pitch, unitScale);
-          ctx.beginPath();
-          ctx.moveTo(sA.x, sA.y);
-          ctx.lineTo(sB.x, sB.y);
-          ctx.strokeStyle = "rgba(51, 112, 106, 0.4)";
-          ctx.stroke();
-        }
-
-        // Layer-specific 3D hardware block silhouette
-        if (i === 0) {
-          drawSolidPrism(
-            ctx,
-            0,
-            yOff - 4,
-            0,
-            18,
-            4,
-            14,
-            yaw,
-            pitch,
-            unitScale,
-            BANYU_COLORS.surface2,
-            BANYU_COLORS.banyu,
-            BANYU_COLORS.bg,
-            BANYU_COLORS.embun,
-            1
-          );
-        } else if (i === 3) {
-          // 2x 18650 Li-Ion pack representation
-          drawSolidPrism(
-            ctx,
-            -18,
-            yOff - 4,
-            0,
-            10,
-            4,
-            28,
-            yaw,
-            pitch,
-            unitScale,
-            BANYU_COLORS.surface2,
-            BANYU_COLORS.surface,
-            BANYU_COLORS.bg,
-            BANYU_COLORS.waspada,
-            1
-          );
-          drawSolidPrism(
-            ctx,
-            12,
-            yOff - 4,
-            0,
-            10,
-            4,
-            28,
-            yaw,
-            pitch,
-            unitScale,
-            BANYU_COLORS.surface2,
-            BANYU_COLORS.surface,
-            BANYU_COLORS.bg,
-            BANYU_COLORS.waspada,
-            1
-          );
-        } else if (i === 4) {
-          // Relay optocoupler banks
-          for (let r = -1; r <= 1; r += 1) {
-            drawSolidPrism(
-              ctx,
-              r * 22,
-              yOff - 4,
-              -10,
-              7,
-              4,
-              10,
-              yaw,
-              pitch,
-              unitScale,
-              BANYU_COLORS.surface2,
-              BANYU_COLORS.banyu,
-              BANYU_COLORS.bg,
-              BANYU_COLORS.embun,
-              0.9
-            );
-          }
-        }
-
-        // Leader callout alternating left/right so labels remain crisp and legible
-        const sideSign = i % 2 === 0 ? 1 : -1;
-        const anchor = project3D(size * sideSign, yOff, 0, yaw, pitch, unitScale);
-        const labelX = anchor.x + sideSign * 26 * unitScale;
-        ctx.beginPath();
-        ctx.moveTo(anchor.x, anchor.y);
-        ctx.lineTo(labelX, anchor.y);
-        ctx.strokeStyle = layer.accent;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        drawRoundedTag(
-          ctx,
-          labelX + sideSign * 4,
-          anchor.y,
-          layer.label,
-          layer.accent,
-          sideSign > 0 ? "left" : "right"
-        );
-
-        ctx.restore();
-      }
-    };
-
-    // PHASE 2: 3D Wave Mesh Batimetri Lumpur & Sensor Health Watchdog
-    // Direct adaptation of ThreeUI DiagnosticsPanel canvas-flow undulating 3D mesh
-    const drawPhase2WaveWatchdog = (
-      yaw: number,
-      pitch: number,
-      unitScale: number,
-      t: number,
-      localProgress: number
-    ) => {
-      const size = 112;
-      const segments = 16;
-      const step = (size * 2) / segments;
-      const faultZoneCenterX = 32;
-      const faultZoneCenterZ = 18;
-      const faultRadius = 46;
-
-      // Height function combines healthy water wave + silt bathymetry mound + flatline rail clamping
-      const sampleMesh = (x: number, z: number) => {
-        const distFromCenter = Math.sqrt(x * x + z * z);
-        const distToFault = Math.sqrt(
-          (x - faultZoneCenterX) * (x - faultZoneCenterX) +
-            (z - faultZoneCenterZ) * (z - faultZoneCenterZ)
-        );
-
-        const siltMound = Math.max(0, 32 - distFromCenter * 0.35);
-        const healthyWave =
-          Math.sin(x * 0.055 + t * 1.4) * Math.cos(z * 0.055 + t * 1.2) * 8;
-
-        // Flatline / stuck-at-rail plateau representing turbidity probe clogged by lumut
-        const faultBlend = clamp(1 - distToFault / faultRadius, 0, 1);
-        const railHeight = -34 - localProgress * 8;
-        const naturalY = -siltMound - healthyWave + 18;
-        const y = naturalY * (1 - faultBlend) + railHeight * faultBlend;
-
-        return { y, faultBlend };
-      };
-
-      type QuadCell = {
-        p1: ProjectedPoint;
-        p2: ProjectedPoint;
-        p3: ProjectedPoint;
-        p4: ProjectedPoint;
-        avgZ: number;
-        faultBlend: number;
-        elevation: number;
-      };
-
-      const quads: QuadCell[] = [];
-      for (let z = -size; z < size; z += step) {
-        for (let x = -size; x < size; x += step) {
-          const s1 = sampleMesh(x, z);
-          const s2 = sampleMesh(x + step, z);
-          const s3 = sampleMesh(x + step, z + step);
-          const s4 = sampleMesh(x, z + step);
-
-          const p1 = project3D(x, s1.y, z, yaw, pitch, unitScale);
-          const p2 = project3D(x + step, s2.y, z, yaw, pitch, unitScale);
-          const p3 = project3D(x + step, s3.y, z + step, yaw, pitch, unitScale);
-          const p4 = project3D(x, s4.y, z + step, yaw, pitch, unitScale);
-
-          quads.push({
-            p1,
-            p2,
-            p3,
-            p4,
-            avgZ: (p1.z + p2.z + p3.z + p4.z) / 4,
-            faultBlend: (s1.faultBlend + s2.faultBlend + s3.faultBlend + s4.faultBlend) / 4,
-            elevation: -(s1.y + s2.y + s3.y + s4.y) / 4,
-          });
-        }
-      }
-
-      // Painter's algorithm sort for 3D camera rotation
-      quads.sort((a, b) => b.avgZ - a.avgZ);
-
-      ctx.save();
-      ctx.lineWidth = 1;
-      for (const q of quads) {
-        ctx.beginPath();
-        ctx.moveTo(q.p1.x, q.p1.y);
-        ctx.lineTo(q.p2.x, q.p2.y);
-        ctx.lineTo(q.p3.x, q.p3.y);
-        ctx.lineTo(q.p4.x, q.p4.y);
-        ctx.closePath();
-
-        if (q.faultBlend > 0.55) {
-          ctx.fillStyle = "rgba(255, 156, 146, 0.16)";
-          ctx.strokeStyle = BANYU_COLORS.bahaya;
-        } else if (q.faultBlend > 0.2) {
-          ctx.fillStyle = "rgba(242, 196, 107, 0.12)";
-          ctx.strokeStyle = BANYU_COLORS.waspada;
-        } else {
-          ctx.fillStyle = BANYU_COLORS.bg;
-          const ratio = clamp(q.elevation / 36, 0, 1);
-          ctx.strokeStyle = `rgba(140, 194, 186, ${0.18 + ratio * 0.48})`;
-        }
-
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Vertical Watchdog probe pin in the isolated SATURATED/FAULT zone
-      const probeBase = project3D(faultZoneCenterX, -36, faultZoneCenterZ, yaw, pitch, unitScale);
-      const probeTop = project3D(faultZoneCenterX, -76, faultZoneCenterZ, yaw, pitch, unitScale);
-
-      ctx.strokeStyle = BANYU_COLORS.bahaya;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(probeBase.x, probeBase.y);
-      ctx.lineTo(probeTop.x, probeTop.y);
-      ctx.stroke();
-
-      drawRoundedTag(
-        ctx,
-        probeTop.x,
-        probeTop.y - 12 * unitScale,
-        "Turbiditas Lumut · SATURATED/FAULT",
-        BANYU_COLORS.bahaya,
-        "center"
-      );
-
-      // Healthy sensor reference + calibration cue
-      const healthyPin = project3D(-64, -18, -32, yaw, pitch, unitScale);
-      const healthyTop = project3D(-64, -56, -32, yaw, pitch, unitScale);
-      ctx.strokeStyle = BANYU_COLORS.aman;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(healthyPin.x, healthyPin.y);
-      ctx.lineTo(healthyTop.x, healthyTop.y);
-      ctx.stroke();
-
-      drawRoundedTag(
-        ctx,
-        healthyTop.x,
-        healthyTop.y - 10 * unitScale,
-        "Kanal Sehat Aktif · Kalibrasi DO/Amonia",
-        BANYU_COLORS.aman,
-        "center"
-      );
-      ctx.restore();
-    };
-
-    // PHASE 3: Hybrid Edge-Cloud Always-On Telemetry Pipeline
-    const drawPhase3HybridCloud = (
-      yaw: number,
-      pitch: number,
-      unitScale: number,
-      t: number,
-      localProgress: number
-    ) => {
-      const stages = [
-        {
-          id: "edge",
-          label: "Core Hub + Edge Fuzzy",
-          sub: "LittleFS · Safety Clamp",
-          pos: { x: -135, y: 28, z: 68 },
-          labelAbove: false,
-          color: BANYU_COLORS.aman,
-        },
-        {
-          id: "broker",
-          label: "EMQX TLS + FastAPI",
-          sub: "Always-On + Supabase",
-          pos: { x: -45, y: -18, z: -25 },
-          labelAbove: true,
-          color: BANYU_COLORS.embun,
-        },
-        {
-          id: "ml",
-          label: "Cloud Random Forest",
-          sub: "Horizon 1-3j + HITL Gate",
-          pos: { x: 48, y: 24, z: -68 },
-          labelAbove: false,
-          color: BANYU_COLORS.waspada,
-        },
-        {
-          id: "bot",
-          label: "WeningBot WhatsApp",
-          sub: "Alert Petambak & Audit",
-          pos: { x: 138, y: -14, z: 42 },
-          labelAbove: true,
-          color: BANYU_COLORS.aman,
-        },
-      ];
-
-      const projectedStages = stages.map((st) => ({
-        ...st,
-        proj: project3D(st.pos.x, st.pos.y, st.pos.z, yaw, pitch, unitScale),
-      }));
-
-      // Directed curved telemetry links
-      ctx.save();
-      for (let i = 0; i < projectedStages.length - 1; i += 1) {
-        const a = projectedStages[i];
-        const b = projectedStages[i + 1];
-        const midX = (a.proj.x + b.proj.x) * 0.5;
-        const midY = (a.proj.y + b.proj.y) * 0.5 - 32 * unitScale;
-
-        ctx.strokeStyle = "rgba(140, 194, 186, 0.55)";
-        ctx.lineWidth = 1.6 * unitScale;
-        ctx.beginPath();
-        ctx.moveTo(a.proj.x, a.proj.y);
-        ctx.quadraticCurveTo(midX, midY, b.proj.x, b.proj.y);
-        ctx.stroke();
-
-        // Directed stream particles (2 staggered packets per hop)
-        const particleCount = 2;
-        for (let p = 0; p < particleCount; p += 1) {
-          const u = isReduced
-            ? 0.3 + p * 0.4
-            : (t * 0.55 + i * 0.22 + p * 0.5 + localProgress * 0.2) % 1;
-          const inv = 1 - u;
-          const px = inv * inv * a.proj.x + 2 * inv * u * midX + u * u * b.proj.x;
-          const py = inv * inv * a.proj.y + 2 * inv * u * midY + u * u * b.proj.y;
-
-          ctx.fillStyle = p === 0 ? BANYU_COLORS.embun : BANYU_COLORS.aman;
-          ctx.beginPath();
-          ctx.arc(px, py, 3.2 * unitScale, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Signed HITL feedback path back from Gate to Edge Hub
-      const gateNode = projectedStages[2].proj;
-      const edgeNode = projectedStages[0].proj;
-      const retMidX = (gateNode.x + edgeNode.x) * 0.5;
-      const retMidY = (gateNode.y + edgeNode.y) * 0.5 + 52 * unitScale;
-      ctx.strokeStyle = "rgba(242, 196, 107, 0.45)";
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.moveTo(gateNode.x, gateNode.y);
-      ctx.quadraticCurveTo(retMidX, retMidY, edgeNode.x, edgeNode.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-
-      // Depth-sorted 3D stage nodes
-      const sorted = [...projectedStages].sort((a, b) => b.proj.z - a.proj.z);
-      for (const node of sorted) {
-        const hoverY = Math.sin(t * 1.2 + node.pos.x * 0.02) * 3;
-        drawSolidPrism(
-          ctx,
-          node.pos.x,
-          node.pos.y + hoverY,
-          node.pos.z,
-          24,
-          15,
-          24,
-          yaw,
-          pitch,
-          unitScale,
-          BANYU_COLORS.surface2,
-          BANYU_COLORS.surface,
-          BANYU_COLORS.bg,
-          node.color,
-          1.35
-        );
-
-        const cap = project3D(
-          node.pos.x,
-          node.pos.y + hoverY + (node.labelAbove ? -38 : 34),
-          node.pos.z,
-          yaw,
-          pitch,
-          unitScale
-        );
-        drawRoundedTag(ctx, cap.x, cap.y, node.label, node.color, "center");
-        drawRoundedTag(ctx, cap.x, cap.y + 22, node.sub, BANYU_COLORS.banyu, "center");
-      }
-    };
-
-    const drawFrame = (nowMs: number) => {
+    const drawFrame = (now: number) => {
       if (disposed) return;
+      try {
+        const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
+        lastTime = now;
+        if (!isReduced) elapsed += dt;
 
-      const deltaSec = clamp((nowMs - lastFrameMs) * 0.001, 0, 0.05);
-      lastFrameMs = nowMs;
+      const phase = phaseRef.current;
 
-      if (!isReduced) {
-        simTime += deltaSec;
-        cameraCurrentRef.current.yaw +=
-          (cameraTargetRef.current.yaw - cameraCurrentRef.current.yaw) * 0.1;
-        cameraCurrentRef.current.pitch +=
-          (cameraTargetRef.current.pitch - cameraCurrentRef.current.pitch) * 0.1;
-        stepBubbles(deltaSec, simTime);
+      // Phase-specific targets
+      const targetExplode = phase === 1 ? 1.0 : phase === 0 ? 0.18 : 0.08;
+      const targetCloud = phase === 3 ? 1.0 : 0.0;
+      const targetFault = phase === 2 ? 1.0 : 0.0;
+      const targetDist = phase === 1 ? 4.85 : phase === 3 ? 7.2 : 6.4;
+      const targetLookY = phase === 1 ? 0.55 : phase === 3 ? 0.85 : 0.15;
+
+      const k = isReduced ? 1 : 1 - Math.exp(-6.5 * dt);
+      smoothExplode = lerp(smoothExplode, targetExplode, k);
+      smoothCloud = lerp(smoothCloud, targetCloud, k);
+      smoothFault = lerp(smoothFault, targetFault, k);
+      smoothCamDist = lerp(smoothCamDist, targetDist, k);
+      smoothTargetY = lerp(smoothTargetY, targetLookY, k);
+
+      if (!isReduced && !dragStateRef.current.dragging) {
+        // Gentle idle studio breath on yaw
+        orbitRef.current.targetYaw += dt * 0.12;
       }
 
-      const { activePhase: phase, progress: rawProgress } = propsRef.current;
-      const safeProgress = clamp(rawProgress, 0, 1);
+      orbitRef.current.yaw = lerp(orbitRef.current.yaw, orbitRef.current.targetYaw, isReduced ? 1 : 0.14);
+      orbitRef.current.pitch = lerp(orbitRef.current.pitch, orbitRef.current.targetPitch, isReduced ? 1 : 0.14);
 
-      ctx.clearRect(0, 0, cssWidth, cssHeight);
-      ctx.save();
-      ctx.translate(cssWidth / 2, cssHeight / 2 + 8);
+      const { yaw, pitch } = orbitRef.current;
+      const horizR = Math.cos(pitch) * smoothCamDist;
+      camera.position.set(
+        Math.sin(yaw) * horizR,
+        Math.sin(pitch) * smoothCamDist + smoothTargetY,
+        Math.cos(yaw) * horizR
+      );
+      camera.lookAt(0, smoothTargetY, phase === 0 || phase === 2 ? 0.85 : 0);
 
-      const unitScale = clamp(Math.min(cssWidth / 560, cssHeight / 380), 0.62, 1.28);
-      const yaw = cameraCurrentRef.current.yaw;
-      const pitch = cameraCurrentRef.current.pitch;
+      // Explode Hub PCB strata cleanly
+      baseTray.position.y = -0.18 * smoothExplode;
+      relayLayer.position.y = 0.08 + 0.36 * smoothExplode;
+      mainPcbLayer.position.y = 0.18 + 0.78 * smoothExplode;
+      oledLayer.position.y = 0.25 + 1.18 * smoothExplode;
+      lidLayer.position.y = 0.26 + 1.62 * smoothExplode;
 
-      const bubbleStrength = phase === 1 ? 0.25 : phase === 3 ? 0.45 : 0.9;
-      drawBackgroundGridAndBubbles(unitScale, simTime, bubbleStrength);
+      gyroRing.rotation.y = elapsed * 0.28;
+      gyroRing.rotation.x = 0.32 + Math.sin(elapsed * 0.4) * 0.08;
 
-      if (phase === 0) {
-        const localT = clamp(safeProgress / 0.25, 0, 1);
-        drawPhase0Topology(yaw, pitch, unitScale, simTime, localT);
-      } else if (phase === 1) {
-        const localT = clamp((safeProgress - 0.25) / 0.25, 0, 1);
-        drawPhase1PCBStack(yaw, pitch, unitScale, simTime, localT);
-      } else if (phase === 2) {
-        const localT = clamp((safeProgress - 0.5) / 0.25, 0, 1);
-        drawPhase2WaveWatchdog(yaw, pitch, unitScale, simTime, localT);
-      } else {
-        const localT = clamp((safeProgress - 0.75) / 0.25, 0, 1);
-        drawPhase3HybridCloud(yaw, pitch, unitScale, simTime, localT);
+      // Update Ponds & Stilling Wells
+      const pondScale = phase === 1 ? 0.65 : 1.0;
+      pondGroup.scale.setScalar(lerp(pondGroup.scale.x, pondScale, k));
+      for (const p of pondActors) {
+        p.waterMat.uniforms.uTime.value = elapsed;
+        const isFaultPond = p.idx === 1 ? smoothFault : 0;
+        p.waterMat.uniforms.uFault.value = isFaultPond;
+        p.probeMat.color.setHex(isFaultPond > 0.4 ? 0xff9c92 : 0x7fd3a0);
+        p.probeMat.emissive.setHex(isFaultPond > 0.4 ? 0xff9c92 : 0x7fd3a0);
+        const pulseScale = 0.94 + 0.07 * Math.sin(elapsed * (phase === 2 ? 5.5 : 2.6) + p.idx);
+        p.diffuserRing.scale.setScalar(pulseScale);
       }
 
-      ctx.restore();
+        // Instanced Telemetry Data Packets along 4 GX16 cables
+        const flowSpeed = phase === 2 ? 0.65 : phase === 3 ? 0.55 : 0.34;
+        for (let i = 0; i < packetCount; i++) {
+          const cIdx = i % 4;
+          const laneOffset = Math.floor(i / 4) / (packetCount / 4);
+          const rawU = (elapsed * flowSpeed + laneOffset) % 1;
+          const u = clamp(rawU < 0 ? rawU + 1 : rawU, 0.0005, 0.9995);
+          pondCurves[cIdx].getPointAt(u, tmpVec);
+          dummyObj.position.copy(tmpVec);
+          dummyObj.scale.setScalar(0.75 + 0.4 * Math.sin(u * Math.PI));
+          dummyObj.updateMatrix();
+          packetInst.setMatrixAt(i, dummyObj.matrix);
+        }
+        packetInst.instanceMatrix.needsUpdate = true;
+
+      // Edge Fuzzy Radial Wave Pulses
+      for (const pr of pulseRings) {
+        const cyc = (elapsed * 0.45 + pr.phase) % 1;
+        const activeAmp = phase === 2 ? 0.72 : phase === 0 ? 0.28 : 0.08;
+        pr.mesh.scale.setScalar(1 + cyc * 4.2);
+        pr.mat.opacity = (1 - cyc) * activeAmp;
+      }
+
+      // Hybrid Cloud Optical Crystal Core & Random Forest Constellation
+      cloudGroup.visible = smoothCloud > 0.02;
+      if (cloudGroup.visible) {
+        cloudGroup.scale.setScalar(smoothCloud);
+        cloudGroup.position.y = 2.0 + smoothCloud * 0.45 + Math.sin(elapsed * 1.2) * 0.05;
+        crystalCore.rotation.y = elapsed * 0.32;
+        crystalCore.rotation.x = Math.sin(elapsed * 0.45) * 0.16;
+        crystalInner.rotation.y = -elapsed * 0.55;
+        constellPoints.rotation.y = elapsed * 0.18;
+        constellPoints.rotation.z = Math.sin(elapsed * 0.25) * 0.12;
+        forecastArcs.forEach((arc, idx) => {
+          arc.rotation.z = elapsed * (0.35 + idx * 0.18) * (idx % 2 === 0 ? 1 : -1);
+        });
+      }
+
+      floorUniforms.uTime.value = elapsed;
+      floorUniforms.uPhase.value = phase;
+
+        if (elapsed - lastOledDraw > 0.08 || lastOledDraw < 0) {
+          lastOledDraw = elapsed;
+          updateOledCanvas(elapsed, phase);
+        }
+
+        renderer.render(scene, camera);
+      } catch {
+        // Guard frame loop against transient Three.js curve/buffer errors so UI never blanks
+      }
     };
 
-    triggerStaticRenderRef.current = () => {
+    renderOnceRef.current = () => {
       drawFrame(performance.now());
     };
 
-    const stopLoop = () => {
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    };
-
-    const tick = (nowMs: number) => {
+    const tick = (now: number) => {
       rafId = 0;
-      if (disposed || !isVisible || document.hidden || isReduced) {
-        return;
-      }
-      drawFrame(nowMs);
+      if (disposed || !isVisible || document.hidden || isReduced) return;
+      drawFrame(now);
       rafId = requestAnimationFrame(tick);
     };
 
     const scheduleLoop = () => {
       if (disposed || !isVisible || document.hidden) return;
       if (isReduced) {
-        stopLoop();
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
         drawFrame(performance.now());
         return;
       }
       if (!rafId) {
-        lastFrameMs = performance.now();
+        lastTime = performance.now();
         rafId = requestAnimationFrame(tick);
       }
     };
 
+    let lastW = 0;
+    let lastH = 0;
     const resize = () => {
-      if (disposed) return;
-      const bounds = host.getBoundingClientRect();
-      cssWidth = Math.max(240, bounds.width);
-      cssHeight = Math.max(240, bounds.height);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-      canvas.width = Math.floor(cssWidth * dpr);
-      canvas.height = Math.floor(cssHeight * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      bubbleSprites.clear();
-      seedBubbles();
+      if (disposed || !host) return;
+      const w = Math.max(1, Math.floor(host.clientWidth));
+      const h = Math.max(1, Math.floor(host.clientHeight));
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
       drawFrame(performance.now());
     };
 
-    const handleVisibilityChange = () => {
+    const onVisibility = () => {
       if (document.hidden) {
-        stopLoop();
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
       } else {
         scheduleLoop();
       }
     };
 
-    const handleMotionChange = (event: MediaQueryListEvent) => {
-      isReduced = event.matches;
-      setReducedMotion(isReduced);
-      if (isReduced) {
-        stopLoop();
-        drawFrame(performance.now());
-      } else {
-        scheduleLoop();
-      }
+    const onMotion = (e: MediaQueryListEvent) => {
+      isReduced = e.matches;
+      scheduleLoop();
     };
 
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(host);
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      setFallbackMode(true);
+    };
 
-    const intersectionObserver = new IntersectionObserver(
+    const ro = new ResizeObserver(resize);
+    ro.observe(host);
+    const io = new IntersectionObserver(
       ([entry]) => {
-        isVisible = entry?.isIntersecting ?? true;
-        if (isVisible) {
-          scheduleLoop();
-        } else {
-          stopLoop();
+        isVisible = Boolean(entry?.isIntersecting);
+        if (isVisible) scheduleLoop();
+        else if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
         }
       },
-      { threshold: 0 }
+      { threshold: 0.01 }
     );
-    intersectionObserver.observe(host);
+    io.observe(host);
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    motionQuery.addEventListener("change", handleMotionChange);
+    document.addEventListener("visibilitychange", onVisibility);
+    motionQuery.addEventListener("change", onMotion);
+    canvas.addEventListener("webglcontextlost", onContextLost);
 
     resize();
     scheduleLoop();
 
     return () => {
       disposed = true;
-      triggerStaticRenderRef.current = null;
-      stopLoop();
-      resizeObserver.disconnect();
-      intersectionObserver.disconnect();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      motionQuery.removeEventListener("change", handleMotionChange);
-      bubbleSprites.clear();
-      bubbles = [];
-      ripples = [];
+      renderOnceRef.current = null;
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      motionQuery.removeEventListener("change", onMotion);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      scene.traverse((obj: any) => {
+        if (obj.geometry && typeof obj.geometry.dispose === "function") obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+        mats.forEach((m: any) => m.dispose?.());
+      });
+      tiMaps.albedoMap.dispose();
+      tiMaps.normalMap.dispose();
+      tiMaps.roughnessMap.dispose();
+      pcbMaps.albedoMap.dispose();
+      pcbMaps.bumpMap.dispose();
+      pcbMaps.roughnessMap.dispose();
+      knurlMaps.bumpMap.dispose();
+      knurlMaps.roughnessMap.dispose();
+      oledTex.dispose();
+      envRT.dispose();
+      renderer.dispose();
     };
   }, []);
 
   useEffect(() => {
-    triggerStaticRenderRef.current?.();
+    renderOnceRef.current?.();
   }, [activePhase, progress]);
 
   const meta = PHASE_METADATA[activePhase];
@@ -1451,11 +1446,12 @@ export function ThreeUICoreHub3DStage({
       role="region"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      aria-label={`Visualisasi 3D Core Hub: ${meta.title}. Gunakan tombol panah untuk memutar sudut pandang atau R untuk mengatur ulang sudut.`}
-      className={`relative flex flex-col justify-between overflow-hidden rounded-[6px] bg-[#0F2321] text-[#E8ECE9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8CC2BA] ${className}`.trim()}
+      data-cursor="drag-3d"
+      aria-label={`Visualisasi 3D Core Hub: ${meta.title}. Seret untuk memutar 360 derajat atau gunakan tombol panah dan R untuk reset.`}
+      className={`relative flex flex-col justify-between overflow-hidden rounded-[6px] bg-[#111918] text-[#E8ECE9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8CC2BA] ${className}`.trim()}
     >
       {/* Top status bar with functional indicator and accessible reset button */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 bg-[#16302D] px-4 py-3">
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 bg-[#161F1E]/95 px-4 py-3 border-b border-white/10">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className={`h-2 w-2 shrink-0 rounded-full ${toneDotColor}`} aria-hidden="true" />
@@ -1473,28 +1469,37 @@ export function ThreeUICoreHub3DStage({
           type="button"
           onClick={handleResetAngle}
           aria-label="Reset sudut pandang 3D ke posisi awal"
-          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[#1D3A36] px-3.5 py-2 text-[13px] font-semibold text-[#E8ECE9] transition-colors hover:bg-[#2A4743] hover:text-[#8CC2BA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8CC2BA]"
+          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[#1F2D2B] px-3.5 py-2 text-[13px] font-semibold text-[#E8ECE9] transition-colors hover:bg-[#2A3B38] hover:text-[#8CC2BA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8CC2BA]"
         >
           Reset Sudut 3D
         </button>
       </div>
 
-      {/* Interactive 3D Isometric Canvas */}
-      <div ref={canvasHostRef} className="relative min-h-[320px] flex-1 sm:min-h-[380px]">
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={endPointerDrag}
-          onPointerCancel={endPointerDrag}
-          className={`block h-full w-full ${isDragging ? "cursor-grabbing" : "cursor-grab"}`}
-          style={{ width: "100%", height: "100%", touchAction: "pan-y" }}
-        />
+      {/* Interactive Real-Time Three.js PBR 3D Hardware Canvas (Explicit height prevents ResizeObserver loop) */}
+      <div ref={hostRef} className="relative h-[340px] sm:h-[400px] lg:h-[440px] w-full overflow-hidden">
+        {fallbackMode ? (
+          <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center bg-[#111918]">
+            <div className="mono-label text-[11px] text-[#8CC2BA]">PRATINJAU ARSITEKTUR CORE HUB</div>
+            <div className="mt-2 text-[18px] font-semibold text-[#F3F1EC]">{meta.title}</div>
+            <p className="mt-2 max-w-[44ch] text-[13px] text-[#9DB0AB]">{meta.subtitle}</p>
+          </div>
+        ) : (
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={endPointerDrag}
+            onPointerCancel={endPointerDrag}
+            onDoubleClick={handleResetAngle}
+            className={`absolute inset-0 block h-full w-full ${isDragging ? "cursor-grabbing" : "cursor-grab"}`}
+            style={{ width: "100%", height: "100%", touchAction: "pan-y" }}
+          />
+        )}
       </div>
 
-      {/* Bottom concise telemetry footer */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-[#16302D] px-4 py-2.5 text-[13px] text-[#9DB0AB]">
-        <span>Seret horizontal atau tekan tombol panah untuk mengorbit kamera 3D</span>
+      {/* Bottom concise telemetry footer (extra right padding clears ChapterRail hover pill) */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-[#161F1E]/95 pl-4 pr-36 sm:pr-44 py-2.5 border-t border-white/10 text-[13px] text-[#9DB0AB]">
+        <span>Seret 360° untuk inspeksi PBR 3D · Klik ganda untuk reset sudut</span>
         <span className="font-semibold text-[#8CC2BA] tnum">
           Progres gulir: {Math.round(clamp(progress, 0, 1) * 100)}%
         </span>

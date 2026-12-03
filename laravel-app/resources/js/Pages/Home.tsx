@@ -9,9 +9,14 @@ import {
   useSpring,
   useTransform,
 } from "motion/react";
-import { ApricodePortal3DScene } from "@/Components/three/ApricodePortal3DScene";
+import {
+  ApricodePortal3DScene,
+  type CatfishPondInteractionState,
+} from "@/Components/three/ApricodePortal3DScene";
 import { BanyuWeningPreloader } from "@/Components/BanyuWeningPreloader";
-import { HelloWorldMeshCanvas } from "@/Components/three/HelloWorldMeshCanvas";
+import { FojcikPipeline3DCanvas } from "@/Components/three/FojcikPipeline3DCanvas";
+import { PrecisionCursor } from "@/Components/PrecisionCursor";
+import { ChapterRail } from "@/Components/ChapterRail";
 import { ThreeUICoreHub3DStage, type CoreHubPhase } from "@/Components/three/ThreeUICoreHub3DStage";
 import { SimulatorSection } from "@/Components/SimulatorSection";
 import { ContactEmailLink } from "@/Components/ContactEmailLink";
@@ -774,12 +779,20 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
   shouldReduceMotion,
   landingContent,
   onJumpStage,
+  onFeedPond,
+  aerationBoost,
+  onToggleAeration,
+  pondStatus,
 }: {
   smoothJourney: MotionValue<number>;
   journeyStage: 0 | 1 | 2;
   shouldReduceMotion: boolean | null;
   landingContent?: LandingContentSettings;
   onJumpStage: (stage: 0 | 1 | 2) => void;
+  onFeedPond: () => void;
+  aerationBoost: boolean;
+  onToggleAeration: () => void;
+  pondStatus: CatfishPondInteractionState;
 }) {
   const journeyTextTone = journeyStage === 2 ? "text-[#14302D]" : "text-[#F2EFE7]";
   const journeyMutedTone = journeyStage === 2 ? "text-[#4B5D5A]" : "text-[#D9D4C7]";
@@ -863,6 +876,17 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
         </span>
       </div>
 
+      {/* Precision Fojcik Corner Registration Crosshairs */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none hidden lg:block absolute inset-x-10 top-20 bottom-14 z-10 transition-colors duration-300 ${journeyMutedTone}`}
+      >
+        <span className="absolute top-0 left-0 font-mono text-[13px] leading-none opacity-45">+</span>
+        <span className="absolute top-0 right-0 font-mono text-[13px] leading-none opacity-45">+</span>
+        <span className="absolute bottom-0 left-0 font-mono text-[13px] leading-none opacity-45">+</span>
+        <span className="absolute bottom-0 right-0 font-mono text-[13px] leading-none opacity-45">+</span>
+      </div>
+
       {/* Main 3-Stage Bidirectional Scroll-Scrubbed Copy Layer (Zero-Re-Render MotionValues) */}
       <div className="relative z-10 w-full h-[calc(100svh-8.5rem)] sm:h-[calc(100svh-9.5rem)] px-4 sm:px-6 md:px-12 lg:px-16 pointer-events-none">
         {/* Stage 01: Portal */}
@@ -880,9 +904,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                   visibility: s1Visibility as any,
                 }
           }
-          className={`absolute bottom-2 sm:bottom-4 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 left-4 right-4 sm:left-5 sm:right-5 md:left-12 md:right-12 lg:left-16 lg:right-auto max-w-[760px] lg:max-w-[44vw] rounded-xl sm:rounded-2xl bg-[#0F2321]/68 backdrop-blur-md border border-white/12 p-3.5 sm:p-5 lg:border-0 lg:rounded-none lg:bg-transparent lg:backdrop-blur-none lg:p-0 ${
-            journeyStage === 0 ? "pointer-events-auto" : "pointer-events-none"
-          }`}
+          className="absolute bottom-2 sm:bottom-4 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 left-4 right-4 sm:left-5 sm:right-5 md:left-12 md:right-12 lg:left-16 lg:right-auto max-w-[760px] lg:max-w-[44vw] rounded-xl sm:rounded-2xl bg-[#0F2321]/68 backdrop-blur-md border border-white/12 p-3.5 sm:p-5 lg:border-0 lg:rounded-none lg:bg-transparent lg:backdrop-blur-none lg:p-0 pointer-events-none"
         >
           <motion.div
             className="mono-label text-[10px] sm:text-[11px] text-[#8CC2BA] mb-1.5 sm:mb-3 lg:mb-4 inline-flex items-center gap-2 will-change-transform"
@@ -920,7 +942,9 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
               "Platform IoT akuakultur presisi dengan kecerdasan Edge Fuzzy lokal dan kontrol pompa otomatis untuk menjaga kualitas air kolam lele 24 jam penuh."}
           </motion.p>
           <motion.div
-            className="mt-3 sm:mt-6 flex flex-wrap items-center gap-3 sm:gap-6 will-change-transform"
+            className={`mt-3 sm:mt-6 flex flex-wrap items-center gap-3 sm:gap-6 will-change-transform ${
+              journeyStage === 0 ? "pointer-events-auto" : "pointer-events-none"
+            }`}
             style={shouldReduceMotion ? undefined : { y: s1CtaY }}
           >
             <a
@@ -1066,7 +1090,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
             {landingContent?.hero_stage3_desc ||
               "Tetap menjaga pH, suhu, kekeruhan, dan pompa aerasi walaupun WiFi kolam terputus melalui Edge Fuzzy & Mode Offline-Plus Rp0."}
           </p>
-          <div className="mt-3 sm:mt-6">
+          <div className="mt-3 sm:mt-5 flex flex-wrap items-center gap-3 sm:gap-5">
             <a
               href="#arsitektur-3d"
               className="min-h-[40px] sm:min-h-[44px] inline-flex items-center gap-2 px-1 border-b border-[#14302D]/35 text-[12.5px] sm:text-[14px] font-medium text-[#14302D] hover:border-[#14302D]"
@@ -1074,6 +1098,43 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
               <span>Lihat arsitektur sistem</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
+          </div>
+
+          {/* Interactive 3D Catfish Bio-Pond Control Strip */}
+          <div className="mt-3 sm:mt-5 pt-3 border-t border-[#14302D]/14 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onFeedPond}
+                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full bg-[#14302D] px-3.5 py-1.5 text-[12px] font-semibold text-[#F2EFE7] hover:bg-[#33706A] transition-colors cursor-pointer"
+              >
+                <span>Tebar Pakan</span>
+                {pondStatus.fedCount > 0 && (
+                  <span className="rounded-full bg-[#8CC2BA]/25 px-1.5 py-0.5 font-mono text-[10px] text-[#8CC2BA] tnum">
+                    {pondStatus.fedCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onToggleAeration}
+                aria-pressed={aerationBoost}
+                className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${
+                  aerationBoost
+                    ? "bg-[#33706A] border-[#33706A] text-[#F2EFE7]"
+                    : "bg-[#F2EFE7]/75 border-[#14302D]/22 text-[#14302D] hover:border-[#14302D]/50"
+                }`}
+              >
+                <Waves className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{aerationBoost ? "Aerasi Aktif" : "Boost Aerasi"}</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-[#33706A]">
+              <span>{pondStatus.activeBehaviors}</span>
+              <span className="hidden sm:inline text-[#4B5D5A]">
+                · Klik langsung permukaan air kolam 3D untuk menebar pakan
+              </span>
+            </div>
           </div>
         </motion.div>
       </div>
@@ -1087,14 +1148,6 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
             href="#siklus-24-jam"
             className="hidden sm:inline-flex items-center gap-3 hover:opacity-100 opacity-85"
           >
-            <span
-              aria-hidden="true"
-              className={`signal-dot inline-block w-1.5 h-1.5 rounded-full ${
-                journeyStage === 2
-                  ? "bg-[#33706A]"
-                  : "bg-[#8CC2BA] shadow-[0_0_12px_#8CC2BA]"
-              }`}
-            />
             <span>Gulir untuk membuka</span>
             <span className="inline-block h-4 w-[1px] bg-current opacity-50" />
           </a>
@@ -1211,7 +1264,7 @@ const PipelineCard = memo(function PipelineCard({
       }}
     >
       <div
-        className="relative w-full h-auto max-h-full lg:h-full flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-3.5 sm:gap-5 lg:gap-8 items-stretch lg:items-center rounded-2xl sm:rounded-3xl bg-[#051B18]/94 border border-white/15 p-4 sm:p-6 lg:p-8 xl:p-10 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.55)] overflow-y-auto lg:overflow-hidden no-scrollbar"
+        className="relative w-full h-auto max-h-full lg:h-full flex flex-col lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-3.5 sm:gap-5 lg:gap-8 items-stretch lg:items-center rounded-2xl sm:rounded-3xl bg-[#051B18]/92 lg:bg-transparent border border-white/15 lg:border-0 p-4 sm:p-6 lg:p-0 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.55)] lg:shadow-none overflow-y-auto lg:overflow-hidden no-scrollbar"
         style={{ contain: "layout style" }}
       >
         <motion.span
@@ -1222,8 +1275,9 @@ const PipelineCard = memo(function PipelineCard({
           {st.num}
         </motion.span>
 
+        {/* Mobile/Tablet inline media card; on Desktop lg: left 6 cols open cleanly onto live 3D curved WebGL carousel */}
         <div className="lg:col-span-6 lg:h-full min-h-0 flex items-center justify-center shrink-0">
-          <div className="relative w-full aspect-[16/10] max-h-[24vh] sm:max-h-[30vh] lg:max-h-full overflow-hidden rounded-xl sm:rounded-2xl bg-[#0B2320] border border-white/10 shadow-[0_18px_40px_-14px_rgba(0,0,0,0.6)]">
+          <div className="lg:hidden relative w-full aspect-[16/10] max-h-[24vh] sm:max-h-[30vh] overflow-hidden rounded-xl sm:rounded-2xl bg-[#0B2320] border border-white/10 shadow-[0_18px_40px_-14px_rgba(0,0,0,0.6)]">
             <img
               src={st.img}
               alt={st.title}
@@ -1241,9 +1295,20 @@ const PipelineCard = memo(function PipelineCard({
               }}
             />
           </div>
+          <div
+            aria-hidden="true"
+            className="hidden lg:flex relative w-full h-[82%] items-end justify-between p-5 rounded-3xl border border-[#8CC2BA]/15"
+          >
+            <span className="absolute top-3 left-4 font-mono text-[12px] text-[#8CC2BA]/45">+</span>
+            <span className="absolute top-3 right-4 font-mono text-[12px] text-[#8CC2BA]/45">+</span>
+            <span className="mono-label text-[10px] tracking-[0.18em] text-[#A9F2E8]/85 bg-[#051B18]/76 px-3 py-1 rounded-full border border-[#8CC2BA]/25">
+              PROYEKSI 3D · TAHAP {st.num}
+            </span>
+            <span className="font-mono text-[10px] text-white/55">WEBGL CURVED STAGE</span>
+          </div>
         </div>
 
-        <div className="lg:col-span-6 min-h-0 flex flex-col justify-center space-y-2 sm:space-y-3 lg:space-y-4 lg:px-2">
+        <div className="lg:col-span-6 min-h-0 flex flex-col justify-center space-y-2 sm:space-y-3 lg:space-y-4 lg:rounded-3xl lg:bg-[#051B18]/88 lg:backdrop-blur-md lg:border lg:border-[#8CC2BA]/20 lg:p-8 xl:p-10 lg:shadow-[0_32px_90px_-24px_rgba(0,0,0,0.62)]">
           <div className="flex items-baseline gap-2.5 sm:gap-4">
             <span className="text-[clamp(28px,4.5vw,68px)] font-bold leading-none tracking-[-0.04em] tnum text-white/95">
               {st.num}
@@ -1304,10 +1369,12 @@ const PipelineRailStep = memo(function PipelineRailStep({
 
 const PipelineScrollStage = memo(function PipelineScrollStage({
   smoothPipeline,
+  pipelineProgressRef,
   heading,
   steps,
 }: {
   smoothPipeline: MotionValue<number>;
+  pipelineProgressRef: React.MutableRefObject<number>;
   heading: string;
   steps: PipelineStep[];
 }) {
@@ -1315,6 +1382,7 @@ const PipelineScrollStage = memo(function PipelineScrollStage({
 
   useMotionValueEvent(smoothPipeline, "change", (latest) => {
     const p = Math.max(0, Math.min(1, latest));
+    pipelineProgressRef.current = p;
     const nextIdx = Math.min(
       steps.length - 1,
       Math.max(0, Math.round(p * (steps.length - 1)))
@@ -1322,39 +1390,28 @@ const PipelineScrollStage = memo(function PipelineScrollStage({
     setActiveStepIdx((prev) => (prev === nextIdx ? prev : nextIdx));
   });
 
-  const gridY = useTransform(smoothPipeline, [0, 1], [0, 120]);
+  const pipelineMedia = useMemo(
+    () =>
+      steps.map((s) => ({
+        src: s.img,
+        fallback: s.fallbackImg,
+        title: s.title,
+        num: s.num,
+      })),
+    [steps]
+  );
+
   const meterScaleX = useTransform(smoothPipeline, [0, 1], [0.1, 1]);
 
   return (
     <div className="sticky top-0 h-[100svh] w-full overflow-hidden flex flex-col justify-between px-4 sm:px-6 md:px-12 lg:px-16 pt-16 sm:pt-18 md:pt-20 pb-3 sm:pb-5">
-      {/* Layer 0: Full-Bleed WebGL 5-Point Mesh Gradient + 3D Perspective Floor Grid */}
+      {/* Layer 0: Full-Bleed Three.js 3D Barrel-Curved Cylindrical Carousel + Aquatic Grid */}
       <div className="pointer-events-none absolute inset-0 z-0">
-        <HelloWorldMeshCanvas className="h-full w-full" />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 opacity-25"
-          style={{ perspective: "1000px" }}
-        >
-          <div
-            className="absolute -inset-x-24 -bottom-24 h-[65vh] overflow-hidden"
-            style={{
-              transform: "rotateX(68deg) translateZ(-80px)",
-              transformOrigin: "bottom center",
-              maskImage: "linear-gradient(to top, rgba(0,0,0,0.85), transparent)",
-              WebkitMaskImage: "linear-gradient(to top, rgba(0,0,0,0.85), transparent)",
-            }}
-          >
-            <motion.div
-              className="w-full h-[calc(100%+144px)] -top-[144px] relative will-change-transform"
-              style={{
-                backgroundImage:
-                  "linear-gradient(to right, rgba(169,242,232,0.22) 1px, transparent 1px), linear-gradient(to top, rgba(169,242,232,0.22) 1px, transparent 1px)",
-                backgroundSize: "72px 72px",
-                y: gridY,
-              }}
-            />
-          </div>
-        </div>
+        <FojcikPipeline3DCanvas
+          images={pipelineMedia}
+          progressRef={pipelineProgressRef}
+          className="h-full w-full"
+        />
       </div>
 
       {/* Top Row: Section Heading + Read-Only Continuous Progress Meter */}
@@ -1461,6 +1518,13 @@ export default function Home({ landingContent }: HomeProps) {
   const [headerIsAway, setHeaderIsAway] = useState(false);
   const [preloaderProgress, setPreloaderProgress] = useState(0.08);
   const [sceneReady, setSceneReady] = useState(false);
+  const [feedTrigger, setFeedTrigger] = useState(0);
+  const [aerationBoost, setAerationBoost] = useState(false);
+  const [pondStatus, setPondStatus] = useState<CatfishPondInteractionState>({
+    fedCount: 0,
+    aerationBoost: false,
+    activeBehaviors: "6 Lele AI · Patroli Kolam",
+  });
 
   const shouldReduceMotion = useReducedMotion();
   useSmoothWheelScroll(Boolean(shouldReduceMotion) || mobileMenuOpen);
@@ -1473,6 +1537,7 @@ export default function Home({ landingContent }: HomeProps) {
   const manualPhaseTimestampRef = useRef(0);
   const lastScrollYRef = useRef(0);
   const portalProgressRef = useRef(0);
+  const pipelineProgressRef = useRef(0);
   const navToneRafRef = useRef(0);
   const navTargetsRef = useRef<{
     paket: HTMLElement | null;
@@ -1766,6 +1831,8 @@ export default function Home({ landingContent }: HomeProps) {
       <Head title="Smart Aquaculture IoT Multi-Kolam & AI Decision Support" />
 
       <BanyuWeningPreloader progress={preloaderProgress} ready={sceneReady} />
+      <PrecisionCursor />
+      <ChapterRail onLightPaper={navOnLightPaper} />
 
       {/* ================================================================= */}
       {/* APRICODE ADAPTIVE TOPBAR (DARK / LIGHT STUDIO AUTO-SWITCH)        */}
@@ -1912,7 +1979,12 @@ export default function Home({ landingContent }: HomeProps) {
         {/* ================================================================= */}
         {/* SEKSI 1: APRICODE 3-STAGE 3D PORTAL JOURNEY (01->02->03)          */}
         {/* ================================================================= */}
-        <div ref={journeyRef} id="top" className="relative h-[280vh]">
+        <div
+          ref={journeyRef}
+          id="top"
+          data-cursor={journeyStage === 0 ? "explore" : undefined}
+          className="relative h-[280vh]"
+        >
           <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
             {/* Three.js Brushed Pine-Titanium Portal + Swirling Liquid-Silk Vortex + Bio-Pond */}
             <div className="absolute inset-0 z-0">
@@ -1921,6 +1993,9 @@ export default function Home({ landingContent }: HomeProps) {
                 progressRef={portalProgressRef}
                 paused={false}
                 onPrewarmProgress={handlePrewarmProgress}
+                feedTrigger={feedTrigger}
+                aerationBoost={aerationBoost}
+                onPondStatusChange={setPondStatus}
                 className="h-full w-full"
               />
             </div>
@@ -1931,6 +2006,10 @@ export default function Home({ landingContent }: HomeProps) {
               shouldReduceMotion={shouldReduceMotion}
               landingContent={landingContent}
               onJumpStage={jumpJourneyStage}
+              onFeedPond={() => setFeedTrigger((n) => n + 1)}
+              aerationBoost={aerationBoost}
+              onToggleAeration={() => setAerationBoost((v) => !v)}
+              pondStatus={pondStatus}
             />
           </div>
         </div>
@@ -2030,7 +2109,7 @@ export default function Home({ landingContent }: HomeProps) {
                 {pipelineSteps.map((st) => (
                   <article
                     key={st.num}
-                    className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center rounded-2xl bg-[#051B18]/80 border border-white/15 p-5 md:p-8"
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center rounded-2xl bg-[#051B18]/88 border border-white/15 p-5 md:p-8"
                   >
                     <div className="lg:col-span-5 relative overflow-hidden rounded-xl aspect-[16/10] bg-[#0B2320]">
                       <img
@@ -2081,6 +2160,7 @@ export default function Home({ landingContent }: HomeProps) {
           >
             <PipelineScrollStage
               smoothPipeline={smoothPipeline}
+              pipelineProgressRef={pipelineProgressRef}
               heading={pipelineHeading}
               steps={pipelineSteps}
             />
@@ -2093,7 +2173,7 @@ export default function Home({ landingContent }: HomeProps) {
         <section
           id="arsitektur-3d"
           ref={archRef}
-          className="relative bg-[#111918] text-[#F3F1EC] lg:min-h-[240vh] scroll-mt-16 md:scroll-mt-20"
+          className="relative z-10 bg-[#111918] text-[#F3F1EC] lg:min-h-[240vh] scroll-mt-16 md:scroll-mt-20"
         >
           <div className="lg:sticky lg:top-0 lg:min-h-[100svh] flex flex-col justify-center py-14 md:py-20 lg:py-24 px-4 sm:px-6 md:px-12 lg:px-16 overflow-x-clip">
             <div className="w-full">
@@ -2121,7 +2201,7 @@ export default function Home({ landingContent }: HomeProps) {
                           ? undefined
                           : { y: archDesignY, opacity: archDesignOpacity }
                       }
-                      className="practice-design inline-block text-[#8CC2BA] will-change-transform"
+                      className="practice-design editorial-serif inline-block text-[#8CC2BA] will-change-transform"
                     >
                       {landingContent?.arch_heading_2 || "Dari desain."}
                     </motion.span>
@@ -2204,7 +2284,7 @@ export default function Home({ landingContent }: HomeProps) {
                         activePhase={activePhase}
                         archScrollY={archScrollY}
                         manualPhaseTimestampRef={manualPhaseTimestampRef}
-                        className="min-h-[340px] sm:min-h-[420px] lg:min-h-[520px] rounded-2xl border border-white/12"
+                        className="rounded-2xl border border-white/12 overflow-hidden"
                       />
                     </motion.div>
 

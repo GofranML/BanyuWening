@@ -104,6 +104,13 @@
   text-transform: uppercase;
 }
 
+.editorial-serif {
+  font-family: var(--font-serif-editorial);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
 .swiss-sheet {
   position: relative;
   background: #F3F1EC;

@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { ThreeUITopoBathymetryCanvas } from "./ThreeUITopoBathymetryCanvas";
 
+export interface CatfishPondInteractionState {
+  fedCount: number;
+  aerationBoost: boolean;
+  activeBehaviors: string;
+}
+
 export interface ApricodePortal3DSceneProps {
   scrollProgress: number;
   progressRef?: MutableRefObject<number>;
   paused?: boolean;
   className?: string;
   onPrewarmProgress?: (progress: number, done: boolean) => void;
+  feedTrigger?: number;
+  aerationBoost?: boolean;
+  onPondStatusChange?: (status: CatfishPondInteractionState) => void;
 }
 
 declare global {
@@ -512,105 +521,275 @@ function buildBanyuWeningWaveSlices(THREE: any, scale = 0.0145) {
 }
 
 /**
- * Builds an articulated 3D Catfish (Ikan Lele) with sculpted flattened snout,
- * 4 sweeping barbels ("kumis lele"), pectoral fins, and multi-segment undulating spine & tail.
+ * Builds a single continuous parametric 3D Catfish (Clarias gariepinus / Ikan Lele) mesh
+ * with seamless dorsal/anal ribbon fins, caudal paddle tail, mottled dorsal-to-belly marbling,
+ * and 8 tapered barbels so every undulating turn bends organically with zero cylinder seams.
  */
-function createArticulatedCatfish(THREE: any, mats: { body: any; belly: any; fin: any; eye: any }, scale = 1) {
+interface OrganicCatfishRig {
+  root: any;
+  headAnchor: any;
+  bodyGeo: any;
+  basePositions: Float32Array;
+  uCoords: Float32Array;
+  pectoralL: any;
+  pectoralR: any;
+  barbelRefs: Array<{ mesh: any; side: number; baseRotY: number }>;
+}
+
+function createOrganicCatfish(
+  THREE: any,
+  mats: { skin: any; fin: any; barbel: any; eye: any; iris: any },
+  scale = 1,
+  colorVariant = 0
+): OrganicCatfishRig {
   const root = new THREE.Group();
   root.scale.setScalar(scale);
 
-  // Flattened sleek catfish head & torso hub (+Z forward swimming axis)
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), mats.body);
-  head.scale.set(1.22, 0.62, 1.45);
-  head.position.set(0, 0, 0.14);
-  root.add(head);
+  // Longitudinal stations u in [0..1] mapped to z from snout (+0.44) to tail tip (-0.52)
+  const L_SEGS = 28;
+  const R_SEGS = 16;
+  const totalLen = 0.96;
+  const zSnout = 0.44;
 
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 10), mats.belly);
-  belly.scale.set(1.12, 0.42, 1.45);
-  belly.position.set(0, -0.025, 0.04);
-  root.add(belly);
+  const verts: number[] = [];
+  const colors: number[] = [];
+  const uList: number[] = [];
+  const indices: number[] = [];
 
-  // Characteristic catfish eyes
+  for (let i = 0; i <= L_SEGS; i++) {
+    const u = i / L_SEGS;
+    const z = zSnout - u * totalLen;
+
+    // Clarias gariepinus anatomical profile:
+    // - u=0..0.24: wide, dorsoventrally flattened spatulate head
+    // - u=0.24..0.60: muscular rounded-oval torso
+    // - u=0.60..0.88: tapered lateral-compressed peduncle
+    // - u=0.88..1.00: flared rounded caudal paddle fin
+    let rx = 0.01;
+    let ry = 0.01;
+    let yCenter = 0.0;
+
+    if (u < 0.06) {
+      const k = Math.sqrt(u / 0.06);
+      rx = 0.02 + 0.092 * k;
+      ry = 0.012 + 0.042 * k;
+      yCenter = -0.012 * (1 - k);
+    } else if (u < 0.25) {
+      const k = (u - 0.06) / 0.19;
+      rx = lerp(0.112, 0.128, Math.sin(k * Math.PI * 0.5));
+      ry = lerp(0.054, 0.088, k);
+      yCenter = lerp(-0.004, 0.008, k);
+    } else if (u < 0.86) {
+      const k = (u - 0.25) / 0.61;
+      rx = lerp(0.128, 0.016, Math.pow(k, 1.15));
+      ry = lerp(0.088, 0.036, Math.pow(k, 0.85));
+      yCenter = lerp(0.008, 0.0, k);
+    } else {
+      // Flared rounded caudal paddle fin (laterally thin, vertically expanded)
+      const k = (u - 0.86) / 0.14;
+      const lobe = Math.sin(clamp(k * 0.96, 0, 1) * Math.PI);
+      rx = lerp(0.016, 0.003, k);
+      ry = 0.036 + lobe * 0.072 * (1 - k * 0.22);
+      yCenter = 0;
+    }
+
+    for (let j = 0; j < R_SEGS; j++) {
+      const theta = (j / R_SEGS) * Math.PI * 2;
+      const cosT = Math.cos(theta); // +1/-1 left/right
+      const sinT = Math.sin(theta); // +1 top (dorsal), -1 bottom (ventral)
+
+      // Flatten belly subtly & sculpt gentle dorsal ridge toward tail
+      const bellyFlatten = sinT < 0 ? 0.78 : 1.04;
+      let px = cosT * rx;
+      let py = yCenter + sinT * ry * bellyFlatten;
+
+      // Smooth integrated dorsal ribbon crest along spine (u = 0.28..0.88)
+      if (sinT > 0.88 && u > 0.28 && u < 0.88) {
+        const dEnv = Math.sin(((u - 0.28) / 0.60) * Math.PI);
+        py += dEnv * 0.036 * Math.pow((sinT - 0.88) / 0.12, 1.4);
+      }
+      // Smooth integrated ventral anal fin ribbon (u = 0.48..0.88)
+      if (sinT < -0.88 && u > 0.48 && u < 0.88) {
+        const aEnv = Math.sin(((u - 0.48) / 0.40) * Math.PI);
+        py -= aEnv * 0.028 * Math.pow((-sinT - 0.88) / 0.12, 1.4);
+      }
+
+      verts.push(px, py, z);
+      uList.push(u);
+
+      // Organic mottled Clarias gariepinus skin coloration calibrated in LINEAR RGB
+      // so ACESFilmic + sRGBEncoding produces authentic dark olive-charcoal marbling
+      const mottle1 =
+        0.5 +
+        0.5 *
+          Math.sin(u * 23.0 + colorVariant * 2.1 + Math.cos(theta * 3.0 + u * 11.0) * 1.4);
+      const mottle2 =
+        0.5 +
+        0.5 *
+          Math.cos(u * 39.0 - colorVariant * 1.7 + Math.sin(theta * 5.0 - u * 17.0) * 1.2);
+      const mottle = mottle1 * 0.65 + mottle2 * 0.35;
+      const dorsalWeight = clamp((sinT + 0.48) / 1.48, 0, 1);
+      const oliveShift = (colorVariant % 3) * 0.003;
+      const backR = lerp(0.011 + oliveShift, 0.025 + oliveShift, mottle);
+      const backG = lerp(0.020 + oliveShift, 0.041 + oliveShift, mottle);
+      const backB = lerp(0.018, 0.036, mottle);
+      const bellyR = 0.19;
+      const bellyG = 0.21;
+      const bellyB = 0.18;
+
+      // Smooth flank-to-dorsal gradient with crisp dark spine
+      const dBlend = Math.pow(dorsalWeight, 0.68);
+      const rCol = lerp(bellyR, backR, dBlend);
+      const gCol = lerp(bellyG, backG, dBlend);
+      const bCol = lerp(bellyB, backB, dBlend);
+      colors.push(rCol, gCol, bCol);
+    }
+  }
+
+  for (let i = 0; i < L_SEGS; i++) {
+    for (let j = 0; j < R_SEGS; j++) {
+      const nextJ = (j + 1) % R_SEGS;
+      const a = i * R_SEGS + j;
+      const b = i * R_SEGS + nextJ;
+      const c = (i + 1) * R_SEGS + j;
+      const d = (i + 1) * R_SEGS + nextJ;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  // Cap snout & tail cleanly in linear RGB
+  const snoutCenterIdx = verts.length / 3;
+  verts.push(0, -0.008, zSnout + 0.008);
+  uList.push(0);
+  colors.push(0.018, 0.032, 0.029);
+  for (let j = 0; j < R_SEGS; j++) {
+    const nextJ = (j + 1) % R_SEGS;
+    indices.push(snoutCenterIdx, j, nextJ);
+  }
+
+  const tailTipIdx = verts.length / 3;
+  verts.push(0, 0, zSnout - totalLen - 0.012);
+  uList.push(1);
+  colors.push(0.024, 0.042, 0.038);
+  const lastRingStart = L_SEGS * R_SEGS;
+  for (let j = 0; j < R_SEGS; j++) {
+    const nextJ = (j + 1) % R_SEGS;
+    indices.push(tailTipIdx, lastRingStart + nextJ, lastRingStart + j);
+  }
+
+  const bodyGeo = new THREE.BufferGeometry();
+  const basePositions = new Float32Array(verts);
+  const posAttr = new THREE.BufferAttribute(new Float32Array(verts), 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  bodyGeo.setAttribute("position", posAttr);
+  bodyGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  bodyGeo.setIndex(indices);
+  bodyGeo.computeVertexNormals();
+
+  const bodyMesh = new THREE.Mesh(bodyGeo, mats.skin);
+  root.add(bodyMesh);
+
+  // Head anchor group (holds eyes, pectoral fins, and 8 sinuous catfish barbels)
+  const headAnchor = new THREE.Group();
+  root.add(headAnchor);
+
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), mats.eye);
-    eye.position.set(side * 0.082, 0.028, 0.22);
-    root.add(eye);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 8), mats.iris);
+    iris.position.set(side * 0.088, 0.032, 0.34);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 8, 8), mats.eye);
+    pupil.position.set(side * 0.094, 0.034, 0.344);
+    headAnchor.add(iris, pupil);
   }
 
-  // 4 Signature Whisker Barbels ("Kumis Lele")
-  const barbelSpecs = [
-    { side: 1, len: 0.26, yOff: 0.0, zOff: 0.28 },
-    { side: -1, len: 0.26, yOff: 0.0, zOff: 0.28 },
-    { side: 1, len: 0.17, yOff: -0.02, zOff: 0.25 },
-    { side: -1, len: 0.17, yOff: -0.02, zOff: 0.25 },
+  // Swept organic pectoral fins
+  const pShape = new THREE.Shape();
+  pShape.moveTo(0, 0);
+  pShape.bezierCurveTo(0.08, 0.025, 0.145, -0.025, 0.125, -0.095);
+  pShape.bezierCurveTo(0.075, -0.105, 0.025, -0.065, 0, -0.025);
+  const pGeo = new THREE.ShapeGeometry(pShape, 10);
+  const pectoralL = new THREE.Mesh(pGeo, mats.fin);
+  pectoralL.rotation.set(Math.PI / 2 - 0.16, 0, Math.PI - 0.22);
+  pectoralL.position.set(-0.108, -0.018, 0.18);
+  const pectoralR = new THREE.Mesh(pGeo, mats.fin);
+  pectoralR.rotation.set(Math.PI / 2 - 0.16, 0, 0.22);
+  pectoralR.position.set(0.108, -0.018, 0.18);
+  headAnchor.add(pectoralL, pectoralR);
+
+  // 8 Tapered Organic Barbels ("Kumis Lele": 2 maxillary long, 2 nasal, 4 mandibular chin)
+  const barbelDefs = [
+    // Long sweeping maxillary whisks
+    { sx: 0.085, sy: -0.004, sz: 0.41, reach: 0.31, drop: 0.045, back: 0.18, r: 0.0055, side: 1 },
+    { sx: -0.085, sy: -0.004, sz: 0.41, reach: 0.31, drop: 0.045, back: 0.18, r: 0.0055, side: -1 },
+    // Nasal upper barbels
+    { sx: 0.045, sy: 0.024, sz: 0.415, reach: 0.16, drop: -0.025, back: 0.07, r: 0.0038, side: 1 },
+    { sx: -0.045, sy: 0.024, sz: 0.415, reach: 0.16, drop: -0.025, back: 0.07, r: 0.0038, side: -1 },
+    // Outer mandibular chin barbels
+    { sx: 0.056, sy: -0.026, sz: 0.39, reach: 0.17, drop: 0.065, back: 0.09, r: 0.004, side: 1 },
+    { sx: -0.056, sy: -0.026, sz: 0.39, reach: 0.17, drop: 0.065, back: 0.09, r: 0.004, side: -1 },
+    // Inner mandibular chin barbels
+    { sx: 0.025, sy: -0.03, sz: 0.4, reach: 0.105, drop: 0.06, back: 0.04, r: 0.0032, side: 1 },
+    { sx: -0.025, sy: -0.03, sz: 0.4, reach: 0.105, drop: 0.06, back: 0.04, r: 0.0032, side: -1 },
   ];
-  for (const b of barbelSpecs) {
+  const barbelRefs: Array<{ mesh: any; side: number; baseRotY: number }> = [];
+  for (const b of barbelDefs) {
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(b.side * 0.06, b.yOff, b.zOff),
-      new THREE.Vector3(b.side * 0.16, b.yOff - 0.02, b.zOff + 0.05),
-      new THREE.Vector3(b.side * (0.14 + b.len * 0.55), b.yOff - 0.04, b.zOff - 0.08),
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(b.side * b.reach * 0.45, -b.drop * 0.45, 0.04),
+      new THREE.Vector3(b.side * b.reach * 0.86, -b.drop * 0.85, -b.back * 0.48),
+      new THREE.Vector3(b.side * b.reach, -b.drop, -b.back),
     ]);
-    const barbelMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.0065, 5, false), mats.fin);
-    root.add(barbelMesh);
+    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, b.r, 5, false), mats.barbel);
+    mesh.position.set(b.sx, b.sy, b.sz);
+    headAnchor.add(mesh);
+    barbelRefs.push({ mesh, side: b.side, baseRotY: 0 });
   }
 
-  // Pectoral fins
-  const finShape = new THREE.Shape();
-  finShape.moveTo(0, 0);
-  finShape.quadraticCurveTo(0.14, 0.04, 0.16, -0.08);
-  finShape.quadraticCurveTo(0.06, -0.1, 0, -0.03);
-  const finGeo = new THREE.ShapeGeometry(finShape, 8);
-  const pectoralL = new THREE.Mesh(finGeo, mats.fin);
-  pectoralL.rotation.set(Math.PI / 2 - 0.18, 0, Math.PI - 0.25);
-  pectoralL.position.set(-0.095, -0.02, 0.09);
-  const pectoralR = new THREE.Mesh(finGeo, mats.fin);
-  pectoralR.rotation.set(Math.PI / 2 - 0.18, 0, 0.25);
-  pectoralR.position.set(0.095, -0.02, 0.09);
-  root.add(pectoralL, pectoralR);
+  return {
+    root,
+    headAnchor,
+    bodyGeo,
+    basePositions,
+    uCoords: new Float32Array(uList),
+    pectoralL,
+    pectoralR,
+    barbelRefs,
+  };
+}
 
-  // Articulated spine segments + dorsal crest + caudal tail fin
-  const seg1 = new THREE.Group();
-  seg1.position.set(0, 0, -0.02);
-  root.add(seg1);
-  const mid1 = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.095, 0.22, 14), mats.body);
-  mid1.rotation.x = Math.PI / 2;
-  mid1.scale.set(1.02, 1.0, 0.72);
-  mid1.position.z = -0.11;
-  seg1.add(mid1);
+function updateOrganicCatfishDeform(
+  rig: OrganicCatfishRig,
+  swimPhase: number,
+  swimAmp: number,
+  turnBend: number,
+  cStartBend = 0
+) {
+  const posAttr = rig.bodyGeo.attributes.position;
+  const arr = posAttr.array as Float32Array;
+  const base = rig.basePositions;
+  const uArr = rig.uCoords;
+  const count = uArr.length;
 
-  const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.05, 0.34), mats.fin);
-  dorsal.position.set(0, 0.065, -0.14);
-  seg1.add(dorsal);
+  for (let i = 0; i < count; i++) {
+    const u = uArr[i];
+    const i3 = i * 3;
+    // Traveling anguilliform wave increasing smoothly from head (u=0.1) to tail tip (u=1)
+    const bodyEnv = 0.01 + 0.118 * u * u;
+    const waveOffset = Math.sin(u * 5.8 - swimPhase) * bodyEnv * swimAmp;
+    // Slight head counter-yaw at snout for authentic anguilliform propulsion
+    const headCounter = -Math.sin(swimPhase) * 0.011 * (1 - clamp(u / 0.25, 0, 1)) * swimAmp;
+    const turnCurve = turnBend * u * u * 0.24;
+    // Teleost C-start escape reflex flex: arches mid-spine before whipping tail
+    const cCurve = cStartBend * Math.sin(u * Math.PI) * 0.22;
+    arr[i3] = base[i3] + waveOffset + headCounter + turnCurve + cCurve;
+    arr[i3 + 1] = base[i3 + 1];
+    arr[i3 + 2] = base[i3 + 2];
+  }
+  posAttr.needsUpdate = true;
+  rig.bodyGeo.computeVertexNormals();
 
-  const seg2 = new THREE.Group();
-  seg2.position.set(0, 0, -0.2);
-  seg1.add(seg2);
-  const mid2 = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.072, 0.2, 14), mats.body);
-  mid2.rotation.x = Math.PI / 2;
-  mid2.scale.set(0.85, 1.0, 0.78);
-  mid2.position.z = -0.09;
-  seg2.add(mid2);
-
-  const seg3 = new THREE.Group();
-  seg3.position.set(0, 0, -0.18);
-  seg2.add(seg3);
-  const tailStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.042, 0.14, 12), mats.body);
-  tailStem.rotation.x = Math.PI / 2;
-  tailStem.position.z = -0.06;
-  seg3.add(tailStem);
-
-  const tailShape = new THREE.Shape();
-  tailShape.moveTo(0, 0);
-  tailShape.quadraticCurveTo(0.07, 0.095, 0.17, 0.075);
-  tailShape.quadraticCurveTo(0.19, 0, 0.17, -0.075);
-  tailShape.quadraticCurveTo(0.07, -0.095, 0, 0);
-  const tailGeo = new THREE.ShapeGeometry(tailShape, 10);
-  tailGeo.rotateY(Math.PI / 2);
-  const tailFin = new THREE.Mesh(tailGeo, mats.fin);
-  tailFin.position.set(0, 0, -0.11);
-  seg3.add(tailFin);
-
-  return { root, seg1, seg2, seg3, pectoralL, pectoralR };
+  // Synchronize headAnchor micro-sway with snout deformation
+  rig.headAnchor.rotation.y = -Math.sin(swimPhase) * 0.045 * swimAmp + cStartBend * 0.14;
 }
 
 /**
@@ -629,6 +808,9 @@ export function ApricodePortal3DScene({
   paused = false,
   className = "",
   onPrewarmProgress,
+  feedTrigger = 0,
+  aerationBoost = false,
+  onPondStatusChange,
 }: ApricodePortal3DSceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -636,11 +818,17 @@ export function ApricodePortal3DScene({
   const externalProgressRefHolder = useRef(externalProgressRef);
   const pausedRef = useRef(paused);
   const prewarmCallbackRef = useRef(onPrewarmProgress);
+  const feedTriggerRef = useRef(feedTrigger);
+  const aerationBoostRef = useRef(aerationBoost);
+  const pondStatusCallbackRef = useRef(onPondStatusChange);
 
   localProgressRef.current = scrollProgress;
   externalProgressRefHolder.current = externalProgressRef;
   pausedRef.current = paused;
   prewarmCallbackRef.current = onPrewarmProgress;
+  feedTriggerRef.current = feedTrigger;
+  aerationBoostRef.current = aerationBoost;
+  pondStatusCallbackRef.current = onPondStatusChange;
 
   const [fallback, setFallback] = useState(false);
 
@@ -698,7 +886,7 @@ export function ApricodePortal3DScene({
     const initMobile = width < 761;
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.08, 420);
 
-    // Dual-tone warm Kapur (#F2EFE7) & mist-aqua (#8CC2BA) studio lighting calibrated for r149
+    // Dual-tone warm Kapur (#F2EFE7) & mist-aqua (#8CC2BA) studio lighting calibrated to exact production look
     const hemiLight = new THREE.HemisphereLight(0xf2efe7, 0x132220, 0.44);
     scene.add(hemiLight);
 
@@ -1099,13 +1287,21 @@ export function ApricodePortal3DScene({
           vec3 poolTint = mix(vec3(0.26, 0.64, 0.59), vec3(0.94, 0.92, 0.86), clamp(pool * 0.95, 0.0, 1.0));
           vec3 portalPool = poolTint * pool * 0.58 * uActivation * ripple;
 
+          // Physical water-entry ripples around left/right Hydro-Astrolabe ring immersion zones
+          float dLeftRing = length(xz - (uPortalXZ + vec2(-4.45, 0.18)));
+          float dRightRing = length(xz - (uPortalXZ + vec2(4.45, -0.18)));
+          float dRings = min(dLeftRing, dRightRing);
+          float entryRipples = exp(-dRings * 1.18) * pow(0.5 + 0.5 * sin(dRings * 11.0 - uTime * 2.6), 4.0);
+          float entryFoam = exp(-dRings * dRings * 2.2) * 0.25;
+          vec3 ringRippleGlow = vec3(0.549, 0.761, 0.729) * (entryRipples * 0.34 + entryFoam) * uActivation;
+
           vec2 contactDelta = xz - uPortalXZ;
           float shadowDist = length(vec2(contactDelta.x * 0.44, contactDelta.y * 1.15));
           float contactShadow = smoothstep(0.55, 2.55, shadowDist);
 
           vec3 waterCol = mix(slateDark, reflSky, fresnel * mix(0.45, 0.92, wetChannel));
           waterCol *= mix(0.38, 1.0, contactShadow);
-          waterCol += sunShimmer * mix(0.55, 1.0, contactShadow) + portalPool;
+          waterCol += sunShimmer * mix(0.55, 1.0, contactShadow) + portalPool + ringRippleGlow;
 
           float horizonFade = smoothstep(45.0, 125.0, dist);
           vec3 finalCol = mix(waterCol, vec3(0.865, 0.845, 0.798), horizonFade * 0.85);
@@ -1361,6 +1557,297 @@ export function ApricodePortal3DScene({
     });
     const innerShellMesh = new THREE.Mesh(innerShellGeo, innerShellMat);
     portalGroup.add(innerShellMesh);
+
+    // -------------------------------------------------------------------------
+    // 3B. SCULPTED ARCHITECTURAL 3D HYDRO-ASTROLABE GIMBAL + WATER MENISCUS
+    // -------------------------------------------------------------------------
+    const hydroAstrolabeGroup = new THREE.Group();
+    hydroAstrolabeGroup.name = "Hero / Hydro-Astrolabe precision gimbal";
+    hydroAstrolabeGroup.position.set(0, 0.32, 0.0);
+    portalGroup.add(hydroAstrolabeGroup);
+
+    const submergeUniforms = {
+      uSubmergeTime: { value: 0 },
+      uWaterY: { value: FLOOR_Y },
+    };
+    const attachWaterSubmersionShader = (mat: any, key: string) => {
+      mat.transparent = true;
+      mat.depthWrite = true;
+      mat.onBeforeCompile = (shader: any) => {
+        Object.assign(shader.uniforms, submergeUniforms);
+        shader.vertexShader =
+          `varying vec3 vRingWorldPos;\n` +
+          shader.vertexShader.replace(
+            `#include <begin_vertex>`,
+            `#include <begin_vertex>\nvRingWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+          );
+        shader.fragmentShader =
+          `varying vec3 vRingWorldPos; uniform float uSubmergeTime, uWaterY;\n` +
+          shader.fragmentShader
+            .replace(
+              `#include <color_fragment>`,
+              `#include <color_fragment>
+              float hAboveWater = vRingWorldPos.y - uWaterY;
+              if (hAboveWater < -0.78) discard;
+              float submerged = clamp(-hAboveWater / 0.78, 0.0, 1.0);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.185, 0.178), submerged * 0.88);
+              diffuseColor.a *= smoothstep(-0.78, 0.04, hAboveWater);`
+            )
+            .replace(
+              `#include <emissivemap_fragment>`,
+              `#include <emissivemap_fragment>
+              float hRing = vRingWorldPos.y - uWaterY;
+              float meniscus = exp(-pow(hRing * 9.5, 2.0)) * (0.65 + 0.35 * sin(vRingWorldPos.x * 5.5 + uSubmergeTime * 3.1));
+              totalEmissiveRadiance += vec3(0.549, 0.761, 0.729) * meniscus * 0.85;`
+            );
+      };
+      mat.customProgramCacheKey = () => key;
+    };
+
+    const createMachinedRingGeo = (
+      innerR: number,
+      outerR: number,
+      depth: number,
+      bevel: number,
+      aStart = 0,
+      aEnd = Math.PI * 2
+    ) => {
+      const fullCircle = Math.abs(aEnd - aStart - Math.PI * 2) < 0.001;
+      const shape = new THREE.Shape();
+      if (fullCircle) {
+        shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
+        const hole = new THREE.Path();
+        hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+        shape.holes.push(hole);
+      } else {
+        shape.absarc(0, 0, outerR, aStart, aEnd, false);
+        shape.absarc(0, 0, innerR, aEnd, aStart, true);
+        shape.closePath();
+      }
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth,
+        steps: 1,
+        bevelEnabled: true,
+        bevelSegments: 3,
+        bevelSize: bevel,
+        bevelThickness: bevel,
+        curveSegments: initMobile ? 64 : 96,
+      });
+      geo.translate(0, 0, -(depth * 0.5));
+      return geo;
+    };
+
+    const astroTitaniumMat = new THREE.MeshStandardMaterial({
+      color: 0xd9d4c7,
+      map: brushedMaps.darkAlbedoMap,
+      normalMap: brushedMaps.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: brushedMaps.roughnessMap,
+      metalness: 0.78,
+      roughness: 0.85,
+      envMapIntensity: 1.25,
+    });
+    attachWaterSubmersionShader(astroTitaniumMat, "bw-astro-titanium-submerge-v2");
+
+    const brassAstrolabeMat = new THREE.MeshStandardMaterial({
+      color: 0xd6c39a,
+      normalMap: brushedMaps.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughnessMap: brushedMaps.roughnessMap,
+      metalness: 0.9,
+      roughness: 0.34,
+      emissive: 0x3b311e,
+      emissiveIntensity: 0.14,
+      envMapIntensity: 1.3,
+    });
+    attachWaterSubmersionShader(brassAstrolabeMat, "bw-astro-brass-submerge-v2");
+
+    const aquaAstrolabeMat = new THREE.MeshStandardMaterial({
+      color: 0x8cc2ba,
+      metalness: 0.52,
+      roughness: 0.24,
+      emissive: 0x33706a,
+      emissiveIntensity: 0.62,
+      envMapIntensity: 0.95,
+    });
+    attachWaterSubmersionShader(aquaAstrolabeMat, "bw-astro-aqua-submerge-v2");
+
+    const smokedAstroMat = new THREE.MeshPhysicalMaterial
+      ? new THREE.MeshPhysicalMaterial({
+          color: 0x1d403c,
+          metalness: 0.16,
+          roughness: 0.12,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.08,
+          transparent: true,
+          opacity: 0.44,
+          depthWrite: false,
+          envMapIntensity: 0.95,
+          side: THREE.DoubleSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0x1d403c,
+          metalness: 0.2,
+          roughness: 0.16,
+          transparent: true,
+          opacity: 0.44,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+
+    // Outer Structural Machined Pine-Titanium Gimbal Ring (`r = 5.44..5.64`) + Twin Brass Rails + 4 Sensor Pods
+    const outerGimbalGroup = new THREE.Group();
+    outerGimbalGroup.rotation.set(0.14, -0.18, 0.12);
+    const outerBand = new THREE.Mesh(
+      createMachinedRingGeo(5.44, 5.64, 0.12, 0.018),
+      astroTitaniumMat
+    );
+    const outerBrassRail1 = new THREE.Mesh(
+      new THREE.TorusGeometry(5.65, 0.014, 12, 128),
+      brassAstrolabeMat
+    );
+    const outerBrassRail2 = new THREE.Mesh(
+      new THREE.TorusGeometry(5.43, 0.012, 12, 128),
+      brassAstrolabeMat
+    );
+    outerGimbalGroup.add(outerBand, outerBrassRail1, outerBrassRail2);
+
+    const podHousingGeo = new THREE.CylinderGeometry(0.11, 0.135, 0.18, 16);
+    const podCollarGeo = new THREE.TorusGeometry(0.115, 0.018, 10, 24);
+    const podLensGeo = new THREE.SphereGeometry(0.055, 14, 12);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const pod = new THREE.Group();
+      pod.position.set(Math.cos(a) * 5.54, Math.sin(a) * 5.54, 0);
+      pod.rotation.z = a - Math.PI / 2;
+      const body = new THREE.Mesh(podHousingGeo, astroTitaniumMat);
+      const collar = new THREE.Mesh(podCollarGeo, brassAstrolabeMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.055;
+      const lens = new THREE.Mesh(podLensGeo, aquaAstrolabeMat);
+      lens.position.y = 0.085;
+      pod.add(body, collar, lens);
+      outerGimbalGroup.add(pod);
+    }
+
+    // Middle Counter-Rotating Champagne-Brass Gimbal Ring (`r = 5.06..5.18`) + 24 Chamfered Lugs + Aqua Filament
+    const middleGimbalGroup = new THREE.Group();
+    middleGimbalGroup.rotation.set(-0.2, 0.24, -0.14);
+    const middleBand = new THREE.Mesh(
+      createMachinedRingGeo(5.06, 5.18, 0.075, 0.012),
+      brassAstrolabeMat
+    );
+    const middleAquaRail = new THREE.Mesh(
+      new THREE.TorusGeometry(5.05, 0.009, 10, 128),
+      aquaAstrolabeMat
+    );
+    middleGimbalGroup.add(middleBand, middleAquaRail);
+
+    const tickGeo = new THREE.BoxGeometry(0.055, 0.095, 0.055);
+    const tickInst = new THREE.InstancedMesh(tickGeo, astroTitaniumMat, 24);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const isCardinal = i % 6 === 0;
+      dummyObj.position.set(Math.cos(a) * 5.21, Math.sin(a) * 5.21, 0);
+      dummyObj.rotation.set(0, 0, a + Math.PI / 2);
+      dummyObj.scale.set(isCardinal ? 1.45 : 0.85, isCardinal ? 1.55 : 0.9, isCardinal ? 1.45 : 0.9);
+      dummyObj.updateMatrix();
+      tickInst.setMatrixAt(i, dummyObj.matrix);
+    }
+    tickInst.instanceMatrix.needsUpdate = true;
+    middleGimbalGroup.add(tickInst);
+
+    // Inner Smoked-Glass Dual Optical Vernier Arcs (`r = 4.82..4.92`, zero portal intersection)
+    const innerArcGroup = new THREE.Group();
+    innerArcGroup.rotation.set(0.12, 0.16, 0.08);
+    const arcGeo = createMachinedRingGeo(4.82, 4.92, 0.045, 0.008, -Math.PI * 0.29, Math.PI * 0.29);
+    const arcEast = new THREE.Mesh(arcGeo, smokedAstroMat);
+    const arcWest = new THREE.Mesh(arcGeo, smokedAstroMat);
+    arcWest.rotation.z = Math.PI;
+    innerArcGroup.add(arcEast, arcWest);
+
+    hydroAstrolabeGroup.add(outerGimbalGroup, middleGimbalGroup, innerArcGroup);
+
+    // 160 Instanced Bioluminescent Aquatic Cross-Star Motes (Depth Parallax & Glow)
+    const starCount = initMobile ? 90 : 160;
+    const starSeeds = Array.from({ length: starCount }, (_, idx) => {
+      const h1 = ((idx * 73856093) ^ 19349663) >>> 0;
+      const h2 = ((idx * 83492791) ^ 2971215073) >>> 0;
+      const u1 = (h1 % 10000) / 10000;
+      const u2 = (h2 % 10000) / 10000;
+      const tonePick = idx % 5 === 0 ? 2 : idx % 2 === 0 ? 1 : 0; // embun / kapur / brass
+      return {
+        x: (u1 - 0.5) * 42,
+        y: (u2 - 0.35) * 20,
+        z: 10 - (idx / starCount) * 66,
+        scale: 0.14 + ((idx * 29) % 100) / 100 * 0.26,
+        phase: (idx * 1.6180339) % (Math.PI * 2),
+        speed: 0.35 + ((idx * 19) % 100) / 100 * 0.55,
+        tonePick,
+      };
+    });
+    const starGeo = new THREE.PlaneGeometry(1, 1);
+    const starColors = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const tp = starSeeds[i].tonePick;
+      if (tp === 0) {
+        starColors[i * 3] = 0.549;
+        starColors[i * 3 + 1] = 0.761;
+        starColors[i * 3 + 2] = 0.729; // #8CC2BA Embun
+      } else if (tp === 1) {
+        starColors[i * 3] = 0.949;
+        starColors[i * 3 + 1] = 0.937;
+        starColors[i * 3 + 2] = 0.906; // #F2EFE7 Kapur
+      } else {
+        starColors[i * 3] = 0.839;
+        starColors[i * 3 + 1] = 0.765;
+        starColors[i * 3 + 2] = 0.604; // #D6C39A Champagne brass
+      }
+    }
+    starGeo.setAttribute("aStarColor", new THREE.InstancedBufferAttribute(starColors, 3));
+    const starUniforms = {
+      uTime: { value: 0 },
+      uFade: { value: 1 },
+    };
+    const starMat = new THREE.ShaderMaterial({
+      uniforms: starUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute vec3 aStarColor;
+        varying vec2 vUv;
+        varying vec3 vStarColor;
+        void main() {
+          vUv = uv;
+          vStarColor = aStarColor;
+          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float scaleX = length(vec3(instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2]));
+          mvPosition.xy += position.xy * scaleX;
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uFade;
+        varying vec2 vUv;
+        varying vec3 vStarColor;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          float core = exp(-r * r * 14.0);
+          float crossH = exp(-abs(p.y) * 22.0) * exp(-abs(p.x) * 3.8);
+          float crossV = exp(-abs(p.x) * 22.0) * exp(-abs(p.y) * 3.8);
+          float flare = core * 0.95 + (crossH + crossV) * 0.55;
+          float alpha = flare * smoothstep(1.0, 0.15, r) * uFade * 0.85;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(vStarColor * (0.9 + core * 0.5), alpha);
+        }
+      `,
+    });
+    const starInst = new THREE.InstancedMesh(starGeo, starMat, starCount);
+    starInst.frustumCulled = false;
+    scene.add(starInst);
 
     // Stage 01 Portal Entry Liquid-Silk Membrane (tears open cleanly as camera enters)
     const entryPlasmaUniforms = {
@@ -2093,8 +2580,14 @@ export function ApricodePortal3DScene({
       bioPondGroup.add(post);
     }
 
-    // Crystal-Clear Animated Water Surface (`y = 1.15`)
-    const waterSurfaceUniforms = { uTime: { value: 0 }, uOpacity: { value: 0.44 } };
+    // Crystal-Clear Animated Water Surface (`y = 1.15`) + Interactive Click/Feed Splash Ripples
+    const waterSurfaceUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.36 },
+      uSplashPos: { value: new THREE.Vector2(0, 0) },
+      uSplashTime: { value: -10 },
+      uAerationBoost: { value: 0 },
+    };
     const waterSurfaceMat = new THREE.ShaderMaterial({
       uniforms: waterSurfaceUniforms,
       transparent: true,
@@ -2110,16 +2603,32 @@ export function ApricodePortal3DScene({
       fragmentShader: `
         uniform float uTime;
         uniform float uOpacity;
+        uniform vec2 uSplashPos;
+        uniform float uSplashTime;
+        uniform float uAerationBoost;
         varying vec2 vLocalXZ;
         ${glslNoiseLib}
         void main() {
           float r = length(vLocalXZ);
-          float aerationRipple = sin(r * 18.0 - uTime * 3.2) * exp(-r * 1.1) * 0.5 + 0.5;
+          float aeroSpeed = mix(3.2, 5.6, uAerationBoost);
+          float aeroFreq = mix(18.0, 26.0, uAerationBoost);
+          float aerationRipple = sin(r * aeroFreq - uTime * aeroSpeed) * exp(-r * mix(1.1, 0.75, uAerationBoost)) * 0.5 + 0.5;
+
+          // Expanding concentric interactive ripple from click / food / labyrinth breach
+          float splashAge = uTime - uSplashTime;
+          float splashRipple = 0.0;
+          if (splashAge >= 0.0 && splashAge < 2.2) {
+            float dSplash = length(vLocalXZ - uSplashPos);
+            float front = abs(dSplash - splashAge * 1.15);
+            float decay = (1.0 - smoothstep(0.0, 2.2, splashAge)) * exp(-dSplash * 1.4);
+            splashRipple = pow(max(0.0, sin((dSplash - splashAge * 1.15) * 18.0)), 2.0) * exp(-front * 5.2) * decay;
+          }
+
           float f = fbm(vLocalXZ * 2.2 + vec2(uTime * 0.15, -uTime * 0.12));
           vec3 aqua = mix(vec3(0.200, 0.439, 0.416), vec3(0.549, 0.761, 0.729), f * 0.65 + aerationRipple * 0.35);
-          float rimSpec = smoothstep(1.35, 1.98, r) * 0.28 + pow(aerationRipple, 6.0) * 0.24;
+          float rimSpec = smoothstep(1.35, 1.98, r) * 0.28 + pow(aerationRipple, 6.0) * (0.24 + uAerationBoost * 0.18) + splashRipple * 0.85;
           vec3 col = aqua + vec3(0.92, 0.97, 0.96) * rimSpec;
-          gl_FragColor = vec4(col, uOpacity + rimSpec * 0.25);
+          gl_FragColor = vec4(col, uOpacity + rimSpec * 0.3);
         }
       `,
     });
@@ -2285,69 +2794,249 @@ export function ApricodePortal3DScene({
       coreHubHead.add(gx);
     }
 
-    // 5 Articulated 3D Swimming Catfish ("Ikan Lele") gliding inside Bio-Pond water
-    const catfishBodyMat = new THREE.MeshStandardMaterial({
-      color: 0x28353b,
-      metalness: 0.18,
-      roughness: 0.24,
-      envMapIntensity: 0.55,
-    });
-    const catfishBellyMat = new THREE.MeshStandardMaterial({
-      color: 0x99aba6,
-      metalness: 0.1,
-      roughness: 0.32,
-      envMapIntensity: 0.4,
-    });
+    // 6 Organic Sculpted Swimming Catfish ("Ikan Lele" Clarias gariepinus) with Autonomous AI Brains
+    const catfishSkinMat = new THREE.MeshPhysicalMaterial
+      ? new THREE.MeshPhysicalMaterial({
+          vertexColors: true,
+          metalness: 0.05,
+          roughness: 0.24,
+          clearcoat: 0.48,
+          clearcoatRoughness: 0.2,
+          envMapIntensity: 0.48,
+        })
+      : new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          metalness: 0.08,
+          roughness: 0.28,
+          envMapIntensity: 0.44,
+        });
     const catfishFinMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4d52,
-      metalness: 0.12,
-      roughness: 0.35,
+      color: 0x263835,
+      metalness: 0.06,
+      roughness: 0.36,
+      transparent: true,
+      opacity: 0.88,
       side: THREE.DoubleSide,
     });
+    const catfishBarbelMat = new THREE.MeshStandardMaterial({
+      color: 0x1d2c2a,
+      metalness: 0.08,
+      roughness: 0.34,
+    });
     const catfishEyeMat = new THREE.MeshStandardMaterial({
-      color: 0xeaf7f5,
-      emissive: 0x8cc2ba,
-      emissiveIntensity: 0.45,
-      roughness: 0.15,
+      color: 0x0b1212,
+      roughness: 0.08,
+      metalness: 0.2,
+    });
+    const catfishIrisMat = new THREE.MeshStandardMaterial({
+      color: 0x8cc2ba,
+      emissive: 0x33706a,
+      emissiveIntensity: 0.28,
+      roughness: 0.18,
     });
 
-    interface CatfishActor {
-      rig: ReturnType<typeof createArticulatedCatfish>;
-      orbitR: number;
-      baseY: number;
+    // Interactive 3D Aquaculture Feed Pellet Pool (`24` Floating/Sinking Bio-Pellets)
+    interface FeedPellet {
+      active: boolean;
+      x: number;
+      y: number;
+      z: number;
+      vy: number;
+      age: number;
+    }
+    const pelletCount = 24;
+    const pelletGeo = new THREE.SphereGeometry(0.032, 8, 6);
+    const pelletMat = new THREE.MeshStandardMaterial({
+      color: 0xc89a5b,
+      emissive: 0x4b3416,
+      emissiveIntensity: 0.25,
+      roughness: 0.55,
+      metalness: 0.08,
+    });
+    const pelletInst = new THREE.InstancedMesh(pelletGeo, pelletMat, pelletCount);
+    pelletInst.frustumCulled = false;
+    bioPondGroup.add(pelletInst);
+    const pellets: FeedPellet[] = Array.from({ length: pelletCount }, () => ({
+      active: false,
+      x: 0,
+      y: -10,
+      z: 0,
+      vy: 0,
+      age: 0,
+    }));
+    let pelletCursor = 0;
+    let fedCount = 0;
+    let handledFeedTrigger = feedTriggerRef.current;
+    let lastStatusEmit = -1;
+    let smoothAerationBoost = aerationBoostRef.current ? 1 : 0;
+    const pondRaycaster = new THREE.Raycaster();
+    const pointerNdcTmp = new THREE.Vector2();
+    const localHitTmp = new THREE.Vector3();
+
+    const triggerWaterSplash = (lx: number, lz: number) => {
+      waterSurfaceUniforms.uSplashPos.value.set(lx, lz);
+      waterSurfaceUniforms.uSplashTime.value = elapsed;
+    };
+
+    const spawnFeedPellets = (cx: number, cz: number, count: number) => {
+      // Keep pellets cleanly away from central mast and outer wall
+      const cr = Math.hypot(cx, cz);
+      let safeCx = cx;
+      let safeCz = cz;
+      if (cr < 0.42) {
+        const ang = Math.atan2(cz, cx) || 0.7;
+        safeCx = Math.cos(ang) * 0.78;
+        safeCz = Math.sin(ang) * 0.78;
+      } else if (cr > pondRadius - 0.35) {
+        const scaleBack = (pondRadius - 0.35) / cr;
+        safeCx *= scaleBack;
+        safeCz *= scaleBack;
+      }
+
+      for (let i = 0; i < count; i++) {
+        const p = pellets[pelletCursor];
+        pelletCursor = (pelletCursor + 1) % pelletCount;
+        const a = Math.random() * Math.PI * 2;
+        const scatter = Math.random() * 0.38;
+        p.active = true;
+        p.x = clamp(safeCx + Math.cos(a) * scatter, -pondRadius + 0.25, pondRadius - 0.25);
+        p.z = clamp(safeCz + Math.sin(a) * scatter, -pondRadius + 0.25, pondRadius - 0.25);
+        p.y = waterHeight + 0.01;
+        p.vy = -0.025;
+        p.age = 0;
+      }
+      triggerWaterSplash(safeCx, safeCz);
+    };
+
+    type CatfishBehaviorState =
+      | "CRUISE_WANDER"
+      | "BOTTOM_SNIFF"
+      | "REST_SETTLE"
+      | "SOCIAL_PAIR"
+      | "INVESTIGATE_OBJECT"
+      | "SEEK_FOOD";
+
+    interface CatfishBrain {
+      rig: OrganicCatfishRig;
+      pos: any;
+      targetPos: any;
+      yaw: number;
+      yawVel: number;
+      pitch: number;
+      turnRate: number;
       speed: number;
-      phase: number;
-      dir: 1 | -1;
-      angle: number;
+      targetSpeed: number;
+      smoothSteerX: number;
+      smoothSteerY: number;
+      smoothSteerZ: number;
+      swimPhase: number;
+      swimAmpSmooth: number;
+      state: CatfishBehaviorState;
+      stateTimer: number;
+      baseCruiseSpeed: number;
+      preferredDepth: number;
+      curiosity: number;
+      boldness: number;
+      energy: number;
+      hunger: number;
+      socialMood: number;
+      glideFreq: number;
+      reactionDelay: number;
+      socialPartnerIdx: number;
+      investigateTarget: [number, number, number];
+      wanderPhase1: number;
+      wanderPhase2: number;
+      wanderPhase3: number;
+      seed: number;
     }
 
-    const catfishConfigs: Array<{ orbitR: number; baseY: number; speed: number; phase: number; scale: number; dir: 1 | -1 }> = [
-      { orbitR: 1.24, baseY: 0.86, speed: 0.46, phase: 0.2, scale: 1.05, dir: 1 },
-      { orbitR: 0.92, baseY: 0.62, speed: 0.58, phase: 1.65, scale: 0.92, dir: -1 },
-      { orbitR: 1.46, baseY: 0.72, speed: 0.40, phase: 2.85, scale: 1.12, dir: 1 },
-      { orbitR: 0.74, baseY: 0.46, speed: 0.64, phase: 4.15, scale: 0.86, dir: 1 },
-      { orbitR: 1.16, baseY: 0.38, speed: 0.50, phase: 5.2, scale: 0.98, dir: -1 },
+    const pickPondTarget = (
+      minR: number,
+      maxR: number,
+      minY: number,
+      maxY: number,
+      out: any
+    ) => {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = lerp(minR, maxR, Math.sqrt(Math.random()));
+        const tx = Math.cos(a) * r;
+        const tz = Math.sin(a) * r;
+        // Keep away from Stilling Well column (-0.24, 0.16) & central mast (0, 0)
+        if (Math.hypot(tx + 0.24, tz - 0.16) > 0.36 && Math.hypot(tx, tz) > 0.44) {
+          out.set(tx, lerp(minY, maxY, Math.random()), tz);
+          return;
+        }
+      }
+      out.set(minR, lerp(minY, maxY, 0.5), 0);
+    };
+
+    const catfishConfigs = [
+      { r: 1.15, angle: 0.3, y: 0.78, scale: 1.08, speed: 0.34, depth: 0.68, curiosity: 0.82, boldness: 0.86 },
+      { r: 0.88, angle: 1.5, y: 0.42, scale: 0.92, speed: 0.29, depth: 0.34, curiosity: 0.38, boldness: 0.32 },
+      { r: 1.38, angle: 2.7, y: 0.62, scale: 1.14, speed: 0.37, depth: 0.54, curiosity: 0.88, boldness: 0.91 },
+      { r: 0.76, angle: 3.9, y: 0.34, scale: 0.86, speed: 0.27, depth: 0.30, curiosity: 0.26, boldness: 0.24 },
+      { r: 1.24, angle: 4.9, y: 0.84, scale: 1.02, speed: 0.33, depth: 0.74, curiosity: 0.66, boldness: 0.68 },
+      { r: 1.02, angle: 5.7, y: 0.52, scale: 0.96, speed: 0.31, depth: 0.48, curiosity: 0.52, boldness: 0.55 },
     ];
-    const catfishList: CatfishActor[] = catfishConfigs.map((cfg) => {
-      const rig = createArticulatedCatfish(
+
+    const catfishBrains: CatfishBrain[] = catfishConfigs.map((cfg, idx) => {
+      const rig = createOrganicCatfish(
         THREE,
         {
-          body: catfishBodyMat,
-          belly: catfishBellyMat,
+          skin: catfishSkinMat,
           fin: catfishFinMat,
+          barbel: catfishBarbelMat,
           eye: catfishEyeMat,
+          iris: catfishIrisMat,
         },
-        cfg.scale
+        cfg.scale,
+        idx
       );
+      const startPos = new THREE.Vector3(
+        Math.cos(cfg.angle) * cfg.r,
+        cfg.y,
+        Math.sin(cfg.angle) * cfg.r
+      );
+      const targetPos = new THREE.Vector3();
+      pickPondTarget(0.58, pondRadius - 0.42, 0.28, waterHeight - 0.14, targetPos);
+      rig.root.position.copy(startPos);
+      const yaw0 = cfg.angle + Math.PI * 0.5;
+      rig.root.rotation.y = yaw0;
       bioPondGroup.add(rig.root);
+
       return {
         rig,
-        orbitR: cfg.orbitR,
-        baseY: cfg.baseY,
+        pos: startPos,
+        targetPos,
+        yaw: yaw0,
+        yawVel: 0,
+        pitch: 0,
+        turnRate: 0,
         speed: cfg.speed,
-        phase: cfg.phase,
-        dir: cfg.dir,
-        angle: cfg.phase,
+        targetSpeed: cfg.speed,
+        smoothSteerX: Math.sin(yaw0),
+        smoothSteerY: 0,
+        smoothSteerZ: Math.cos(yaw0),
+        swimPhase: idx * 1.4,
+        swimAmpSmooth: 0.52,
+        state: idx % 3 === 1 ? "BOTTOM_SNIFF" : "CRUISE_WANDER",
+        stateTimer: 1.8 + idx * 0.65,
+        baseCruiseSpeed: cfg.speed,
+        preferredDepth: cfg.depth,
+        curiosity: cfg.curiosity,
+        boldness: cfg.boldness,
+        energy: 0.55 + (idx % 3) * 0.12,
+        hunger: 0.4 + (idx % 4) * 0.12,
+        socialMood: 0.3 + (idx % 3) * 0.25,
+        glideFreq: 1.05 + (idx % 4) * 0.22,
+        reactionDelay: 0,
+        socialPartnerIdx: (idx + 1) % 6,
+        investigateTarget: [-0.24, 0.58, 0.16],
+        wanderPhase1: idx * 2.13,
+        wanderPhase2: idx * 4.71,
+        wanderPhase3: idx * 7.39,
+        seed: idx * 3.17,
       };
     });
 
@@ -2356,6 +3045,114 @@ export function ApricodePortal3DScene({
     // -------------------------------------------------------------------------
     let isMobile = width < 761;
     let isNarrow = width < height;
+
+    // -------------------------------------------------------------------------
+    // 5A. HERO STAGE 01 TRANSPARENT FLUID CURSOR WAKE + QUADTREE OVERLAY
+    //     Preserves direct native ACESFilmic rendering (zero gamma darkening)
+    //     while keeping Fojcik-style magnetic wake ripples & telemetry grid alive!
+    // -------------------------------------------------------------------------
+    const TRAIL_LEN = 12;
+    const trailVecs = Array.from({ length: TRAIL_LEN }, () => new THREE.Vector4(0.5, 0.5, 0.0, 1.0));
+    let trailHead = 0;
+
+    const overlayUniforms = {
+      uTime: { value: 0 },
+      uAspect: { value: width / Math.max(1, height) },
+      uMouse: { value: new THREE.Vector2(0.5, 0.5) },
+      uMouseVel: { value: new THREE.Vector2(0, 0) },
+      uProgress: { value: 0 },
+      uBeyondMix: { value: 0 },
+      uIsMobile: { value: initMobile ? 1 : 0 },
+      uTrailPoints: { value: trailVecs },
+    };
+
+    const overlayMat = new THREE.ShaderMaterial({
+      uniforms: overlayUniforms,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uAspect;
+        uniform vec2 uMouse;
+        uniform vec2 uMouseVel;
+        uniform float uProgress;
+        uniform float uBeyondMix;
+        uniform float uIsMobile;
+        uniform vec4 uTrailPoints[${TRAIL_LEN}];
+        varying vec2 vUv;
+
+        float quadGridLevel(vec2 uv, float cols, float aspect, float widthPx) {
+          vec2 g = vec2(uv.x * cols * aspect, uv.y * cols);
+          vec2 cell = abs(fract(g) - 0.5);
+          vec2 edge = smoothstep(widthPx, 0.0, 0.5 - cell);
+          return max(edge.x, edge.y);
+        }
+
+        void main() {
+          vec2 uv = vUv;
+          float heroOnlyMask = (1.0 - smoothstep(0.06, 0.24, uProgress)) * (1.0 - smoothstep(0.05, 0.30, uBeyondMix));
+          if (heroOnlyMask < 0.005) discard;
+
+          float wakeEnergy = 0.0;
+          float rippleRings = 0.0;
+          for (int i = 0; i < ${TRAIL_LEN}; i++) {
+            vec4 tp = uTrailPoints[i];
+            float life = tp.z * (1.0 - smoothstep(0.0, 1.0, tp.w));
+            if (life > 0.005) {
+              vec2 d = (uv - tp.xy) * vec2(uAspect, 1.0);
+              float dist = length(d);
+              float falloff = exp(-dist * dist * 20.0) * life;
+              float ring = pow(max(0.0, sin(dist * 34.0 - uTime * 5.2)), 2.5);
+              wakeEnergy += falloff;
+              rippleRings += falloff * ring;
+            }
+          }
+
+          vec2 cursorDelta = (uv - uMouse) * vec2(uAspect, 1.0);
+          float cursorDist = length(cursorDelta);
+          float speedMag = clamp(length(uMouseVel) * 2.8, 0.0, 1.0);
+          float pointerHalo = exp(-cursorDist * cursorDist * 38.0) * (0.14 + 0.22 * speedMag) * (1.0 - uIsMobile);
+          wakeEnergy = clamp(wakeEnergy * 0.32 + speedMag * 0.28 + pointerHalo, 0.0, 0.9) * heroOnlyMask;
+
+          float gridAlpha = 0.0;
+          if (uIsMobile < 0.5) {
+            vec2 focusDelta = (uv - mix(vec2(0.56, 0.5), uMouse, 0.72)) * vec2(uAspect, 1.0);
+            float focusDist = length(focusDelta);
+            float fineMask = smoothstep(0.45, 0.09, focusDist);
+            float microMask = smoothstep(0.20, 0.035, focusDist) * (0.35 + 0.65 * wakeEnergy);
+
+            float g0 = quadGridLevel(uv, 9.0, uAspect, 0.013);
+            float g1 = quadGridLevel(uv, 18.0, uAspect, 0.017) * fineMask;
+            float g2 = quadGridLevel(uv, 36.0, uAspect, 0.022) * microMask;
+            gridAlpha = clamp(g0 * 0.042 + g1 * 0.075 + g2 * 0.13, 0.0, 0.17) * heroOnlyMask;
+          }
+
+          float ringAlpha = clamp(rippleRings * 0.22 + pointerHalo * 0.24, 0.0, 0.28) * heroOnlyMask;
+          float outAlpha = clamp(gridAlpha + ringAlpha, 0.0, 0.38) * heroOnlyMask;
+          if (outAlpha < 0.002) discard;
+
+          vec3 embun = vec3(0.549, 0.761, 0.729);
+          vec3 kapur = vec3(0.949, 0.937, 0.906);
+          vec3 col = mix(embun, kapur, clamp(rippleRings * 0.45 + pointerHalo * 0.55, 0.0, 0.75));
+          gl_FragColor = vec4(col, outAlpha);
+        }
+      `,
+    });
+
+    const overlayScene = new THREE.Scene();
+    const overlayCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const overlayQuadGeo = new THREE.PlaneGeometry(2, 2);
+    const overlayQuad = new THREE.Mesh(overlayQuadGeo, overlayMat);
+    overlayScene.add(overlayQuad);
 
     const handleResize = () => {
       if (!host) return;
@@ -2372,6 +3169,8 @@ export function ApricodePortal3DScene({
       );
       renderer.setPixelRatio(targetDpr);
       renderer.setSize(w, h, false);
+      overlayUniforms.uAspect.value = w / h;
+      overlayUniforms.uIsMobile.value = isMobile ? 1 : 0;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     };
@@ -2380,17 +3179,57 @@ export function ApricodePortal3DScene({
     let targetPY = 0;
     let smoothPX = 0;
     let smoothPY = 0;
+    let normMX = 0.5;
+    let normMY = 0.5;
+    let prevNormMX = 0.5;
+    let prevNormMY = 0.5;
+    let smoothVelX = 0;
+    let smoothVelY = 0;
 
     const onPointerMove = (e: PointerEvent) => {
       if (reduceMotion) return;
       const rect = canvas.getBoundingClientRect();
-      targetPX = clamp(((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, -1, 1);
-      targetPY = clamp(1 - ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2, -1, 1);
+      const nx = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+      const ny = clamp(1 - (e.clientY - rect.top) / Math.max(1, rect.height), 0, 1);
+      const dx = nx - prevNormMX;
+      const dy = ny - prevNormMY;
+      prevNormMX = nx;
+      prevNormMY = ny;
+      normMX = nx;
+      normMY = ny;
+      targetPX = clamp(nx * 2 - 1, -1, 1);
+      targetPY = clamp(ny * 2 - 1, -1, 1);
+
+      const distStep = Math.hypot(dx, dy);
+      if (distStep > 0.004) {
+        trailVecs[trailHead].set(nx, ny, clamp(distStep * 14, 0.18, 1.0), 0.0);
+        trailHead = (trailHead + 1) % TRAIL_LEN;
+      }
+      smoothVelX = lerp(smoothVelX, clamp(dx * 6, -0.35, 0.35), 0.45);
+      smoothVelY = lerp(smoothVelY, clamp(dy * 6, -0.35, 0.35), 0.45);
+    };
+
+    const onCanvasPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      if (smoothProg < 0.72) return;
+      const rect = canvas.getBoundingClientRect();
+      pointerNdcTmp.set(
+        ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+        -(((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1)
+      );
+      pondRaycaster.setFromCamera(pointerNdcTmp, camera);
+      const hits = pondRaycaster.intersectObject(waterSurfaceDisc, false);
+      if (hits.length > 0) {
+        localHitTmp.copy(hits[0].point);
+        bioPondGroup.worldToLocal(localHitTmp);
+        spawnFeedPellets(localHitTmp.x, localHitTmp.z, 7);
+      }
     };
 
     const ro = new ResizeObserver(handleResize);
     ro.observe(host);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    canvas.addEventListener("pointerdown", onCanvasPointerDown);
     handleResize();
 
     const getProgress = () =>
@@ -2615,12 +3454,15 @@ export function ApricodePortal3DScene({
         camera.updateProjectionMatrix();
       }
 
-      const mouseStr = (1 - smootherstep(0.08, 0.32, routeP)) * (isMobile ? 0.03 : 0.14);
+      const mouseStr = (1 - smootherstep(0.06, 0.28, routeP)) * (isMobile ? 0.04 : 0.22);
       camPosTmp.x += smoothPX * mouseStr;
-      camPosTmp.y -= smoothPY * mouseStr * 0.45;
+      camPosTmp.y -= smoothPY * mouseStr * 0.44;
 
       camera.position.copy(camPosTmp);
       camera.lookAt(lookTargetTmp);
+      if (!reduceMotion && !isMobile) {
+        camera.rotateZ(smoothPX * -0.014 * (1 - smootherstep(0.06, 0.28, routeP)));
+      }
       camera.updateMatrixWorld();
 
       // Update 40 Lamellae Telescoping + --embun Seam Inlays
@@ -2644,6 +3486,25 @@ export function ApricodePortal3DScene({
       const portalHidden = prog >= 0.76;
       portalGroup.visible = !portalHidden;
       if (!portalHidden) {
+        // Update Hero Hydro-Astrolabe Precision Gimbal Rings + Water Submersion Glint
+        submergeUniforms.uSubmergeTime.value = t;
+        const ringRetract = 1 - smoothstep(0.05, 0.3, prog);
+        hydroAstrolabeGroup.visible = ringRetract > 0.01;
+        if (hydroAstrolabeGroup.visible) {
+          hydroAstrolabeGroup.scale.setScalar(0.9 + 0.1 * ringRetract);
+          hydroAstrolabeGroup.rotation.set(
+            smoothPY * 0.06 * ringRetract,
+            smoothPX * 0.08 * ringRetract,
+            0
+          );
+          // Smooth counter-rotation with zero portal body collisions
+          outerGimbalGroup.rotation.z = 0.12 + t * 0.055;
+          outerGimbalGroup.rotation.y = -0.18 + Math.sin(t * 0.22) * 0.04;
+          middleGimbalGroup.rotation.z = -0.14 - t * 0.085;
+          middleGimbalGroup.rotation.y = 0.24 + Math.cos(t * 0.26) * 0.045;
+          innerArcGroup.rotation.z = 0.08 + t * 0.12;
+        }
+
         const alignS = align * align * (3 - 2 * align);
         for (let idx = 0; idx < lamellae.length; idx++) {
           const l = lamellae[idx];
@@ -2706,12 +3567,40 @@ export function ApricodePortal3DScene({
       floorUniforms.uCamPos.value.copy(camera.position);
       floorUniforms.uPortalXZ.value.set(artPosX, 0);
 
+      // Update 160 Instanced Bioluminescent Cross-Star Motes
+      starUniforms.uTime.value = t;
+      starUniforms.uFade.value = 1 - smoothstep(0.62, 0.9, beyondMix) * 0.78;
+      starInst.visible = starUniforms.uFade.value > 0.02;
+      if (starInst.visible) {
+        for (let i = 0; i < starCount; i++) {
+          const s = starSeeds[i];
+          const twinkle = 0.68 + 0.32 * Math.sin(t * s.speed * 1.6 + s.phase);
+          dummyObj.position.set(
+            s.x + Math.sin(t * s.speed + s.phase) * 0.42 + smoothPX * (1 - Math.abs(s.z) / 70) * 0.45,
+            s.y + Math.cos(t * s.speed * 0.8 + s.phase) * 0.3 + smoothPY * 0.25,
+            s.z
+          );
+          dummyObj.rotation.set(0, 0, 0);
+          dummyObj.scale.setScalar(s.scale * twinkle);
+          dummyObj.updateMatrix();
+          starInst.setMatrixAt(i, dummyObj.matrix);
+        }
+        starInst.instanceMatrix.needsUpdate = true;
+      }
+
+      // Sync Stage 01 Transparent Overlay uniforms
+      overlayUniforms.uTime.value = t;
+      overlayUniforms.uMouse.value.set(normMX, normMY);
+      overlayUniforms.uMouseVel.value.set(smoothVelX, smoothVelY);
+      overlayUniforms.uProgress.value = prog;
+      overlayUniforms.uBeyondMix.value = beyondMix;
+
       exteriorGroup.visible = beyondMix < 0.97;
 
       workingBgColor.copy(darkHorizonColor).lerp(lightCourtColor, beyondMix);
       scene.background = workingBgColor;
 
-      // Dynamic light progression calibrated for r149 non-decayed lighting & warm Kapur Stage 03
+      // Dynamic light progression calibrated to exact production look (HEAD)
       hemiLight.color.copy(hemiSkyDark).lerp(hemiSkyKapur, beyondMix);
       hemiLight.groundColor.copy(hemiGroundDark).lerp(hemiGroundKapur, beyondMix);
       flankRimLight.color.copy(flankDark).lerp(flankKapur, beyondMix);
@@ -2721,7 +3610,7 @@ export function ApricodePortal3DScene({
       hemiLight.intensity = 0.24 + dayLight * lerp(0.28, 0.22, beyondMix);
       sunKeyLight.intensity = 0.52 + dayLight * lerp(0.96, 0.58, beyondMix);
       flankRimLight.intensity = 0.24 + dayLight * lerp(0.58, 0.36, beyondMix);
-      bounceFillLight.intensity = 0.12 + dayLight * lerp(0.20, 0.12, beyondMix);
+      bounceFillLight.intensity = 0.12 + dayLight * lerp(0.2, 0.12, beyondMix);
       observatoryKeyLight.intensity = 0.46 * smootherstep(0.68, 0.82, prog);
       passageGlowLight.intensity =
         smootherstep(0.48, 0.57, routeP) * (1 - smootherstep(0.79, 0.89, routeP)) * 1.65;
@@ -2817,44 +3706,410 @@ export function ApricodePortal3DScene({
         bioPondGroup.scale.setScalar((isMobile ? 0.86 : 1.0) * (0.9 + 0.1 * pondReveal));
         basinCausticUniforms.uTime.value = t;
         waterSurfaceUniforms.uTime.value = t;
+        smoothAerationBoost = lerp(
+          smoothAerationBoost,
+          aerationBoostRef.current ? 1 : 0,
+          1 - Math.exp(-4.5 * Math.max(0.008, dtSec))
+        );
+        waterSurfaceUniforms.uAerationBoost.value = smoothAerationBoost;
         oledUniforms.uTime.value = t;
 
-        coreHubHead.rotation.y = -0.24 + smoothPX * 0.16;
-        coreHubHead.rotation.x = smoothPY * 0.06;
+        // Handle external feed trigger from Stage 03 UI button
+        if (feedTriggerRef.current !== handledFeedTrigger) {
+          handledFeedTrigger = feedTriggerRef.current;
+          const randAng = Math.random() * Math.PI * 2;
+          const randR = lerp(0.75, 1.35, Math.random());
+          spawnFeedPellets(Math.cos(randAng) * randR, Math.sin(randAng) * randR, 8);
+        }
 
+        // Update 24 Interactive 3D Aquaculture Feed Pellets (bob at surface then sink)
+        for (let pi = 0; pi < pelletCount; pi++) {
+          const p = pellets[pi];
+          if (p.active) {
+            if (!reduceMotion && dtSec > 0) {
+              p.age += dtSec;
+              const targetVy = p.age < 0.65 ? -0.015 : -0.11;
+              p.vy = lerp(p.vy, targetVy, 1 - Math.exp(-3 * dtSec));
+              p.y += p.vy * dtSec;
+              if (p.y <= 0.21 || p.age > 16) {
+                p.active = false;
+              }
+            }
+          }
+          if (p.active) {
+            dummyObj.position.set(p.x, p.y, p.z);
+            dummyObj.rotation.set(p.age * 1.5, p.age * 2.1, 0);
+            dummyObj.scale.setScalar(1);
+          } else {
+            dummyObj.position.set(0, -10, 0);
+            dummyObj.scale.setScalar(0.0001);
+          }
+          dummyObj.updateMatrix();
+          pelletInst.setMatrixAt(pi, dummyObj.matrix);
+        }
+        pelletInst.instanceMatrix.needsUpdate = true;
+
+        coreHubHead.rotation.y = -0.24 + smoothPX * 0.045;
+        coreHubHead.rotation.x = smoothPY * 0.025;
+
+        const aeroSpeedMult = 1 + smoothAerationBoost * 0.95;
+        bubbleMat.opacity = 0.72 + smoothAerationBoost * 0.25;
+        bubbleMat.size = 0.062 + smoothAerationBoost * 0.025;
         for (let b = 0; b < bubbleCount; b++) {
           const s = bubbleSeeds[b];
-          const riseT = (t * s.speed + s.phase) % 1;
-          const a = s.angle + t * 0.25;
-          const wobble = Math.sin(t * 3.2 + b) * 0.05;
-          bubblePositions[b * 3] = Math.cos(a) * s.radius + wobble;
+          const riseT = (t * s.speed * aeroSpeedMult + s.phase) % 1;
+          const a = s.angle + t * (0.25 + smoothAerationBoost * 0.35);
+          const wobble = Math.sin(t * 3.2 + b) * (0.05 + smoothAerationBoost * 0.04);
+          const radiusSpread = s.radius * (1 + smoothAerationBoost * 0.32);
+          bubblePositions[b * 3] = Math.cos(a) * radiusSpread + wobble;
           bubblePositions[b * 3 + 1] = 0.22 + riseT * (waterHeight - 0.14);
-          bubblePositions[b * 3 + 2] = Math.sin(a) * s.radius - wobble;
+          bubblePositions[b * 3 + 2] = Math.sin(a) * radiusSpread - wobble;
         }
         bubbleGeo.attributes.position.needsUpdate = true;
 
-        for (let f = 0; f < catfishList.length; f++) {
-          const fish = catfishList[f];
-          fish.angle += reduceMotion ? 0 : dtSec * fish.speed * fish.dir;
-          const cursorPullR = fish.orbitR + smoothPY * 0.14 * (f % 2 === 0 ? 1 : -1);
-          const fx = Math.cos(fish.angle) * cursorPullR + smoothPX * 0.18;
-          const fz = Math.sin(fish.angle) * cursorPullR;
-          const fy = fish.baseY + Math.sin(t * 1.35 + fish.phase) * 0.055;
+        // Silky-Smooth C2-Continuous Living Catfish AI (6 natural behaviors, filtered steering, critically-damped yawVel)
+        const stepDt = reduceMotion ? 0 : Math.min(dtSec, 0.045);
+        const pointerSpeed = Math.hypot(smoothVelX, smoothVelY);
+        const pointerWorldX = smoothPX * 1.15;
+        const pointerWorldZ = -smoothPY * 0.95;
 
-          fish.rig.root.position.set(fx, fy, fz);
-          const tangentYaw = Math.atan2(
-            -Math.sin(fish.angle) * fish.dir,
-            Math.cos(fish.angle) * fish.dir
+        const pickInvestigateSite = (fish: CatfishBrain) => {
+          const r = Math.random();
+          if (r < 0.38) {
+            const a = Math.random() * Math.PI * 2;
+            fish.investigateTarget = [-0.24 + Math.cos(a) * 0.5, lerp(0.42, 0.84, Math.random()), 0.16 + Math.sin(a) * 0.5];
+          } else if (r < 0.72) {
+            const probe = probeConfigs[Math.floor(Math.random() * probeConfigs.length)];
+            fish.investigateTarget = [
+              Math.cos(probe.angle) * (probe.r + 0.4),
+              clamp(1.0 - probe.len + (Math.random() - 0.5) * 0.12, 0.3, 0.88),
+              Math.sin(probe.angle) * (probe.r + 0.4),
+            ];
+          } else {
+            const a = Math.random() * Math.PI * 2;
+            fish.investigateTarget = [Math.cos(a) * 0.72, lerp(0.30, 0.52, Math.random()), Math.sin(a) * 0.72];
+          }
+        };
+
+        for (let f = 0; f < catfishBrains.length; f++) {
+          const fish = catfishBrains[f];
+          if (!reduceMotion && stepDt > 0) {
+            fish.stateTimer -= stepDt;
+
+            // Gentle continuous physiological drives (no sudden state spasms)
+            const restingRecovery = fish.state === "REST_SETTLE" ? 0.16 : 0.045;
+            const swimmingDrain = fish.state === "SEEK_FOOD" ? 0.12 : 0.05;
+            fish.energy = clamp(fish.energy + (restingRecovery - swimmingDrain) * stepDt, 0.15, 1.0);
+            fish.hunger = clamp(fish.hunger + stepDt * 0.015, 0.15, 1.0);
+
+            // Scan for nearest uneaten feed pellet
+            let nearestPellet: FeedPellet | null = null;
+            let nearestDist = 99;
+            for (let pi = 0; pi < pelletCount; pi++) {
+              const p = pellets[pi];
+              if (!p.active) continue;
+              const d = Math.hypot(p.x - fish.pos.x, p.y - fish.pos.y, p.z - fish.pos.z);
+              if (d < nearestDist) {
+                nearestDist = d;
+                nearestPellet = p;
+              }
+            }
+
+            if (nearestPellet) {
+              if (fish.state !== "SEEK_FOOD") {
+                fish.reactionDelay = clamp((1 - fish.boldness) * 0.28 + (1 - fish.hunger) * 0.12, 0.05, 0.34);
+                fish.state = "SEEK_FOOD";
+                fish.stateTimer = 2.0;
+              }
+              if (fish.reactionDelay > 0) {
+                fish.reactionDelay -= stepDt;
+                fish.targetSpeed = fish.baseCruiseSpeed * 0.85;
+              } else {
+                fish.targetSpeed = fish.baseCruiseSpeed * lerp(1.55, 1.95, fish.boldness);
+                fish.targetPos.set(nearestPellet.x, nearestPellet.y, nearestPellet.z);
+                if (nearestDist < 0.19) {
+                  nearestPellet.active = false;
+                  fedCount += 1;
+                  fish.hunger = Math.max(0.1, fish.hunger - 0.3);
+                  if (fish.pos.y > waterHeight - 0.24) {
+                    triggerWaterSplash(fish.pos.x, fish.pos.z);
+                  }
+                }
+              }
+            } else {
+              const distToTarget = fish.pos.distanceTo(fish.targetPos);
+              const arrived =
+                fish.stateTimer <= 0 ||
+                (fish.state !== "REST_SETTLE" && fish.state !== "INVESTIGATE_OBJECT" && distToTarget < 0.28) ||
+                fish.state === "SEEK_FOOD";
+
+              if (arrived) {
+                const lowEnergy = fish.energy < 0.26;
+                const roll = Math.random();
+
+                if (lowEnergy || roll < 0.18) {
+                  fish.state = "REST_SETTLE";
+                  fish.stateTimer = 3.2 + Math.random() * 2.8;
+                  fish.targetSpeed = 0.028;
+                  pickPondTarget(0.56, pondRadius - 0.48, 0.26, 0.33, fish.targetPos);
+                } else if (roll < 0.44) {
+                  fish.state = "BOTTOM_SNIFF";
+                  fish.stateTimer = 3.4 + Math.random() * 3.8;
+                  fish.targetSpeed = fish.baseCruiseSpeed * lerp(0.56, 0.76, Math.random());
+                  pickPondTarget(0.54, pondRadius - 0.44, 0.26, 0.36, fish.targetPos);
+                } else if (roll < 0.57 && fish.curiosity > 0.42) {
+                  fish.state = "INVESTIGATE_OBJECT";
+                  fish.stateTimer = 3.0 + Math.random() * 2.4;
+                  pickInvestigateSite(fish);
+                  fish.targetPos.set(
+                    fish.investigateTarget[0],
+                    fish.investigateTarget[1],
+                    fish.investigateTarget[2]
+                  );
+                  fish.targetSpeed = fish.baseCruiseSpeed * 0.78;
+                } else if (roll < 0.7 && fish.socialMood > 0.35) {
+                  fish.state = "SOCIAL_PAIR";
+                  fish.stateTimer = 3.2 + Math.random() * 2.8;
+                  fish.socialPartnerIdx = (f + 1 + Math.floor(Math.random() * (catfishBrains.length - 1))) % catfishBrains.length;
+                  fish.targetSpeed = fish.baseCruiseSpeed * 1.04;
+                } else {
+                  fish.state = "CRUISE_WANDER";
+                  fish.stateTimer = 3.6 + Math.random() * 4.4;
+                  fish.targetSpeed =
+                    fish.baseCruiseSpeed *
+                    lerp(0.86, 1.18, Math.random()) *
+                    (1 + smoothAerationBoost * 0.22);
+                  pickPondTarget(
+                    0.58,
+                    pondRadius - 0.42,
+                    lerp(0.32, 0.54, fish.preferredDepth),
+                    waterHeight - 0.16,
+                    fish.targetPos
+                  );
+                }
+              }
+            }
+
+            if (fish.state === "SOCIAL_PAIR") {
+              const partner = catfishBrains[fish.socialPartnerIdx];
+              const flankSign = f % 2 === 0 ? 1 : -1;
+              const sideYaw = partner.yaw + flankSign * 0.85;
+              fish.targetPos.set(
+                clamp(partner.pos.x - Math.sin(partner.yaw) * 0.38 + Math.cos(sideYaw) * 0.32, -pondRadius + 0.42, pondRadius - 0.42),
+                clamp(partner.pos.y + Math.sin(t * 0.9 + f) * 0.07, 0.28, waterHeight - 0.16),
+                clamp(partner.pos.z - Math.cos(partner.yaw) * 0.38 + Math.sin(sideYaw) * 0.32, -pondRadius + 0.42, pondRadius - 0.42)
+              );
+            }
+
+            // Smooth continuous sinusoidal kick-glide propulsion cadence (zero abrupt step changes)
+            const glideWave = 0.82 + 0.22 * Math.sin(t * fish.glideFreq + fish.seed);
+            let desiredStateSpeed = fish.targetSpeed;
+            if (fish.state === "REST_SETTLE" && fish.pos.distanceTo(fish.targetPos) < 0.32) {
+              desiredStateSpeed = 0.025;
+            } else if (fish.state === "INVESTIGATE_OBJECT" && fish.pos.distanceTo(fish.targetPos) < 0.32) {
+              desiredStateSpeed = 0.11;
+            } else if (fish.state !== "SEEK_FOOD") {
+              desiredStateSpeed *= glideWave;
+            }
+
+            // Compute raw desired steering vector
+            let rawSX = fish.targetPos.x - fish.pos.x;
+            let rawSY = fish.targetPos.y - fish.pos.y;
+            let rawSZ = fish.targetPos.z - fish.pos.z;
+            const dLen = Math.hypot(rawSX, rawSY, rawSZ) || 1;
+            rawSX /= dLen;
+            rawSY /= dLen;
+            rawSZ /= dLen;
+
+            // Gentle slow multi-harmonic wandering drift (completely smooth & unscripted)
+            const wSig =
+              Math.sin(t * 0.38 + fish.wanderPhase1) * 0.52 +
+              Math.sin(t * 0.618 + fish.wanderPhase2) * 0.32 +
+              Math.cos(t * 0.95 + fish.wanderPhase3) * 0.16;
+            const meanderScale =
+              fish.state === "BOTTOM_SNIFF"
+                ? 0.24
+                : fish.state === "CRUISE_WANDER"
+                  ? 0.22
+                  : fish.state === "REST_SETTLE"
+                    ? 0.03
+                    : 0.1;
+            rawSX += Math.cos(fish.yaw + Math.PI * 0.5) * wSig * meanderScale;
+            rawSZ += Math.sin(fish.yaw + Math.PI * 0.5) * wSig * meanderScale;
+            if (fish.state === "BOTTOM_SNIFF") {
+              rawSY -= 0.12;
+            }
+
+            // Soft continuous acrylic wall containment
+            const radial = Math.hypot(fish.pos.x, fish.pos.z);
+            const maxSafeR = pondRadius - 0.38;
+            if (radial > maxSafeR - 0.24) {
+              const push = clamp((radial - (maxSafeR - 0.24)) / 0.32, 0, 1) * 2.2;
+              rawSX -= (fish.pos.x / Math.max(0.01, radial)) * push;
+              rawSZ -= (fish.pos.z / Math.max(0.01, radial)) * push;
+            }
+
+            // Soft repulsion from Central Mast (0, 0)
+            if (radial < 0.46 && radial > 0.001) {
+              const pushIn = clamp((0.46 - radial) / 0.24, 0, 1) * 2.2;
+              rawSX += (fish.pos.x / radial) * pushIn;
+              rawSZ += (fish.pos.z / radial) * pushIn;
+            }
+
+            // Soft repulsion from PVC Stilling Well (-0.24, 0.16)
+            const swDx = fish.pos.x + 0.24;
+            const swDz = fish.pos.z - 0.16;
+            const swDist = Math.hypot(swDx, swDz);
+            if (swDist < 0.36 && swDist > 0.001) {
+              const swPush = clamp((0.36 - swDist) / 0.22, 0, 1) * 2.0;
+              rawSX += (swDx / swDist) * swPush;
+              rawSZ += (swDz / swDist) * swPush;
+            }
+
+            // Deterministic Boids social separation + subtle alignment (zero per-frame Math.random!)
+            for (let otherIdx = 0; otherIdx < catfishBrains.length; otherIdx++) {
+              if (otherIdx === f) continue;
+              const other = catfishBrains[otherIdx];
+              const dx = fish.pos.x - other.pos.x;
+              const dy = fish.pos.y - other.pos.y;
+              const dz = fish.pos.z - other.pos.z;
+              const d = Math.hypot(dx, dy, dz);
+              if (d < 0.56 && d > 0.001) {
+                const rep = ((0.56 - d) / 0.56) * 1.85;
+                rawSX += (dx / d) * rep;
+                rawSY += (dy / d) * rep * 0.6;
+                rawSZ += (dz / d) * rep;
+              } else if (fish.state === "CRUISE_WANDER" && d < 1.15) {
+                rawSX += Math.sin(other.yaw) * 0.05;
+                rawSZ += Math.cos(other.yaw) * 0.05;
+              }
+            }
+
+            // Graceful pointer reaction (curious approach or smooth shy banking)
+            const distToCursor = Math.hypot(pointerWorldX - fish.pos.x, pointerWorldZ - fish.pos.z);
+            if (prog > 0.85 && distToCursor < 1.25 && distToCursor > 0.18) {
+              const reactSign =
+                pointerSpeed > 0.24 && fish.boldness < 0.55
+                  ? -0.65
+                  : fish.curiosity > 0.5
+                    ? 0.34
+                    : -0.28;
+              rawSX += ((pointerWorldX - fish.pos.x) / distToCursor) * reactSign * 0.32;
+              rawSZ += ((pointerWorldZ - fish.pos.z) / distToCursor) * reactSign * 0.32;
+            }
+
+            // Filter steering vector BEFORE computing yaw/pitch so fish never twitch or jitter!
+            const steerFilter = 1 - Math.exp(-3.4 * stepDt);
+            fish.smoothSteerX = lerp(fish.smoothSteerX, rawSX, steerFilter);
+            fish.smoothSteerY = lerp(fish.smoothSteerY, rawSY, steerFilter);
+            fish.smoothSteerZ = lerp(fish.smoothSteerZ, rawSZ, steerFilter);
+
+            const desiredYaw = Math.atan2(fish.smoothSteerX, fish.smoothSteerZ);
+            let yawDiff = desiredYaw - fish.yaw;
+            while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+            while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+
+            // Critically-damped angular velocity (silky C2-smooth arcs, zero staccato snapping)
+            const maxTurn =
+              fish.state === "SEEK_FOOD"
+                ? 2.35
+                : fish.state === "REST_SETTLE"
+                  ? 0.65
+                  : 1.48;
+            const targetYawVel = clamp(yawDiff * 2.15, -maxTurn, maxTurn);
+            fish.yawVel = lerp(fish.yawVel, targetYawVel, 1 - Math.exp(-5.0 * stepDt));
+            fish.yaw += fish.yawVel * stepDt;
+            fish.turnRate = lerp(fish.turnRate, clamp(fish.yawVel, -2.0, 2.0), 1 - Math.exp(-6.0 * stepDt));
+
+            const horizSteer = Math.max(0.08, Math.hypot(fish.smoothSteerX, fish.smoothSteerZ));
+            let desiredPitch = clamp(Math.atan2(fish.smoothSteerY, horizSteer), -0.36, 0.38);
+            if (fish.state === "BOTTOM_SNIFF") {
+              desiredPitch = clamp(desiredPitch - 0.11, -0.26, 0.08);
+            } else if (fish.state === "REST_SETTLE") {
+              desiredPitch = 0.018 * Math.sin(t * 0.8 + f);
+            }
+            fish.pitch = lerp(fish.pitch, desiredPitch, 1 - Math.exp(-3.2 * stepDt));
+
+            fish.speed = lerp(fish.speed, desiredStateSpeed, 1 - Math.exp(-2.8 * stepDt));
+
+            const fwdX = Math.sin(fish.yaw) * Math.cos(fish.pitch);
+            const fwdY = Math.sin(fish.pitch);
+            const fwdZ = Math.cos(fish.yaw) * Math.cos(fish.pitch);
+
+            fish.pos.x += fwdX * fish.speed * stepDt;
+            fish.pos.y += fwdY * fish.speed * stepDt;
+            fish.pos.z += fwdZ * fish.speed * stepDt;
+
+            // Soft containment clamp
+            fish.pos.y = clamp(fish.pos.y, 0.25, waterHeight - 0.01);
+            const postR = Math.hypot(fish.pos.x, fish.pos.z);
+            if (postR > pondRadius - 0.29) {
+              const s = (pondRadius - 0.29) / postR;
+              fish.pos.x *= s;
+              fish.pos.z *= s;
+            }
+
+            fish.swimPhase += stepDt * (2.6 + fish.speed * 11.5);
+          }
+
+          fish.rig.root.position.copy(fish.pos);
+          fish.rig.root.rotation.set(-fish.pitch, fish.yaw, -fish.turnRate * 0.11, "YXZ");
+
+          const targetSwimAmp =
+            fish.state === "REST_SETTLE"
+              ? 0.18
+              : clamp(0.32 + (fish.speed / 0.42) * 0.68, 0.25, 1.18);
+          fish.swimAmpSmooth = lerp(fish.swimAmpSmooth, targetSwimAmp, 1 - Math.exp(-4.5 * Math.max(0.008, stepDt)));
+          const turnBend = clamp(fish.turnRate * -0.26, -0.52, 0.52);
+          updateOrganicCatfishDeform(
+            fish.rig,
+            fish.swimPhase,
+            reduceMotion ? 0.2 : fish.swimAmpSmooth,
+            reduceMotion ? 0 : turnBend,
+            0
           );
-          fish.rig.root.rotation.y = tangentYaw + smoothPX * 0.14;
-          fish.rig.root.rotation.z = -0.06 * fish.dir;
 
-          const swimT = t * (5.2 + fish.speed * 3.0) + fish.phase * 2.0;
-          fish.rig.seg1.rotation.y = reduceMotion ? 0 : Math.sin(swimT) * 0.14;
-          fish.rig.seg2.rotation.y = reduceMotion ? 0 : Math.sin(swimT - 0.85) * 0.22;
-          fish.rig.seg3.rotation.y = reduceMotion ? 0 : Math.sin(swimT - 1.7) * 0.34;
-          fish.rig.pectoralL.rotation.x = Math.PI / 2 - 0.18 + Math.sin(swimT * 0.65) * 0.14;
-          fish.rig.pectoralR.rotation.x = Math.PI / 2 - 0.18 - Math.sin(swimT * 0.65) * 0.14;
+          // Pectoral fins scull smoothly
+          const finSpeed = fish.state === "REST_SETTLE" ? 1.8 : 0.95;
+          const finAmp = fish.state === "REST_SETTLE" ? 0.14 : 0.2;
+          const scull = Math.sin(fish.swimPhase * 0.55 * finSpeed) * finAmp;
+          fish.rig.pectoralL.rotation.x = Math.PI / 2 - 0.16 + scull;
+          fish.rig.pectoralR.rotation.x = Math.PI / 2 - 0.16 - scull;
+
+          // Subtle natural barbel motion
+          const barbelMult =
+            fish.state === "BOTTOM_SNIFF" || fish.state === "INVESTIGATE_OBJECT" || fish.state === "SEEK_FOOD"
+              ? 1.35
+              : 0.8;
+          for (let bi = 0; bi < fish.rig.barbelRefs.length; bi++) {
+            const br = fish.rig.barbelRefs[bi];
+            br.mesh.rotation.y = Math.sin(fish.swimPhase * 0.65 * barbelMult + bi * 1.1) * 0.08 * br.side;
+            br.mesh.rotation.x = Math.cos(fish.swimPhase * 0.5 * barbelMult + bi) * 0.06;
+          }
+        }
+
+        // Throttled live behavioral telemetry update to Stage 03 HUD (~450ms)
+        if (pondStatusCallbackRef.current && (t - lastStatusEmit > 0.45 || lastStatusEmit < 0)) {
+          lastStatusEmit = t;
+          const seeking = catfishBrains.filter((c) => c.state === "SEEK_FOOD").length;
+          const sniffing = catfishBrains.filter((c) => c.state === "BOTTOM_SNIFF").length;
+          const resting = catfishBrains.filter((c) => c.state === "REST_SETTLE").length;
+          const pairing = catfishBrains.filter((c) => c.state === "SOCIAL_PAIR").length;
+          const inspecting = catfishBrains.filter((c) => c.state === "INVESTIGATE_OBJECT").length;
+
+          const label =
+            seeking > 0
+              ? `${seeking} Lele Menyambar Pakan`
+              : pairing > 0
+                ? `${pairing} Berinteraksi · ${sniffing} Mengendus Dasar`
+                : inspecting > 0
+                  ? `${inspecting} Inspeksi Sensor · ${resting} Istirahat`
+                  : `${sniffing} Mengendus Dasar · ${resting} Istirahat · ${catfishBrains.length - sniffing - resting} Jelajah`;
+          pondStatusCallbackRef.current({
+            fedCount,
+            aerationBoost: aerationBoostRef.current,
+            activeBehaviors: label,
+          });
         }
 
         contactPointLight.intensity = pondReveal * 1.15;
@@ -2882,10 +4137,23 @@ export function ApricodePortal3DScene({
 
       smoothPX = lerp(smoothPX, targetPX, 1 - Math.exp(-4.5 * dt));
       smoothPY = lerp(smoothPY, targetPY, 1 - Math.exp(-4.5 * dt));
+      smoothVelX *= Math.exp(-6.5 * dt);
+      smoothVelY *= Math.exp(-6.5 * dt);
+      for (let i = 0; i < TRAIL_LEN; i++) {
+        if (trailVecs[i].w < 1.0) {
+          trailVecs[i].w = clamp(trailVecs[i].w + dt * 1.45, 0, 1);
+        }
+      }
 
       applySceneState(smoothProg, elapsed, dt);
 
+      renderer.setRenderTarget(null);
       renderer.render(scene, camera);
+      if (!reduceMotion && smoothProg < 0.28) {
+        renderer.autoClear = false;
+        renderer.render(overlayScene, overlayCam);
+        renderer.autoClear = true;
+      }
       rafId = requestAnimationFrame(tick);
     };
 
@@ -2901,27 +4169,42 @@ export function ApricodePortal3DScene({
         exitPlasmaPlane.visible = true;
         innerShellMesh.visible = true;
         renderer.compile(scene, camera);
+        renderer.compile(overlayScene, overlayCam);
         prewarmCallbackRef.current?.(0.55, false);
       } else if (prewarmStep === 1) {
         renderer.setSize(256, 256, false);
         camera.aspect = 1;
         camera.updateProjectionMatrix();
         applySceneState(0.02, 0.25, 0.016);
+        renderer.setRenderTarget(null);
         renderer.render(scene, camera);
+        if (!reduceMotion) {
+          renderer.autoClear = false;
+          renderer.render(overlayScene, overlayCam);
+          renderer.autoClear = true;
+        }
         prewarmCallbackRef.current?.(0.72, false);
       } else if (prewarmStep === 2) {
         applySceneState(0.5, 0.45, 0.016);
+        renderer.setRenderTarget(null);
         renderer.render(scene, camera);
         prewarmCallbackRef.current?.(0.86, false);
       } else if (prewarmStep === 3) {
         applySceneState(0.9, 0.65, 0.016);
+        renderer.setRenderTarget(null);
         renderer.render(scene, camera);
         prewarmCallbackRef.current?.(0.96, false);
       } else {
         handleResize();
         smoothProg = getProgress();
         applySceneState(smoothProg, 0, 0);
+        renderer.setRenderTarget(null);
         renderer.render(scene, camera);
+        if (!reduceMotion && smoothProg < 0.28) {
+          renderer.autoClear = false;
+          renderer.render(overlayScene, overlayCam);
+          renderer.autoClear = true;
+        }
         prewarmDone = true;
         lastTime = performance.now();
         prewarmCallbackRef.current?.(1, true);
@@ -2959,6 +4242,7 @@ export function ApricodePortal3DScene({
       io.disconnect();
       ro.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerdown", onCanvasPointerDown);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       scene.traverse((obj: any) => {
         if (obj.geometry && typeof obj.geometry.dispose === "function") {
@@ -2983,6 +4267,13 @@ export function ApricodePortal3DScene({
       brushedMaps.normalMap.dispose();
       cloudDataTex.dispose();
       studioEnvRT.dispose();
+      overlayQuadGeo.dispose();
+      overlayMat.dispose();
+      tickGeo.dispose();
+      starGeo.dispose();
+      starMat.dispose();
+      pelletGeo.dispose();
+      pelletMat.dispose();
       renderer.dispose();
     };
   }, []);
