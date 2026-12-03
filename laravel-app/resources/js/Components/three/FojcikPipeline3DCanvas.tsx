@@ -124,7 +124,7 @@ export const FojcikPipeline3DCanvas = memo(function FojcikPipeline3DCanvas({
     scene.background = new THREE.Color(0x072926);
 
     const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 100);
-    camera.position.set(0, 0.15, 7.6);
+    camera.position.set(0, 0, 7.6);
 
     // 1. Deep Nocturnal Aquatic Shader Dome
     const bgUniforms = {
@@ -316,7 +316,7 @@ export const FojcikPipeline3DCanvas = memo(function FojcikPipeline3DCanvas({
       });
 
       const mesh = new THREE.Mesh(screenGeo, mat);
-      mesh.visible = initW >= 1024;
+      mesh.visible = window.innerWidth >= 1024;
       scene.add(mesh);
       screens.push({ mesh, mat, uniforms, idx: i });
 
@@ -402,14 +402,28 @@ export const FojcikPipeline3DCanvas = memo(function FojcikPipeline3DCanvas({
       prevScrollVal = scrollVal;
       smoothVel = lerp(smoothVel, instVel, 1 - Math.exp(-10 * dt));
 
-      const isDesktop = currentW >= 1024;
-      const focalX = isDesktop ? -1.85 : 0;
-      const focalY = isDesktop ? 0.05 : 1.15;
-      const focalScale = isDesktop ? 0.94 : currentW < 640 ? 0.56 : 0.72;
+      const isDesktop = window.innerWidth >= 1024;
+      const padX = 64; // matches Home.tsx lg:px-16
+      const gapX = 32; // matches Home.tsx lg:gap-8
+      const leftColPx = Math.max(240, (currentW - padX * 2 - gapX) / 2);
+      const leftColCenterPx = padX + leftColPx / 2;
+      const visibleHalfH = 7.6 * Math.tan((42 * Math.PI) / 360);
+      const visibleHalfW = visibleHalfH * (currentW / Math.max(1, currentH));
+      const leftColWorldW = (leftColPx / Math.max(1, currentW)) * (visibleHalfW * 2);
+      const maxCardW = leftColWorldW * 0.84;
+      const maxCardH = visibleHalfH * 2 * 0.48;
+      const focalScale = isDesktop
+        ? clamp(Math.min(maxCardW / 4.5, maxCardH / 2.8), 0.56, 0.9)
+        : 0.72;
+      const targetNdcX = (leftColCenterPx / Math.max(1, currentW)) * 2 - 1;
+      // Account for top heading + bottom rail so card sits vertically centered inside the PROYEKSI 3D frame
+      const targetNdcY = -clamp(38 / Math.max(1, currentH), 0.035, 0.075);
+      const focalX = isDesktop ? targetNdcX * visibleHalfW : 0;
+      const focalY = isDesktop ? targetNdcY * visibleHalfH : 0;
 
-      camera.position.x = smoothPX * (isDesktop ? 0.09 : 0.03);
-      camera.position.y = 0.15 + smoothPY * (isDesktop ? 0.06 : 0.02);
-      camera.lookAt(isDesktop ? -0.3 : 0, isDesktop ? 0 : 0.4, -0.5);
+      camera.position.x = smoothPX * (isDesktop ? 0.08 : 0.03);
+      camera.position.y = smoothPY * (isDesktop ? 0.05 : 0.02);
+      camera.lookAt(0, 0, 0);
 
       bgUniforms.uTime.value = elapsed;
       bgUniforms.uProgress.value = rawProg;
@@ -437,13 +451,13 @@ export const FojcikPipeline3DCanvas = memo(function FojcikPipeline3DCanvas({
         const focus = clamp(1 - smoothstep(0.18, 0.95, absD), 0, 1);
 
         scr.mesh.position.set(
-          focalX + delta * (isDesktop ? 2.15 : 2.9),
-          focalY - delta * (isDesktop ? 1.55 : 0.55) + Math.sin(elapsed * 0.9 + i) * 0.03 * focus,
+          focalX + delta * (1.85 * focalScale),
+          focalY - delta * (1.55 * focalScale) + Math.sin(elapsed * 0.9 + i) * 0.03 * focus,
           -absD * 2.55 - delta * delta * 0.38
         );
         scr.mesh.rotation.set(
-          -0.04 + delta * 0.07 - smoothPY * 0.03 * focus,
-          (isDesktop ? 0.16 : 0.0) - delta * 0.32 + smoothPX * 0.05 * focus,
+          -0.035 + delta * 0.07 - smoothPY * 0.03 * focus,
+          0.11 - delta * 0.30 + smoothPX * 0.045 * focus,
           delta * -0.045
         );
         scr.mesh.scale.setScalar(focalScale * (1 - Math.min(0.32, absD * 0.12)));
