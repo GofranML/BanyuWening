@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useReducedMotion } from "motion/react";
 
 export interface HelloWorldInteractiveWordmarkProps {
@@ -6,89 +6,201 @@ export interface HelloWorldInteractiveWordmarkProps {
   className?: string;
 }
 
+const INK_BASE = [17, 25, 24] as const; // #111918
+const TEAL_MID = [19, 111, 99] as const; // #136F63
+const AQUA_PEAK = [33, 148, 132] as const; // #219484
+
+function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
+function mixWordmarkColor(t: number): string {
+  const u = clamp(t, 0, 1);
+  if (u <= 0.65) {
+    const p = u / 0.65;
+    const r = Math.round(INK_BASE[0] + (TEAL_MID[0] - INK_BASE[0]) * p);
+    const g = Math.round(INK_BASE[1] + (TEAL_MID[1] - INK_BASE[1]) * p);
+    const b = Math.round(INK_BASE[2] + (TEAL_MID[2] - INK_BASE[2]) * p);
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+  const p = (u - 0.65) / 0.35;
+  const r = Math.round(TEAL_MID[0] + (AQUA_PEAK[0] - TEAL_MID[0]) * p);
+  const g = Math.round(TEAL_MID[1] + (AQUA_PEAK[1] - TEAL_MID[1]) * p);
+  const b = Math.round(TEAL_MID[2] + (AQUA_PEAK[2] - TEAL_MID[2]) * p);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 /**
- * Pointer-reactive full-width footer wordmark ported from helloworlddsgn.com/content.js.
- * Letters near the cursor stretch vertically, shift toward BanyuWening emerald-teal,
- * and ripple via per-character SVG feTurbulence displacement filters.
+ * HiDPI native-vector interactive footer wordmark with 2nd-order spring-damper physics,
+ * pointer velocity tilt, click/tap radiating ripple wave, and aquatic meniscus underline.
  */
 export function HelloWorldInteractiveWordmark({
   text = "BANYUWENING",
   className = "",
 }: HelloWorldInteractiveWordmarkProps) {
-  const uid = useId().replace(/:/g, "");
   const shouldReduceMotion = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
   const charRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const turbRefs = useRef<(SVGFETurbulenceElement | null)[]>([]);
-  const dispRefs = useRef<(SVGFEDisplacementMapElement | null)[]>([]);
+  const meniscusBarRef = useRef<HTMLSpanElement>(null);
 
   const chars = Array.from(text);
 
   useEffect(() => {
     const el = rootRef.current;
-    if (!el || shouldReduceMotion) return undefined;
+    const row = rowRef.current;
+    if (!el || !row || shouldReduceMotion) return undefined;
 
-    const coarsePointer = window.matchMedia?.("(hover: none), (pointer: coarse)").matches;
-    if (coarsePointer) return undefined;
+    const count = chars.length;
+    const pos = new Float64Array(count);
+    const vel = new Float64Array(count);
+    const relCx = new Float64Array(count);
+    const relCy = new Float64Array(count);
 
-    const k = new Array(chars.length).fill(0);
-    const want = new Array(chars.length).fill(0);
+    let rootW = Math.max(1, el.clientWidth);
+    let rowH = Math.max(1, row.clientHeight);
     let mx = -1e4;
     let my = -1e4;
-    let lx = 0;
-    let ly = 0;
-    let energy = 0;
-    let gain = 1;
+    let prevMx = 0;
+    let smoothVx = 0;
     let over = false;
+    let isCoarse = false;
+    let pulseOriginIdx = -1;
+    let pulseStartMs = 0;
     let rafId = 0;
     let lastTime = performance.now();
 
+    const measure = () => {
+      const rootRect = el.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      rootW = Math.max(1, rootRect.width);
+      rowH = Math.max(1, rowRect.height);
+      for (let i = 0; i < count; i++) {
+        const span = charRefs.current[i];
+        if (!span) continue;
+        const r = span.getBoundingClientRect();
+        relCx[i] = r.left - rootRect.left + r.width / 2;
+        relCy[i] = r.top - rootRect.top + r.height / 2;
+      }
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+
+    const springStiffness = 220;
+    const springDamping = 21;
+
     const tick = (now: number) => {
       rafId = 0;
-      const rawDt = (now - lastTime) / 1000;
-      const dt = Math.min(rawDt, 0.05);
+      const dt = Math.min((now - lastTime) / 1000, 0.04);
       lastTime = now;
 
-      const rect = el.getBoundingClientRect();
-      const radius = Math.max(120, rect.height * 0.95);
-      energy = energy * 0.92 + Math.min(1, Math.hypot(mx - lx, my - ly) / 30) * 0.35;
-      lx = mx;
-      ly = my;
+      let localMx = -1e4;
+      let localMy = -1e4;
+      if (over && !isCoarse) {
+        const rootRect = el.getBoundingClientRect();
+        localMx = mx - rootRect.left;
+        localMy = my - rootRect.top;
+        const instVx = clamp((mx - prevMx) / Math.max(dt, 0.008) / 1600, -1, 1);
+        prevMx = mx;
+        smoothVx += (instVx - smoothVx) * Math.min(1, dt * 12);
+      } else {
+        smoothVx += (0 - smoothVx) * Math.min(1, dt * 8);
+      }
 
-      let activeMotion = false;
-      chars.forEach((_, idx) => {
-        const span = charRefs.current[idx];
-        if (!span) return;
-        const cr = span.getBoundingClientRect();
-        const cx = cr.left + cr.width / 2;
-        const cy = cr.top + cr.height / 2;
-        const dist = Math.hypot(cx - mx, (cy - my) * 0.65);
+      const radius = Math.max(130, rootW * 0.18);
+      const maxLiftPx = Math.min(18, rowH * 0.13);
+      let pulseAgeSec = -1;
+      if (pulseOriginIdx >= 0) {
+        pulseAgeSec = (now - pulseStartMs) / 1000;
+        if (pulseAgeSec > 1.35) {
+          pulseOriginIdx = -1;
+          pulseAgeSec = -1;
+        }
+      }
 
-        want[idx] = over ? Math.exp(-(dist * dist) / (radius * radius)) : 0;
-        const speed = want[idx] > k[idx] ? 10 : 4.5;
-        k[idx] += (want[idx] - k[idx]) * Math.min(1, dt * speed);
-        if (Math.abs(want[idx] - k[idx]) > 0.002 || k[idx] > 0.004) {
+      let activeMotion = pulseOriginIdx >= 0 || Math.abs(smoothVx) > 0.01;
+      let peakActive = 0;
+      let weightedXSum = 0;
+      let weightTotal = 0;
+
+      for (let i = 0; i < count; i++) {
+        const span = charRefs.current[i];
+        if (!span) continue;
+
+        let target = 0;
+        if (over && !isCoarse) {
+          const dist = Math.hypot(relCx[i] - localMx, (relCy[i] - localMy) * 0.65);
+          target = Math.exp(-(dist * dist) / (radius * radius));
+        }
+
+        if (pulseOriginIdx >= 0 && pulseAgeSec >= 0) {
+          const hopDist = Math.abs(i - pulseOriginIdx);
+          const waveFront = pulseAgeSec * 11.5;
+          const phase = waveFront - hopDist;
+          if (phase > 0 && phase < Math.PI * 1.4) {
+            const bell = Math.sin(phase) * Math.exp(-hopDist * 0.18) * Math.exp(-pulseAgeSec * 1.65);
+            target = Math.max(target, clamp(bell * 0.95, 0, 1));
+          }
+        }
+
+        const force = (target - pos[i]) * springStiffness - vel[i] * springDamping;
+        vel[i] += force * dt;
+        pos[i] += vel[i] * dt;
+
+        const active = clamp(pos[i], -0.15, 1.2);
+        const tiltDeg = clamp(smoothVx * active * 4.5, -4.5, 4.5);
+
+        if (
+          Math.abs(target - pos[i]) > 0.002 ||
+          Math.abs(pos[i]) > 0.002 ||
+          Math.abs(vel[i]) > 0.002 ||
+          Math.abs(tiltDeg) > 0.02
+        ) {
           activeMotion = true;
         }
 
-        const weight = k[idx];
-        const sy = 1 + weight * 0.22;
-        span.style.transform = `scaleY(${sy.toFixed(3)})`;
-        span.style.transformOrigin = "bottom center";
-        span.style.color =
-          weight > 0.25 ? `color-mix(in srgb, #136F63 ${Math.round(weight * 100)}%, #111918)` : "";
-
-        const disp = dispRefs.current[idx];
-        const turb = turbRefs.current[idx];
-        if (disp && turb) {
-          const scale = weight * gain * (2.5 + energy * 9.5);
-          disp.setAttribute("scale", scale.toFixed(2));
-          if (weight > 0.04) {
-            const bfY = 0.015 + energy * 0.018;
-            turb.setAttribute("baseFrequency", `0.006 ${bfY.toFixed(4)}`);
-          }
+        const clampedWeight = clamp(active, 0, 1);
+        if (clampedWeight > peakActive) peakActive = clampedWeight;
+        if (clampedWeight > 0.02) {
+          weightedXSum += relCx[i] * clampedWeight;
+          weightTotal += clampedWeight;
         }
-      });
+
+        if (
+          Math.abs(active) < 0.001 &&
+          Math.abs(vel[i]) < 0.001 &&
+          Math.abs(tiltDeg) < 0.02
+        ) {
+          if (span.style.transform !== "") span.style.transform = "";
+          if (span.style.color !== "") span.style.color = "";
+          if (span.style.textShadow !== "") span.style.textShadow = "";
+        } else {
+          const liftPx = active * maxLiftPx;
+          const sy = 1 + active * 0.17;
+          const sx = 1 + active * 0.018;
+          span.style.transform = `translate3d(0, ${(-liftPx).toFixed(2)}px, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1) skewX(${tiltDeg.toFixed(2)}deg)`;
+          span.style.transformOrigin = "50% 88%";
+          span.style.color = mixWordmarkColor(clampedWeight);
+          const shadowAlpha = (clampedWeight * 0.24).toFixed(3);
+          span.style.textShadow = `0 6px 18px rgba(19, 111, 99, ${shadowAlpha})`;
+        }
+      }
+
+      const bar = meniscusBarRef.current;
+      if (bar) {
+        if (peakActive < 0.01 || weightTotal <= 0) {
+          bar.style.opacity = "0";
+        } else {
+          const centerX = weightedXSum / weightTotal;
+          const barW = clamp(rootW * (0.14 + peakActive * 0.12), 56, rootW * 0.36);
+          const leftPx = clamp(centerX - barW / 2, 0, Math.max(0, rootW - barW));
+          const scaleRatio = clamp(barW / rootW, 0.04, 1);
+          bar.style.opacity = clamp(peakActive * 1.1, 0, 1).toFixed(3);
+          bar.style.transform = `translate3d(${leftPx.toFixed(1)}px, 0, 0) scaleX(${scaleRatio.toFixed(4)})`;
+        }
+      }
 
       if (over || activeMotion) {
         rafId = requestAnimationFrame(tick);
@@ -103,98 +215,92 @@ export function HelloWorldInteractiveWordmark({
     };
 
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === "touch") return;
+      if (e.pointerType === "touch") {
+        isCoarse = true;
+        return;
+      }
+      isCoarse = false;
+      if (!over) prevMx = e.clientX;
       mx = e.clientX;
       my = e.clientY;
       over = true;
-      gain = 1;
       kick();
     };
 
     const onLeave = () => {
       over = false;
-      gain = 0.5;
+      kick();
+    };
+
+    const onTriggerPulse = (e: PointerEvent) => {
+      const rootRect = el.getBoundingClientRect();
+      const clickX = e.clientX - rootRect.left;
+      let nearestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < count; i++) {
+        const d = Math.abs(relCx[i] - clickX);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestIdx = i;
+        }
+      }
+      pulseOriginIdx = nearestIdx;
+      pulseStartMs = performance.now();
       kick();
     };
 
     el.addEventListener("pointermove", onMove, { passive: true });
     el.addEventListener("pointerenter", onMove, { passive: true });
     el.addEventListener("pointerleave", onLeave, { passive: true });
+    el.addEventListener("pointerdown", onTriggerPulse, { passive: true });
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerenter", onMove);
       el.removeEventListener("pointerleave", onLeave);
+      el.removeEventListener("pointerdown", onTriggerPulse);
     };
   }, [chars.length, shouldReduceMotion]);
 
   return (
-    <div ref={rootRef} className={`relative w-full select-none ${className}`.trim()}>
-      <svg
-        width="0"
-        height="0"
-        aria-hidden="true"
-        className="pointer-events-none absolute h-0 w-0"
-      >
-        <defs>
-          {chars.map((_, idx) => (
-            <filter
-              key={idx}
-              id={`hw-warp-${uid}-${idx}`}
-              x="-20%"
-              y="-20%"
-              width="140%"
-              height="140%"
-            >
-              <feTurbulence
-                ref={(el) => {
-                  turbRefs.current[idx] = el;
-                }}
-                type="fractalNoise"
-                baseFrequency="0.006 0.016"
-                numOctaves={1}
-                seed={idx * 7 + 3}
-                result="n"
-              />
-              <feDisplacementMap
-                ref={(el) => {
-                  dispRefs.current[idx] = el;
-                }}
-                in="SourceGraphic"
-                in2="n"
-                scale={0}
-                xChannelSelector="R"
-                yChannelSelector="G"
-              />
-            </filter>
-          ))}
-        </defs>
-      </svg>
-
+    <div
+      ref={rootRef}
+      aria-label={text}
+      className={`relative w-full select-none pt-5 sm:pt-8 md:pt-10 pb-2.5 overflow-visible ${className}`.trim()}
+    >
       <div
-        className="w-full flex items-baseline justify-between font-bold tracking-[-0.04em] text-[#111918] leading-[0.88]"
-        style={{ fontSize: "clamp(2.2rem, 10.6vw, 9.6rem)" }}
+        ref={rowRef}
+        className="w-full flex items-baseline justify-between font-bold tracking-[-0.04em] text-[#111918] leading-[0.94] antialiased"
+        style={{
+          fontSize: "clamp(2.2rem, 10.6vw, 9.6rem)",
+          textRendering: "geometricPrecision",
+        }}
       >
         {chars.map((char, idx) => (
           <span
             key={idx}
+            aria-hidden="true"
             ref={(el) => {
               charRefs.current[idx] = el;
             }}
-            style={
-              shouldReduceMotion
-                ? undefined
-                : {
-                    display: "inline-block",
-                    filter: `url(#hw-warp-${uid}-${idx})`,
-                    willChange: "transform",
-                  }
-            }
+            style={{ display: "inline-block" }}
           >
             {char}
           </span>
         ))}
+      </div>
+
+      {/* Reactive aquatic meniscus underline */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative mt-2 h-[2px] w-full overflow-hidden rounded-full bg-[#111918]/8"
+      >
+        <span
+          ref={meniscusBarRef}
+          className="block h-full w-full origin-left rounded-full bg-gradient-to-r from-[#136F63] via-[#219484] to-[#8CC2BA] opacity-0 will-change-transform"
+        />
       </div>
     </div>
   );

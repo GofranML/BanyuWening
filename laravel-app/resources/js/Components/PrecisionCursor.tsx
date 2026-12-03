@@ -78,7 +78,7 @@ export const PrecisionCursor = memo(function PrecisionCursor() {
         visible = true;
         if (mode !== "explore") {
           mode = "explore";
-          tagTextEl.textContent = "GULIR · 3D";
+          tagTextEl.textContent = "";
           chevronEl.style.opacity = "0";
           ringWrapEl.dataset.mode = "explore";
         }
@@ -105,7 +105,7 @@ export const PrecisionCursor = memo(function PrecisionCursor() {
       const op = visible ? "1" : "0";
       dotEl.style.opacity = op;
       ringWrapEl.style.opacity = visible ? "0.95" : "0";
-      tagEl.style.opacity = visible ? "1" : "0";
+      tagEl.style.opacity = visible && mode === "drag-3d" ? "1" : "0";
 
       dotEl.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%) rotate(45deg)`;
       ringWrapEl.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%)`;

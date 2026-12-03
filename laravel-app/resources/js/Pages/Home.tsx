@@ -1129,11 +1129,8 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                 <span>{aerationBoost ? "Aerasi Aktif" : "Boost Aerasi"}</span>
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-[#33706A]">
-              <span>{pondStatus.activeBehaviors}</span>
-              <span className="hidden sm:inline text-[#4B5D5A]">
-                · Klik langsung permukaan air kolam 3D untuk menebar pakan
-              </span>
+            <div className="hidden sm:flex items-center text-[11px] font-mono text-[#4B5D5A]">
+              <span>Klik langsung permukaan air kolam 3D untuk menebar pakan</span>
             </div>
           </div>
         </motion.div>
