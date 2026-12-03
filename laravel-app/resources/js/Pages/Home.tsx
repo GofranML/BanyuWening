@@ -868,7 +868,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
       <div
         className={`relative z-10 w-full px-4 sm:px-6 md:px-12 lg:px-16 pt-20 md:pt-24 flex items-center justify-between text-[10px] sm:text-[11px] mono-label transition-colors duration-300 ${journeyMutedTone}`}
       >
-        <span className="truncate max-w-[78vw] sm:max-w-[60vw]">
+        <span className="max-w-full sm:max-w-[60vw] leading-snug">
           {landingContent?.hero_tag || "SMART AQUACULTURE STUDIO"}
         </span>
         <span className="hidden sm:inline">
@@ -1057,18 +1057,18 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                   visibility: s3Visibility as any,
                 }
           }
-          className={`absolute bottom-2 sm:bottom-4 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 left-4 right-4 sm:left-5 sm:right-5 md:left-12 md:right-12 lg:left-16 lg:right-auto max-w-[760px] lg:max-w-[44vw] rounded-xl sm:rounded-2xl bg-[#F2EFE7]/86 backdrop-blur-md border border-[#14302D]/10 p-3.5 sm:p-5 lg:border-0 lg:rounded-none lg:bg-transparent lg:backdrop-blur-none lg:p-0 ${journeyTextTone} ${
+          className={`absolute bottom-2 sm:bottom-4 lg:bottom-auto lg:top-[52%] lg:-translate-y-1/2 left-4 right-4 sm:left-5 sm:right-5 md:left-12 md:right-12 lg:left-16 lg:right-auto max-w-[760px] lg:max-w-[44vw] rounded-xl sm:rounded-2xl bg-[#F2EFE7]/86 backdrop-blur-md border border-[#14302D]/10 p-3 sm:p-4 lg:border-0 lg:rounded-none lg:bg-transparent lg:backdrop-blur-none lg:p-0 ${journeyTextTone} ${
             journeyStage === 2 ? "pointer-events-auto" : "pointer-events-none"
           }`}
         >
-          <div className="mono-label text-[10px] sm:text-[11px] text-[#33706A] mb-1.5 sm:mb-3 lg:mb-4 inline-flex items-center gap-2">
+          <div className="mono-label text-[10px] sm:text-[11px] text-[#33706A] mb-1 sm:mb-2 lg:mb-3 inline-flex items-center gap-2">
             <span
               aria-hidden="true"
               className="signal-dot inline-block w-1.5 h-1.5 rounded-full bg-[#33706A]"
             />
             <span>{landingContent?.hero_stage3_kicker || "03 / OTONOMI PENUH PINGGIR KOLAM"}</span>
           </div>
-          <h2 className="text-[clamp(21px,5.2vw,68px)] leading-[1.06] tracking-[-0.035em] font-semibold text-[#14302D] text-balance">
+          <h2 className="text-[clamp(19px,4.2vw,58px)] leading-[1.06] tracking-[-0.035em] font-semibold text-[#14302D] text-balance">
             <span className="block overflow-hidden pb-0.5 sm:pb-1">
               <motion.span
                 className="block hero-split-line will-change-transform"
@@ -1086,11 +1086,11 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
               </motion.span>
             </span>
           </h2>
-          <p className="mt-2 sm:mt-3.5 max-w-[50ch] text-[12.5px] sm:text-[15px] md:text-[18px] leading-[1.45] sm:leading-[1.55] text-[#4B5D5A]">
+          <p className="mt-1.5 sm:mt-2.5 lg:mt-3 max-w-[50ch] text-[12px] sm:text-[14.5px] md:text-[16px] lg:text-[17px] leading-[1.42] sm:leading-[1.52] text-[#4B5D5A]">
             {landingContent?.hero_stage3_desc ||
               "Tetap menjaga pH, suhu, kekeruhan, dan pompa aerasi walaupun WiFi kolam terputus melalui Edge Fuzzy & Mode Offline-Plus Rp0."}
           </p>
-          <div className="mt-3 sm:mt-5 flex flex-wrap items-center gap-3 sm:gap-5">
+          <div className="mt-2 sm:mt-3 lg:mt-4 flex flex-wrap items-center gap-3 sm:gap-5">
             <a
               href="#arsitektur-3d"
               className="min-h-[40px] sm:min-h-[44px] inline-flex items-center gap-2 px-1 border-b border-[#14302D]/35 text-[12.5px] sm:text-[14px] font-medium text-[#14302D] hover:border-[#14302D]"
@@ -1101,12 +1101,12 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
           </div>
 
           {/* Interactive 3D Catfish Bio-Pond Control Strip */}
-          <div className="mt-3 sm:mt-5 pt-3 border-t border-[#14302D]/14 space-y-2">
+          <div className="mt-2 sm:mt-3 lg:mt-4 pt-2.5 sm:pt-3 border-t border-[#14302D]/14 space-y-1.5 sm:space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onFeedPond}
-                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full bg-[#14302D] px-3.5 py-1.5 text-[12px] font-semibold text-[#F2EFE7] hover:bg-[#33706A] transition-colors cursor-pointer"
+                className="min-h-[42px] sm:min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#14302D] px-3.5 py-2 text-[12px] font-semibold text-[#F2EFE7] hover:bg-[#33706A] transition-colors cursor-pointer"
               >
                 <span>Tebar Pakan</span>
                 {pondStatus.fedCount > 0 && (
@@ -1119,7 +1119,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                 type="button"
                 onClick={onToggleAeration}
                 aria-pressed={aerationBoost}
-                className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[42px] sm:min-h-[44px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
                   aerationBoost
                     ? "bg-[#33706A] border-[#33706A] text-[#F2EFE7]"
                     : "bg-[#F2EFE7]/75 border-[#14302D]/22 text-[#14302D] hover:border-[#14302D]/50"
@@ -1146,7 +1146,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
         <div className="w-full flex items-center justify-between gap-2 sm:gap-4 text-[12px]">
           <a
             href="#siklus-24-jam"
-            className="hidden sm:inline-flex items-center gap-3 hover:opacity-100 opacity-85"
+            className="hidden sm:inline-flex min-h-[44px] items-center gap-3 hover:opacity-100 opacity-85"
           >
             <span>Gulir untuk membuka</span>
             <span className="inline-block h-4 w-[1px] bg-current opacity-50" />
@@ -1350,7 +1350,7 @@ const PipelineRailStep = memo(function PipelineRailStep({
 
   return (
     <motion.div
-      className="flex items-center gap-1.5 text-[11px] sm:text-[12px] font-medium whitespace-nowrap shrink-0"
+      className="flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[12px] font-medium whitespace-nowrap shrink-0"
       style={{ opacity }}
     >
       <span
@@ -1456,7 +1456,7 @@ const PipelineScrollStage = memo(function PipelineScrollStage({
 
       {/* Bottom Full-Page Read-Only Scroll Rail */}
       <div className="pointer-events-none relative z-20 w-full pt-2 sm:pt-3 border-t border-white/15 flex items-center justify-between gap-4">
-        <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-3 sm:gap-6">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-2 sm:gap-6">
           {steps.map((st, idx) => (
             <PipelineRailStep
               key={st.num}

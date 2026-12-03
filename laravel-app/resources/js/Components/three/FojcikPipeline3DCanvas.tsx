@@ -316,6 +316,7 @@ export const FojcikPipeline3DCanvas = memo(function FojcikPipeline3DCanvas({
       });
 
       const mesh = new THREE.Mesh(screenGeo, mat);
+      mesh.visible = initW >= 1024;
       scene.add(mesh);
       screens.push({ mesh, mat, uniforms, idx: i });
 
@@ -429,6 +430,8 @@ export const FojcikPipeline3DCanvas = memo(function FojcikPipeline3DCanvas({
 
       for (let i = 0; i < screens.length; i++) {
         const scr = screens[i];
+        scr.mesh.visible = isDesktop;
+        if (!isDesktop) continue;
         const delta = i - scrollVal;
         const absD = Math.abs(delta);
         const focus = clamp(1 - smoothstep(0.18, 0.95, absD), 0, 1);

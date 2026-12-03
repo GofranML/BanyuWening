@@ -1459,10 +1459,12 @@ export function ThreeUICoreHub3DStage({
               {meta.statusLabel}
             </span>
           </div>
-          <div className="mt-0.5 truncate text-[16px] font-semibold text-[#E8ECE9]">
+          <div className="mt-0.5 line-clamp-2 sm:truncate text-[15px] sm:text-[16px] leading-snug font-semibold text-[#E8ECE9]">
             {meta.title}
           </div>
-          <p className="truncate text-[13px] text-[#9DB0AB]">{meta.subtitle}</p>
+          <p className="line-clamp-2 sm:truncate text-[12.5px] sm:text-[13px] leading-snug text-[#9DB0AB]">
+            {meta.subtitle}
+          </p>
         </div>
 
         <button
@@ -1497,8 +1499,8 @@ export function ThreeUICoreHub3DStage({
         )}
       </div>
 
-      {/* Bottom concise telemetry footer (extra right padding clears ChapterRail hover pill) */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-[#161F1E]/95 pl-4 pr-36 sm:pr-44 py-2.5 border-t border-white/10 text-[13px] text-[#9DB0AB]">
+      {/* Bottom concise telemetry footer (extra right padding on lg clears ChapterRail hover pill) */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-[#161F1E]/95 px-4 lg:pr-44 py-2.5 border-t border-white/10 text-[12.5px] sm:text-[13px] text-[#9DB0AB]">
         <span>Seret 360° untuk inspeksi PBR 3D · Klik ganda untuk reset sudut</span>
         <span className="font-semibold text-[#8CC2BA] tnum">
           Progres gulir: {Math.round(clamp(progress, 0, 1) * 100)}%

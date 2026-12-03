@@ -3413,18 +3413,18 @@ export function ApricodePortal3DScene({
       ARRIVE_X_KEYS[0][1] = isNarrow ? 3.1 : 4.45;
       ARRIVE_X_KEYS[1][1] = isNarrow ? 4.55 : 6.45;
       ARRIVE_X_KEYS[2][1] = isNarrow ? 4.4 : 6.6;
-      ARRIVE_X_KEYS[3][1] = isNarrow ? 3.8 : 4.5;
-      ARRIVE_X_KEYS[4][1] = isNarrow ? 3.8 : 4.5;
+      ARRIVE_X_KEYS[3][1] = isNarrow ? 3.2 : 4.5;
+      ARRIVE_X_KEYS[4][1] = isNarrow ? 3.2 : 4.5;
 
-      ARRIVE_Z_KEYS[2][1] = isNarrow ? -38.2 : -39;
-      ARRIVE_Z_KEYS[3][1] = isNarrow ? -38.7 : -40.7;
-      ARRIVE_Z_KEYS[4][1] = isNarrow ? -38.9 : -41.15;
-      ARRIVE_Z_KEYS[5][1] = isNarrow ? -38.9 : -41.15;
+      ARRIVE_Z_KEYS[2][1] = isNarrow ? -35.8 : -39;
+      ARRIVE_Z_KEYS[3][1] = isNarrow ? -36.1 : -40.7;
+      ARRIVE_Z_KEYS[4][1] = isNarrow ? -36.2 : -41.15;
+      ARRIVE_Z_KEYS[5][1] = isNarrow ? -36.2 : -41.15;
 
       ARRIVE_LOOK_X_KEYS[2][1] = isNarrow ? 3 : 0.9;
       ARRIVE_LOOK_X_KEYS[3][1] = isNarrow ? 3 : 0.9;
-      ARRIVE_LOOK_Y_KEYS[2][1] = isNarrow ? -3.45 : -1.95;
-      ARRIVE_LOOK_Y_KEYS[3][1] = isNarrow ? -3.45 : -1.95;
+      ARRIVE_LOOK_Y_KEYS[2][1] = isNarrow ? -4.95 : -1.95;
+      ARRIVE_LOOK_Y_KEYS[3][1] = isNarrow ? -4.95 : -1.95;
 
       arriveCamTmp.set(
         sampleMonotoneSpline(ARRIVE_X_KEYS, prog),
@@ -3448,7 +3448,7 @@ export function ApricodePortal3DScene({
         lerp(isMobile ? 44 : 42, 40, smootherstep(0.1, 0.32, routeP)) +
         5 * smootherstep(0.44, 0.65, routeP) -
         3 * smootherstep(0.85, 1, routeP);
-      const nextFov = lerp(fovBase, isNarrow ? 37.5 : 36, smootherstep(0.79, 0.91, prog));
+      const nextFov = lerp(fovBase, isNarrow ? 41.5 : 36, smootherstep(0.79, 0.91, prog));
       if (Math.abs(camera.fov - nextFov) > 0.05) {
         camera.fov = nextFov;
         camera.updateProjectionMatrix();
