@@ -22,7 +22,14 @@ import {
 } from "lucide-react";
 import { TenantDeviceCrudPanel } from "@/Components/roles/TenantDeviceCrudPanel";
 import { SuperAdminOtaProtocolPanel } from "@/Components/roles/SuperAdminOtaProtocolPanel";
-import type { ManagedDevice, OtaOverview, RealtimeConfig, Tenant, User } from "@/Types";
+import type {
+  ManagedDevice,
+  OtaOverview,
+  RealtimeConfig,
+  RealtimeTransportMode,
+  Tenant,
+  User,
+} from "@/Types";
 
 interface SuperAdminTenantManagementProps {
   tenants: Tenant[];
@@ -32,6 +39,7 @@ interface SuperAdminTenantManagementProps {
   activeDeviceCode?: string;
   otaOverview?: OtaOverview | null;
   realtimeConfig?: RealtimeConfig;
+  realtimeMode?: RealtimeTransportMode;
   canManageOta?: boolean;
   isTenantOtaMode?: boolean;
   initialSubTab?: "tenants" | "devices";
@@ -50,6 +58,7 @@ export function SuperAdminTenantManagement({
   activeDeviceCode = "ALL",
   otaOverview = null,
   realtimeConfig,
+  realtimeMode,
   canManageOta = true,
   isTenantOtaMode = false,
   initialSubTab = "tenants",
@@ -451,6 +460,7 @@ export function SuperAdminTenantManagement({
             <SuperAdminOtaProtocolPanel
               initialOverview={otaOverview}
               realtimeConfig={realtimeConfig}
+              realtimeMode={realtimeMode}
               users={users}
               activeTenantCode={selectedTenantCode}
               activeDeviceCode={otaTargetDeviceCode || activeDeviceCode}

@@ -4,11 +4,14 @@ namespace App\Services\Upload\Scanners;
 
 use App\Services\Upload\Contracts\MalwareScannerInterface;
 use App\Services\Upload\ScanResult;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 class ClamAvScanner implements MalwareScannerInterface
 {
+    /** @var array<string, string> */
+    private static array $versionCache = [];
     public function scan(string $absoluteFilePath): ScanResult
     {
         $start = microtime(true);
@@ -270,8 +273,23 @@ class ClamAvScanner implements MalwareScannerInterface
      */
     private function resolveDaemonVersion(array $cfg): string
     {
+        $cacheKey = 'clamav:daemon_version:' . md5($this->daemonEndpoint($cfg));
+        if (isset(self::$versionCache[$cacheKey])) {
+            return self::$versionCache[$cacheKey];
+        }
+
+        try {
+            $cached = Cache::get($cacheKey);
+            if (is_string($cached) && $cached !== '') {
+                return self::$versionCache[$cacheKey] = $cached;
+            }
+        } catch (\Throwable) {
+            // Cache store may not be initialized in isolated unit tests
+        }
+
         $daemonVer = $this->queryDaemonVersion($cfg, 2);
         if ($daemonVer !== null) {
+            $this->rememberVersion($cacheKey, $daemonVer);
             return $daemonVer;
         }
 
@@ -286,9 +304,11 @@ class ClamAvScanner implements MalwareScannerInterface
                 if ($proc->isSuccessful()) {
                     $raw = trim($proc->getOutput());
                     if (preg_match('/^(ClamAV\s+[^\/\s]+\/\d+)/i', $raw, $m)) {
+                        $this->rememberVersion($cacheKey, $m[1]);
                         return $m[1];
                     }
                     if ($raw !== '') {
+                        $this->rememberVersion($cacheKey, $raw);
                         return $raw;
                     }
                 }
@@ -298,6 +318,16 @@ class ClamAvScanner implements MalwareScannerInterface
         }
 
         return 'clamd';
+    }
+
+    private function rememberVersion(string $cacheKey, string $version): void
+    {
+        self::$versionCache[$cacheKey] = $version;
+        try {
+            Cache::put($cacheKey, $version, 600);
+        } catch (\Throwable) {
+            // ignore
+        }
     }
 
     /**

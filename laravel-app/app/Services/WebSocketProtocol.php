@@ -177,11 +177,8 @@ class WebSocketProtocol
             $buffer = substr($buffer, $totalFrameLen);
 
             if ($masked && $payloadLen > 0) {
-                $unmasked = '';
-                for ($i = 0; $i < $payloadLen; $i++) {
-                    $unmasked .= $rawPayload[$i] ^ $maskKey[$i % 4];
-                }
-                $payload = $unmasked;
+                $maskRepeated = str_repeat($maskKey, intdiv($payloadLen + 3, 4));
+                $payload = $rawPayload ^ substr($maskRepeated, 0, $payloadLen);
             } else {
                 $payload = $rawPayload;
             }

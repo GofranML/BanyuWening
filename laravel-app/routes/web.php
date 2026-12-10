@@ -87,6 +87,21 @@ Route::middleware(['auth'])->group(function () {
 
     // Super Admin: Manajemen Protokol Firmware Dual-OTA ESP32 (Per Alat & Simulasi)
     Route::get('/dashboard/ota/overview', [OtaController::class, 'overview'])->name('dashboard.ota.overview');
+    Route::get('/dashboard/ota/rollouts/live', [OtaController::class, 'liveRollouts'])->name('dashboard.ota.rollouts.live');
+    Route::get('/dashboard/ota/upload-progress/{token}', [OtaController::class, 'uploadProgress'])->name('dashboard.ota.upload-progress');
+    Route::post('/dashboard/ota/uploads/init', [OtaController::class, 'initResumableUpload'])
+        ->middleware(['throttle:upload'])
+        ->name('dashboard.ota.uploads.init');
+    Route::post('/dashboard/ota/uploads/{token}/chunk', [OtaController::class, 'uploadResumableChunk'])
+        ->middleware(['upload.limits', 'throttle:180,1'])
+        ->name('dashboard.ota.uploads.chunk');
+    Route::post('/dashboard/ota/uploads/{token}/finalize', [OtaController::class, 'finalizeResumableUpload'])
+        ->middleware(['throttle:upload'])
+        ->name('dashboard.ota.uploads.finalize');
+    Route::get('/dashboard/ota/uploads/{token}/status', [OtaController::class, 'resumableUploadStatus'])
+        ->name('dashboard.ota.uploads.status');
+    Route::delete('/dashboard/ota/uploads/{token}', [OtaController::class, 'abortResumableUpload'])
+        ->name('dashboard.ota.uploads.abort');
     Route::post('/dashboard/ota/releases', [OtaController::class, 'storeRelease'])
         ->middleware(['upload.limits', 'throttle:upload'])
         ->name('dashboard.ota.releases.store');
@@ -94,6 +109,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/ota/releases/{release}/access', [OtaController::class, 'updateReleaseAccess'])->name('dashboard.ota.releases.access');
     Route::post('/dashboard/ota/devices/{device}/profile', [OtaController::class, 'updateDeviceOtaProfile'])->name('dashboard.ota.devices.profile');
     Route::post('/dashboard/ota/rollout', [OtaController::class, 'initiateRollout'])->name('dashboard.ota.rollout');
+    Route::post('/dashboard/ota/rollouts/{rollout}/cancel', [OtaController::class, 'cancelRollout'])->name('dashboard.ota.rollouts.cancel');
     Route::post('/dashboard/ota/simulate', [OtaController::class, 'simulate'])->name('dashboard.ota.simulate');
     Route::post('/dashboard/ota/releases/{release}/toggle', [OtaController::class, 'toggleRelease'])->name('dashboard.ota.releases.toggle');
     Route::delete('/dashboard/ota/releases/{release}', [OtaController::class, 'destroyRelease'])->name('dashboard.ota.releases.destroy');

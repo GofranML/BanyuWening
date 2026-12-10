@@ -644,9 +644,46 @@ export interface FirmwareRolloutItem {
   boot_health_ok: boolean | null;
   error_message: string | null;
   initiated_by: string | null;
+  bytes_written?: number | null;
+  bytes_total?: number | null;
+  speed_kbps?: number | null;
+  phase_detail?: string | null;
   started_at: string | null;
   completed_at: string | null;
   rolled_back_at: string | null;
+  updated_at?: string | null;
+}
+
+export interface OtaUploadProgressState {
+  active: boolean;
+  uploadToken: string;
+  phase: "UPLOADING" | "SECURITY_SCAN" | "COMPILING" | "SIGNING" | "COMPLETED" | "FAILED";
+  stageLabel: string;
+  percent: number;
+  uploadedBytes: number;
+  totalBytes: number;
+  uploadSpeedKbps: number;
+  elapsedSec: number;
+  detail: string;
+  logLine: string | null;
+  isIno: boolean;
+  error: string | null;
+  done: boolean;
+  retrying?: boolean;
+  retryCount?: number;
+  offlinePaused?: boolean;
+  chunksCompleted?: number;
+  totalChunks?: number;
+  resumed?: boolean;
+}
+
+export interface OtaRealtimeEvent {
+  id?: string;
+  channel: string;
+  event: "ota.status" | "ota.manifest" | "ota.upload_progress" | string;
+  device_code?: string | null;
+  timestamp?: string;
+  payload: Record<string, any>;
 }
 
 export interface OtaOverviewDevice {

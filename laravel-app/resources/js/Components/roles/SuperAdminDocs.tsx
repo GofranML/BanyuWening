@@ -961,13 +961,13 @@ export function SuperAdminDocs({
           </div>
 
           <div className="p-4 bg-surface-2 rounded border border-line">
-            <div className="font-semibold text-ink mb-1">Dual-OTA ESP32 &amp; Rollback 60 Detik (HTTP + WS)</div>
+            <div className="font-semibold text-ink mb-1">Dual-OTA ESP32 &amp; Rollback 60 Detik (Hybrid WS + Keep-Alive HTTP)</div>
             <p className="text-[12px] text-muted leading-relaxed">
-              Protokol <code>banyuwening.ota.v1</code> (<code>/ws/ota</code> + HTTP <code>/api/http/ota/check</code>,{" "}
-              <code>/download/&#123;version&#125;</code>, <code>/status</code>) dengan auto-compile{" "}
-              <code>arduino-cli</code> (<code>esp32:esp32</code>), skema partisi{" "}
-              <code>Minimal SPIFFS (1.9MB APP with OTA)</code>, unduhan Range 64 KB{" "}
-              <code>useHTTP10(true)</code> anti-chunked, proteksi anti ping-pong downgrade, dan konfirmasi{" "}
+              Protokol <code>banyuwening.ota.v1</code> (trigger instan <code>/ws/ota</code> + HTTP Keep-Alive{" "}
+              <code>/api/http/ota/download/&#123;version&#125;</code> Range 128 KB +{" "}
+              <code>Update.setMD5()</code>) dengan auto-compile <code>arduino-cli</code> ber-cache persisten (
+              <code>--build-cache-path</code>, <code>PartitionScheme=min_spiffs</code>), progres realtime byte-exact
+              selaras Arduino IDE, proteksi anti ping-pong downgrade, dan konfirmasi{" "}
               <code>COMPLETED</code> pasca-reboot via <code>Preferences</code>.
             </p>
           </div>

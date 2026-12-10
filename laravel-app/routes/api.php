@@ -59,12 +59,12 @@ Route::middleware(['device.token', 'throttle:120,1'])->group(function () {
         Route::post('/heartbeat', [ApiController::class, 'httpHeartbeat'])->name('api.http.heartbeat');
         Route::get('/commands', [ApiController::class, 'getHttpCommands'])->name('api.http.commands');
         Route::post('/commands/ack', [ApiController::class, 'ackHttpCommand'])->name('api.http.commands.ack');
-
-        // Jalur HTTP Fallback Protokol Dual-OTA Firmware ESP32 (banyuwening.ota.v1)
-        Route::prefix('ota')->group(function () {
-            Route::get('/check', [OtaController::class, 'check'])->name('api.http.ota.check');
-            Route::get('/download/{version}', [OtaController::class, 'download'])->name('api.http.ota.download');
-            Route::post('/status', [OtaController::class, 'reportStatus'])->name('api.http.ota.status');
-        });
     });
+});
+
+// Jalur HTTP Fallback Protokol Dual-OTA Firmware ESP32 (banyuwening.ota.v1) — rate-limit longgar untuk Range chunked
+Route::middleware(['device.token', 'throttle:300,1'])->prefix('http/ota')->group(function () {
+    Route::get('/check', [OtaController::class, 'check'])->name('api.http.ota.check');
+    Route::get('/download/{version}', [OtaController::class, 'download'])->name('api.http.ota.download');
+    Route::post('/status', [OtaController::class, 'reportStatus'])->name('api.http.ota.status');
 });

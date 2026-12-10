@@ -308,7 +308,7 @@ Satu **Core Hub v2 melayani hingga empat kolam milik satu pemilik** dalam satu l
 
 | Komponen | Spesifikasi v2 | Biaya dan batas paket |
 |---|---|---|
-| Core Hub v2 | Custom carrier PCB, ESP32-WROOM dengan modul pre-certified SDPPI; proses sertifikasi perangkat jadi ke SDPPI/DJID Komdigi direncanakan; RTC DS3231, LittleFS, LCD 16x2, box IP65, empat port chassis GX16, GPIO expander MCP23017/PCF8574, level shifter 3.3 V/5 V, dan mini UPS 2S dua sel 18650 + BMS | COGS Rp595.000; harga satuan Rp900.000 |
+| Core Hub v2 | Custom carrier PCB, ESP32 DevKit V1 (30-pin) dengan modul radio pre-certified SDPPI; proses sertifikasi perangkat jadi ke SDPPI/DJID Komdigi direncanakan; RTC DS3231, LittleFS, LCD 16x2, box IP65, empat port chassis GX16, GPIO expander MCP23017/PCF8574, level shifter 3.3 V/5 V, dan mini UPS 2S dua sel 18650 + BMS | COGS Rp595.000; harga satuan Rp900.000 |
 | Starter 2K | Dua ADS1115 (8 input ADC); empat relay; dua soket GX16 aktif dari empat; kapasitas dua kolam, dua aktuator per kolam | Jumlah kanal dan batas beban harus dikonfirmasi pada uji integrasi |
 | Juragan 4K + Expansion Kit | Tiga ADS1115 (12 input ADC); delapan relay optocoupler; empat port aktif; kapasitas empat kolam, dua aktuator per kolam | Setiap ADS1115 harus memakai alamat I2C unik. Tiga alamat yang direncanakan: 0x48, 0x49, 0x4A; verifikasi skematik ADDR dan konflik alamat sebelum PCB dipesan. ADS1115 menyediakan empat input single-ended per IC. |
 | Modul Sensor Kolam v2 | Probe pH PH-4502C, DS18B20 1-Wire, TDS dengan MOSFET power-switch, turbidity ber-potting epoxy di stilling well PVC, float switch, kabel shielded dan filter EMI RC/ferrite | COGS Rp535.000; harga satuan Rp800.000 |
@@ -372,7 +372,7 @@ Diagram v2.1 berikut menggantikan diagram arsitektur lama di §8:
 ```mermaid
 flowchart LR
   PONDS["Kolam milik satu pemilik<br/>1-4 pond"] --> SENS["Sensor + stilling well PVC<br/>pH, TDS MOSFET, turbidity, DS18B20, float"]
-  SENS -->|"GX16 + kabel shielded maks 35 m<br/>uji EMI; terpisah dari AC 220 V"| HUB["Core Hub v2 ESP32-WROOM<br/>ADS1115 + GPIO expander<br/>RTC DS3231 + LittleFS<br/>Sensor Health Watchdog"]
+  SENS -->|"GX16 + kabel shielded maks 35 m<br/>uji EMI; terpisah dari AC 220 V"| HUB["Core Hub v2 ESP32 DevKit V1<br/>ADS1115 + GPIO expander<br/>RTC DS3231 + LittleFS<br/>Sensor Health Watchdog"]
   HUB --> FUZZY["Edge Fuzzy lokal<br/>hard bounds + duty-cycle clamp"]
   FUZZY --> RELAY["Relay 4/8 channel<br/>aerator + pompa AC 220 V"]
   UPS["Mini UPS 2S + BMS<br/>target 6-12 jam untuk hub"] --> HUB

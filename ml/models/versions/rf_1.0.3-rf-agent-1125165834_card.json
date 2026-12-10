@@ -1,0 +1,96 @@
+{
+  "model_name": "BanyuWening Random Forest Water Quality Classifier",
+  "algorithm": "RandomForestClassifier",
+  "version": "1.0.3-rf-agent-1125165834",
+  "accuracy": 1.0,
+  "macro_f1": 1.0,
+  "weighted_f1": 1.0,
+  "bahaya_recall": 1.0,
+  "avg_latency_ms": 4.939,
+  "feature_columns": [
+    "ph",
+    "temperature_c",
+    "tds_ppm",
+    "turbidity_ntu",
+    "water_level",
+    "ph_deviation",
+    "temp_deviation",
+    "tds_ratio",
+    "water_stress_index"
+  ],
+  "feature_importances": {
+    "ph": 0.07656,
+    "temperature_c": 0.336852,
+    "tds_ppm": 0.082799,
+    "turbidity_ntu": 0.043526,
+    "water_level": 0.006246,
+    "ph_deviation": 0.01701,
+    "temp_deviation": 0.092177,
+    "tds_ratio": 0.072718,
+    "water_stress_index": 0.272112
+  },
+  "classes": {
+    "0": "AMAN",
+    "1": "WASPADA",
+    "2": "BAHAYA"
+  },
+  "confusion_matrix": [
+    [
+      325,
+      0,
+      0
+    ],
+    [
+      0,
+      145,
+      0
+    ],
+    [
+      0,
+      0,
+      30
+    ]
+  ],
+  "per_class_metrics": {
+    "AMAN": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 325
+    },
+    "WASPADA": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 145
+    },
+    "BAHAYA": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 30
+    }
+  },
+  "hyperparameters": {
+    "n_estimators": 100,
+    "max_depth": 8,
+    "min_samples_leaf": 2
+  },
+  "train_samples": 2000,
+  "test_samples": 500,
+  "live_samples_included": 0,
+  "updated_at": "2026-11-25T16:58:34.787858+00:00",
+  "label_policy": {
+    "reference": "SNI 8228.4:2015 (Suhu 25-30 C, pH 6.5-8.5)",
+    "target_label_parameters": [
+      "ph",
+      "temperature_c"
+    ],
+    "feature_only_parameters": [
+      "tds_ppm",
+      "turbidity_ntu",
+      "water_level"
+    ],
+    "notes": "Rentang suhu dan pH mengacu pada SNI 8228.4:2015. TDS, turbidity, dan ketinggian air dipakai sebagai fitur pemantauan dan tidak dipakai membentuk label target."
+  }
+}

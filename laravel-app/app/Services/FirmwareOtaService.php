@@ -8,6 +8,7 @@ use App\Models\FirmwareRollout;
 use App\Models\SecureUpload;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -28,6 +29,44 @@ class FirmwareOtaService
         $relative = preg_replace('/^firmware\//', '', ltrim((string) $release->file_path, '/')) ?: '';
 
         return Storage::disk('firmware_private')->path($relative);
+    }
+
+    /**
+     * Simpan & siarkan progres unggah/kompilasi firmware secara realtime.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function publishUploadProgress(string $token, array $data): array
+    {
+        $payload = array_merge([
+            'upload_token' => $token,
+            'updated_at' => now()->toIso8601String(),
+        ], $data);
+
+        if ($token !== '') {
+            Cache::put("ota:upload_progress:{$token}", $payload, 300);
+        }
+
+        $this->broadcaster->publish('ota', 'ota.upload_progress', $payload, null);
+
+        return $payload;
+    }
+
+    /**
+     * Ambil progres unggah/kompilasi firmware terbaru dari cache.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getUploadProgress(string $token): ?array
+    {
+        if ($token === '') {
+            return null;
+        }
+
+        $cached = Cache::get("ota:upload_progress:{$token}");
+
+        return is_array($cached) ? $cached : null;
     }
 
     /**
@@ -468,7 +507,20 @@ class FirmwareOtaService
                 ];
             }
 
-            if ($rollout->status === 'QUEUED') {
+            if (
+                in_array($rollout->status, ['DOWNLOADING', 'VERIFYING', 'FLASHING', 'REBOOTING'], true)
+                && $rollout->updated_at
+                && $rollout->updated_at->lt(now()->subMinutes(15))
+            ) {
+                $rollout->update([
+                    'status' => 'NOTIFIED',
+                    'progress_pct' => 0,
+                    'transport' => strtoupper($transport),
+                    'error_message' => null,
+                ]);
+                Cache::forget("ota:rollout_live:{$rollout->id}");
+                $this->publishRolloutStatusEvent($rollout->fresh(['release', 'device']), $device);
+            } elseif ($rollout->status === 'QUEUED') {
                 $rollout->update([
                     'status' => 'NOTIFIED',
                     'transport' => strtoupper($transport),
@@ -514,6 +566,8 @@ class FirmwareOtaService
                 'initiated_by' => 'Device Pull (Token Authorized)',
                 'started_at' => now(),
             ]);
+
+            $this->publishRolloutStatusEvent($rollout->fresh(['release', 'device']), $device);
 
             return [
                 'success' => true,
@@ -564,14 +618,29 @@ class FirmwareOtaService
         $status = strtoupper((string) ($payload['status'] ?? $rollout->status));
         $normalizedTransport = strtoupper($transport);
 
+        // Proteksi state terminal: abaikan laporan telat non-terminal bila rollout sudah selesai/rollback/dibatalkan
+        $terminalStatuses = ['COMPLETED', 'ROLLED_BACK', 'CANCELLED'];
+        $activeTransferStatuses = ['QUEUED', 'NOTIFIED', 'DOWNLOADING', 'VERIFYING', 'FLASHING', 'REBOOTING', 'HEALTH_CHECK'];
+        if (in_array($rollout->status, $terminalStatuses, true) && in_array($status, $activeTransferStatuses, true)) {
+            return $rollout;
+        }
+
         $updates = [
             'status' => $status,
             'transport' => $normalizedTransport,
             'started_at' => $rollout->started_at ?? now(),
         ];
 
+        $allowReset = !empty($payload['allow_reset']);
         if (isset($payload['progress_pct'])) {
-            $updates['progress_pct'] = min(100, max(0, (int) $payload['progress_pct']));
+            $nextPct = min(100, max(0, (int) $payload['progress_pct']));
+            $isMonotonicPhase = in_array($status, ['NOTIFIED', 'DOWNLOADING', 'VERIFYING', 'FLASHING'], true)
+                && in_array($rollout->status, ['QUEUED', 'NOTIFIED', 'DOWNLOADING', 'VERIFYING', 'FLASHING'], true);
+
+            if ($isMonotonicPhase && !$allowReset && $nextPct < (int) $rollout->progress_pct) {
+                $nextPct = (int) $rollout->progress_pct;
+            }
+            $updates['progress_pct'] = $nextPct;
         }
         if (!empty($payload['active_partition'])) {
             $updates['active_partition'] = (string) $payload['active_partition'];
@@ -612,9 +681,90 @@ class FirmwareOtaService
         $rollout->update($updates);
         $fresh = $rollout->fresh(['release', 'device']);
 
+        $liveMeta = $this->updateRolloutLiveCache($fresh, $payload);
+        $this->publishRolloutStatusEvent($fresh, $device, $liveMeta);
+
+        return $fresh;
+    }
+
+    /**
+     * Batalkan rollout OTA yang masih berjalan atau macet agar tidak stuck.
+     */
+    public function cancelRollout(FirmwareRollout $rollout, string $actor): FirmwareRollout
+    {
+        if (!in_array($rollout->status, ['COMPLETED', 'ROLLED_BACK', 'FAILED', 'CANCELLED'], true)) {
+            $rollout->update([
+                'status' => 'CANCELLED',
+                'error_message' => "Dibatalkan oleh {$actor}",
+                'completed_at' => now(),
+            ]);
+        }
+
+        $fresh = $rollout->fresh(['release', 'device']);
+        Cache::forget("ota:rollout_live:{$fresh->id}");
+        if ($fresh->device) {
+            $this->publishRolloutStatusEvent($fresh, $fresh->device);
+        }
+
+        return $fresh;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function updateRolloutLiveCache(FirmwareRollout $rollout, array $payload): array
+    {
+        $cacheKey = "ota:rollout_live:{$rollout->id}";
+        if (in_array($rollout->status, ['COMPLETED', 'ROLLED_BACK', 'FAILED', 'CANCELLED'], true)) {
+            $prev = Cache::get($cacheKey);
+            $bytesTotal = isset($payload['bytes_total'])
+                ? (int) $payload['bytes_total']
+                : (is_array($prev) && isset($prev['bytes_total']) ? (int) $prev['bytes_total'] : (int) ($rollout->release?->file_size_bytes ?? 0));
+            $bytesWritten = $rollout->status === 'COMPLETED' && $bytesTotal > 0
+                ? $bytesTotal
+                : (isset($payload['bytes_written']) ? (int) $payload['bytes_written'] : (is_array($prev) ? ($prev['bytes_written'] ?? null) : null));
+            $meta = array_filter([
+                'bytes_written' => $bytesWritten,
+                'bytes_total' => $bytesTotal > 0 ? $bytesTotal : null,
+                'speed_kbps' => isset($payload['speed_kbps']) ? round((float) $payload['speed_kbps'], 1) : (is_array($prev) ? ($prev['speed_kbps'] ?? null) : null),
+                'phase_detail' => $payload['phase_detail'] ?? null,
+            ], fn ($v) => $v !== null);
+            Cache::put($cacheKey, $meta, 180);
+
+            return $meta;
+        }
+
+        $prev = Cache::get($cacheKey);
+        $meta = is_array($prev) ? $prev : [];
+        foreach (['bytes_written', 'bytes_total'] as $intKey) {
+            if (isset($payload[$intKey]) && is_numeric($payload[$intKey])) {
+                $meta[$intKey] = max(0, (int) $payload[$intKey]);
+            }
+        }
+        if (isset($payload['speed_kbps']) && is_numeric($payload['speed_kbps'])) {
+            $meta['speed_kbps'] = round(max(0, (float) $payload['speed_kbps']), 1);
+        }
+        if (!empty($payload['phase_detail'])) {
+            $meta['phase_detail'] = mb_substr((string) $payload['phase_detail'], 0, 160);
+        }
+
+        if (!empty($meta)) {
+            Cache::put($cacheKey, $meta, 180);
+        }
+
+        return $meta;
+    }
+
+    /**
+     * @param  array<string, mixed>  $liveMeta
+     */
+    private function publishRolloutStatusEvent(FirmwareRollout $fresh, Device $device, array $liveMeta = []): void
+    {
         $this->broadcaster->publish('ota', 'ota.status', [
             'rollout_id' => $fresh->id,
             'device_code' => $device->device_code,
+            'device_firmware_version' => $device->firmware_version,
             'status' => $fresh->status,
             'progress_pct' => (int) $fresh->progress_pct,
             'from_version' => $fresh->from_version,
@@ -623,9 +773,12 @@ class FirmwareOtaService
             'boot_health_ok' => $fresh->boot_health_ok,
             'transport' => $fresh->transport,
             'error_message' => $fresh->error_message,
+            'bytes_written' => $liveMeta['bytes_written'] ?? null,
+            'bytes_total' => $liveMeta['bytes_total'] ?? null,
+            'speed_kbps' => $liveMeta['speed_kbps'] ?? null,
+            'phase_detail' => $liveMeta['phase_detail'] ?? null,
+            'updated_at' => $fresh->updated_at?->toIso8601String() ?? now()->toIso8601String(),
         ], $device->device_code);
-
-        return $fresh;
     }
 
     /**
@@ -634,6 +787,8 @@ class FirmwareOtaService
     public function buildManifest(FirmwareRelease $release, FirmwareRollout $rollout, string $httpOrigin = ''): array
     {
         $base = rtrim($httpOrigin ?: (string) config('app.url', 'http://127.0.0.1:8000'), '/');
+        $absPath = $this->absoluteBinaryPath($release);
+        $md5 = is_file($absPath) ? strtolower((string) md5_file($absPath)) : null;
 
         return [
             'rollout_id' => $rollout->id,
@@ -644,12 +799,14 @@ class FirmwareOtaService
             'file_name' => $release->file_name,
             'size_bytes' => (int) $release->file_size_bytes,
             'sha256' => $release->sha256_checksum,
+            'md5' => $md5,
             'signature_hmac_sha256' => $release->hmac_signature,
             'min_previous_version' => $release->min_previous_version,
             'rollback_timeout_s' => (int) $release->rollback_timeout_s,
             'mandatory' => (bool) $release->is_mandatory,
             'changelog' => $release->changelog,
             'download_url' => $base . '/api/http/ota/download/' . rawurlencode($release->version),
+            'recommended_chunk_bytes' => 131072,
             'ws_protocol' => 'banyuwening.ota.v1',
         ];
     }
@@ -1002,26 +1159,9 @@ class FirmwareOtaService
         $rollouts = $rolloutQuery
             ->take(30)
             ->get()
-            ->map(fn (FirmwareRollout $ro) => [
-                'id' => $ro->id,
-                'firmware_release_id' => $ro->firmware_release_id,
-                'device_id' => $ro->device_id,
-                'device_code' => $ro->device?->device_code,
-                'device_name' => $ro->device?->name,
-                'pond_name' => $ro->device?->pond_name,
-                'status' => $ro->status,
-                'progress_pct' => (int) $ro->progress_pct,
-                'from_version' => $ro->from_version,
-                'to_version' => $ro->to_version,
-                'active_partition' => $ro->active_partition,
-                'transport' => $ro->transport,
-                'boot_health_ok' => $ro->boot_health_ok,
-                'error_message' => $ro->error_message,
-                'initiated_by' => $ro->initiated_by,
-                'started_at' => $ro->started_at?->toIso8601String(),
-                'completed_at' => $ro->completed_at?->toIso8601String(),
-                'rolled_back_at' => $ro->rolled_back_at?->toIso8601String(),
-            ])->values()->all();
+            ->map(fn (FirmwareRollout $ro) => $this->formatRolloutRow($ro))
+            ->values()
+            ->all();
 
         $devices = $allDevices->map(function (Device $d) use ($allReleases) {
             $allowedReleaseIds = $allReleases
@@ -1066,14 +1206,110 @@ class FirmwareOtaService
             'releases' => $releases,
             'rollouts' => $rollouts,
             'devices' => $devices,
-            'stats' => [
-                'total_releases' => FirmwareRelease::count(),
-                'active_releases' => FirmwareRelease::where('is_active', true)->count(),
-                'total_rollouts' => (clone $statsRolloutBase)->count(),
-                'in_progress_rollouts' => (clone $statsRolloutBase)->whereIn('status', ['QUEUED', 'NOTIFIED', 'DOWNLOADING', 'VERIFYING', 'FLASHING', 'REBOOTING', 'HEALTH_CHECK'])->count(),
-                'completed_rollouts' => (clone $statsRolloutBase)->where('status', 'COMPLETED')->count(),
-                'rolled_back_rollouts' => (clone $statsRolloutBase)->where('status', 'ROLLED_BACK')->count(),
-            ],
+            'stats' => $this->buildOtaStats($statsRolloutBase),
+        ];
+    }
+
+    /**
+     * Snapshot ringan untuk sinkronisasi tabel riwayat rollout OTA secara realtime.
+     *
+     * @return array<string, mixed>
+     */
+    public function getLiveRolloutsSnapshot(?User $viewer = null): array
+    {
+        $allDevices = $viewer ? Device::accessibleBy($viewer) : Device::orderBy('id')->get();
+        $accessibleDeviceIds = $allDevices->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $rolloutQuery = FirmwareRollout::with(['device:id,device_code,name,pond_name,tenant_code,firmware_version,status', 'release:id,version,channel'])
+            ->latest('id');
+        if ($viewer && !$viewer->isAdmin()) {
+            if (empty($accessibleDeviceIds)) {
+                $rolloutQuery->whereRaw('1 = 0');
+            } else {
+                $rolloutQuery->whereIn('device_id', $accessibleDeviceIds);
+            }
+        }
+
+        $rollouts = $rolloutQuery
+            ->take(30)
+            ->get()
+            ->map(fn (FirmwareRollout $ro) => $this->formatRolloutRow($ro))
+            ->values()
+            ->all();
+
+        $devices = $allDevices->map(fn (Device $d) => [
+            'id' => $d->id,
+            'device_code' => $d->device_code,
+            'firmware_version' => $d->firmware_version,
+            'status' => $d->status,
+            'transport_protocol' => $d->transport_protocol ?? 'STANDBY',
+            'last_heartbeat_at' => $d->last_heartbeat_at?->toIso8601String(),
+        ])->values()->all();
+
+        $statsRolloutBase = FirmwareRollout::query();
+        if ($viewer && !$viewer->isAdmin()) {
+            if (empty($accessibleDeviceIds)) {
+                $statsRolloutBase->whereRaw('1 = 0');
+            } else {
+                $statsRolloutBase->whereIn('device_id', $accessibleDeviceIds);
+            }
+        }
+
+        return [
+            'rollouts' => $rollouts,
+            'devices' => $devices,
+            'stats' => $this->buildOtaStats($statsRolloutBase),
+            'server_time' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatRolloutRow(FirmwareRollout $ro): array
+    {
+        $live = Cache::get("ota:rollout_live:{$ro->id}");
+        $liveMeta = is_array($live) ? $live : [];
+
+        return [
+            'id' => $ro->id,
+            'firmware_release_id' => $ro->firmware_release_id,
+            'device_id' => $ro->device_id,
+            'device_code' => $ro->device?->device_code,
+            'device_name' => $ro->device?->name,
+            'pond_name' => $ro->device?->pond_name,
+            'status' => $ro->status,
+            'progress_pct' => (int) $ro->progress_pct,
+            'from_version' => $ro->from_version,
+            'to_version' => $ro->to_version,
+            'active_partition' => $ro->active_partition,
+            'transport' => $ro->transport,
+            'boot_health_ok' => $ro->boot_health_ok,
+            'error_message' => $ro->error_message,
+            'initiated_by' => $ro->initiated_by,
+            'bytes_written' => $liveMeta['bytes_written'] ?? null,
+            'bytes_total' => $liveMeta['bytes_total'] ?? null,
+            'speed_kbps' => $liveMeta['speed_kbps'] ?? null,
+            'phase_detail' => $liveMeta['phase_detail'] ?? null,
+            'started_at' => $ro->started_at?->toIso8601String(),
+            'completed_at' => $ro->completed_at?->toIso8601String(),
+            'rolled_back_at' => $ro->rolled_back_at?->toIso8601String(),
+            'updated_at' => $ro->updated_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function buildOtaStats($statsRolloutBase): array
+    {
+        return [
+            'total_releases' => FirmwareRelease::count(),
+            'active_releases' => FirmwareRelease::where('is_active', true)->count(),
+            'total_rollouts' => (clone $statsRolloutBase)->count(),
+            'in_progress_rollouts' => (clone $statsRolloutBase)->whereIn('status', ['QUEUED', 'NOTIFIED', 'DOWNLOADING', 'VERIFYING', 'FLASHING', 'REBOOTING', 'HEALTH_CHECK'])->count(),
+            'completed_rollouts' => (clone $statsRolloutBase)->where('status', 'COMPLETED')->count(),
+            'rolled_back_rollouts' => (clone $statsRolloutBase)->where('status', 'ROLLED_BACK')->count(),
         ];
     }
 }

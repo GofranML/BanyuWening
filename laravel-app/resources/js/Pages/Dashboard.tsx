@@ -1730,6 +1730,7 @@ export default function Dashboard({
               <SuperAdminOtaProtocolPanel
                 initialOverview={otaOverview}
                 realtimeConfig={realtimeConfig}
+                realtimeMode={realtimeMode}
                 users={users}
                 activeTenantCode={activeTenantCode}
                 activeDeviceCode={activeDeviceCode}
@@ -1781,6 +1782,7 @@ export default function Dashboard({
               activeDeviceCode={activeDeviceCode}
               otaOverview={otaOverview}
               realtimeConfig={realtimeConfig}
+              realtimeMode={realtimeMode}
               canManageOta={hasPerm("update_device_firmware") || hasPerm("view_docs_api")}
               isTenantOtaMode={user.role !== "ADMIN" && !hasPerm("view_docs_api")}
               initialSubTab={tenantSubTab}

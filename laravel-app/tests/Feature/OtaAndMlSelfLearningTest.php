@@ -707,4 +707,254 @@ INO;
             'firmware_file' => $maliciousIno,
         ], ['Accept' => 'application/json'])->assertStatus(422);
     }
+
+    public function test_ota_range_download_tracks_realtime_progress_upload_progress_live_rollouts_cancel_and_ws_guards(): void
+    {
+        $admin = User::where('email', 'admin@banyuwening.id')->firstOrFail();
+        $device = Device::where('device_code', 'ESP32-NODE-01')->firstOrFail();
+        $token = $device->issueToken();
+
+        // 1. Upload release dengan upload_token & cek progres unggah/kompilasi di cache
+        $binaryBytes = str_repeat('ESP32_RANGE_OPTIMAL_', 512); // 10,240 bytes
+        $binFile = UploadedFile::fake()->createWithContent('fw_range_test.bin', $binaryBytes);
+        $uploadToken = 'test_tok_12345678';
+
+        $upload = $this->actingAs($admin)->post('/dashboard/ota/releases', [
+            'version' => 'v1.9.0-range',
+            'channel' => 'stable',
+            'target_hardware' => 'ESP32-WROOM-CoreHub-v2',
+            'allowed_device_ids' => [$device->id],
+            'upload_token' => $uploadToken,
+            'firmware_file' => $binFile,
+        ], ['Accept' => 'application/json']);
+
+        $upload->assertStatus(201);
+        $releaseId = (int) $upload->json('release.id');
+
+        $this->actingAs($admin)->getJson("/dashboard/ota/upload-progress/{$uploadToken}")
+            ->assertStatus(200)
+            ->assertJsonPath('progress.phase', 'COMPLETED')
+            ->assertJsonPath('progress.percent', 100);
+
+        // 2. Rollout ke device
+        $rolloutRes = $this->actingAs($admin)->postJson('/dashboard/ota/rollout', [
+            'release_id' => $releaseId,
+            'device_ids' => [$device->id],
+        ])->assertStatus(201);
+        $rolloutId = (int) $rolloutRes->json('rollouts.0.id');
+
+        // 3. Unduh segmen Range awal (bytes=0-4095) -> progress 2%, DOWNLOADING
+        $r1 = $this->withToken($token)
+            ->withHeaders([
+                'Range' => 'bytes=0-4095',
+                'X-OTA-Rollout-Id' => (string) $rolloutId,
+                'X-Active-Partition' => 'app1',
+            ])
+            ->get('/api/http/ota/download/v1.9.0-range');
+
+        $r1->assertStatus(206)
+            ->assertHeader('Accept-Ranges', 'bytes')
+            ->assertHeader('X-Firmware-Size', (string) strlen($binaryBytes))
+            ->assertHeader('X-Firmware-Md5', strtolower(md5($binaryBytes)))
+            ->assertHeader('X-Accel-Buffering', 'no');
+
+        $this->assertStringContainsString('no-store', (string) $r1->headers->get('Cache-Control'));
+
+        // 4. Unduh segmen Range tengah (bytes=4096-8191) -> progress naik ke ~38%, FLASHING
+        $this->withToken($token)
+            ->withHeaders([
+                'Range' => 'bytes=4096-8191',
+                'X-OTA-Rollout-Id' => (string) $rolloutId,
+                'X-Active-Partition' => 'app1',
+            ])
+            ->get('/api/http/ota/download/v1.9.0-range')
+            ->assertStatus(206);
+
+        // 5. Monotonic guard: jika segmen lebih kecil datang belakangan (retry), progress tidak mundur
+        $this->withToken($token)
+            ->withHeaders([
+                'Range' => 'bytes=0-4095',
+                'X-OTA-Rollout-Id' => (string) $rolloutId,
+            ])
+            ->get('/api/http/ota/download/v1.9.0-range')
+            ->assertStatus(206);
+
+        $live = $this->actingAs($admin)->getJson('/dashboard/ota/rollouts/live')
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $liveRow = collect($live->json('live.rollouts'))->firstWhere('id', $rolloutId);
+        $this->assertNotNull($liveRow);
+        $this->assertEquals('FLASHING', $liveRow['status']);
+        $this->assertGreaterThanOrEqual(38, (int) $liveRow['progress_pct']);
+        $this->assertEquals('app1', $liveRow['active_partition']);
+
+        // 6. Cancel rollout via endpoint
+        $this->actingAs($admin)->postJson("/dashboard/ota/rollouts/{$rolloutId}/cancel")
+            ->assertStatus(200)
+            ->assertJsonPath('rollout.status', 'CANCELLED');
+
+        // 7. RealtimeBroadcaster anti-echo check untuk role=device vs role=dashboard
+        $deviceClient = ['role' => 'device', 'device_code' => 'ESP32-NODE-01'];
+        $dashAdmin = ['role' => 'dashboard', 'is_admin' => true, 'allowed_devices' => []];
+
+        $statusEnvelope = [
+            'channel' => 'ota',
+            'event' => 'ota.status',
+            'device_code' => 'ESP32-NODE-01',
+            'payload' => ['rollout_id' => $rolloutId],
+        ];
+        $manifestEnvelope = [
+            'channel' => 'ota',
+            'event' => 'ota.manifest',
+            'device_code' => 'ESP32-NODE-01',
+            'payload' => ['rollout_id' => $rolloutId],
+        ];
+
+        $this->assertFalse(\App\Services\RealtimeBroadcaster::canClientReceiveEnvelope($deviceClient, $statusEnvelope));
+        $this->assertTrue(\App\Services\RealtimeBroadcaster::canClientReceiveEnvelope($deviceClient, $manifestEnvelope));
+        $this->assertTrue(\App\Services\RealtimeBroadcaster::canClientReceiveEnvelope($dashAdmin, $statusEnvelope));
+
+        // 8. WebSocketProtocol vectorized unmasking round-trip check
+        $rawText = str_repeat('BanyuWening_OTA_Frame_12345_', 40);
+        $mask = "\x12\x34\x56\x78";
+        $masked = '';
+        for ($i = 0, $len = strlen($rawText); $i < $len; $i++) {
+            $masked .= $rawText[$i] ^ $mask[$i % 4];
+        }
+        $len = strlen($rawText);
+        $header = chr(0x81) . chr(0x80 | 126) . pack('n', $len) . $mask;
+        $buf = $header . $masked;
+        $decoded = \App\Services\WebSocketProtocol::decodeFrames($buf);
+        $this->assertCount(1, $decoded);
+        $this->assertSame($rawText, $decoded[0]['payload']);
+        $this->assertSame('', $buf);
+    }
+
+    public function test_resumable_chunked_ota_upload_survives_retries_checksum_mismatch_and_idempotent_finalize(): void
+    {
+        $admin = User::where('email', 'admin@banyuwening.id')->firstOrFail();
+        $device = Device::where('device_code', 'ESP32-NODE-01')->firstOrFail();
+        $device->issueToken();
+
+        $chunk0Bytes = str_repeat('BW_CHUNK0_', 6600); // 66,000 bytes (>= 65,536 min chunk size)
+        $chunk1Bytes = str_repeat('BW_CHUNK1_', 1200); // 12,000 bytes
+        $fullBytes = $chunk0Bytes . $chunk1Bytes;
+        $token = 'resumable_tok_123456';
+
+        // 1. Inisialisasi sesi unggah resumable beserta metadata lengkap
+        $init = $this->actingAs($admin)->postJson('/dashboard/ota/uploads/init', [
+            'upload_token' => $token,
+            'version' => 'v2.1.0-resumable',
+            'channel' => 'stable',
+            'target_hardware' => 'ESP32-WROOM-CoreHub-v2',
+            'changelog' => 'Uji ketahanan WiFi lambat & putus nyambung',
+            'is_mandatory' => true,
+            'allowed_device_ids' => [$device->id],
+            'file_name' => 'banyuwening_resumable.bin',
+            'file_size' => strlen($fullBytes),
+            'chunk_size' => strlen($chunk0Bytes),
+            'total_chunks' => 2,
+            'file_fingerprint' => 'fp-v210',
+        ]);
+        $init->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('resumed', false)
+            ->assertJsonPath('missing_chunks', [0, 1]);
+
+        // 2. Chunk 0 dengan checksum salah -> ditolak 422 CHUNK_CHECKSUM_MISMATCH
+        $this->actingAs($admin)->post("/dashboard/ota/uploads/{$token}/chunk", [
+            'chunk_index' => 0,
+            'chunk_sha256' => str_repeat('a', 64),
+            'chunk' => UploadedFile::fake()->createWithContent('c0.part', $chunk0Bytes),
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'CHUNK_CHECKSUM_MISMATCH');
+
+        // 3. Chunk 0 dengan checksum valid -> sukses
+        $this->actingAs($admin)->post("/dashboard/ota/uploads/{$token}/chunk", [
+            'chunk_index' => 0,
+            'chunk_sha256' => hash('sha256', $chunk0Bytes),
+            'chunk' => UploadedFile::fake()->createWithContent('c0.part', $chunk0Bytes),
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(200)
+            ->assertJsonPath('received_chunks', [0])
+            ->assertJsonPath('missing_chunks', [1]);
+
+        // 4. Simulasi reconnect/resume init dengan token sama -> tetap ingat chunk 0 sudah ada
+        $this->actingAs($admin)->postJson('/dashboard/ota/uploads/init', [
+            'upload_token' => $token,
+            'version' => 'v2.1.0-resumable',
+            'channel' => 'stable',
+            'target_hardware' => 'ESP32-WROOM-CoreHub-v2',
+            'file_name' => 'banyuwening_resumable.bin',
+            'file_size' => strlen($fullBytes),
+            'chunk_size' => strlen($chunk0Bytes),
+            'total_chunks' => 2,
+        ])->assertStatus(200)
+            ->assertJsonPath('resumed', true)
+            ->assertJsonPath('received_chunks', [0])
+            ->assertJsonPath('missing_chunks', [1]);
+
+        // 5. Finalize sebelum chunk 1 dikirim -> 409 MISSING_CHUNKS
+        $this->actingAs($admin)->postJson("/dashboard/ota/uploads/{$token}/finalize")
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'MISSING_CHUNKS')
+            ->assertJsonPath('missing_chunks', [1]);
+
+        // 6. Unggah chunk 1, lalu finalize -> sukses 201 dengan seluruh metadata & SHA-256 penuh
+        $this->actingAs($admin)->post("/dashboard/ota/uploads/{$token}/chunk", [
+            'chunk_index' => 1,
+            'chunk_sha256' => hash('sha256', $chunk1Bytes),
+            'chunk' => UploadedFile::fake()->createWithContent('c1.part', $chunk1Bytes),
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(200)
+            ->assertJsonPath('complete', true);
+
+        $fin = $this->actingAs($admin)->postJson("/dashboard/ota/uploads/{$token}/finalize");
+        $fin->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('release.version', 'v2.1.0-resumable')
+            ->assertJsonPath('release.channel', 'stable')
+            ->assertJsonPath('release.is_mandatory', true)
+            ->assertJsonPath('release.changelog', 'Uji ketahanan WiFi lambat & putus nyambung')
+            ->assertJsonPath('release.sha256_checksum', hash('sha256', $fullBytes));
+
+        // 7. Idempotent finalize kedua -> 200 tanpa duplikasi rilis
+        $this->actingAs($admin)->postJson("/dashboard/ota/uploads/{$token}/finalize")
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'COMPLETED')
+            ->assertJsonPath('release.version', 'v2.1.0-resumable');
+
+        $this->actingAs($admin)->getJson("/dashboard/ota/uploads/{$token}/status")
+            ->assertStatus(200)
+            ->assertJsonPath('session.status', 'COMPLETED')
+            ->assertJsonPath('session.release.version', 'v2.1.0-resumable');
+
+        // 8. Resumable upload untuk file .ino juga terkompilasi utuh menjadi .bin bertanda tangan
+        $inoCode = "#include <WiFi.h>\nvoid setup() { Serial.begin(115200); }\nvoid loop() { delay(1000); }\n";
+        $inoToken = 'resumable_ino_987654';
+        $this->actingAs($admin)->postJson('/dashboard/ota/uploads/init', [
+            'upload_token' => $inoToken,
+            'version' => 'v2.1.1-ino-resumable',
+            'channel' => 'beta',
+            'target_hardware' => 'ESP32-WROOM-CoreHub-v2',
+            'allowed_device_ids' => [$device->id],
+            'file_name' => 'sketch_resilient.ino',
+            'file_size' => strlen($inoCode),
+            'chunk_size' => 65536,
+            'total_chunks' => 1,
+        ])->assertStatus(200);
+
+        $this->actingAs($admin)->post("/dashboard/ota/uploads/{$inoToken}/chunk", [
+            'chunk_index' => 0,
+            'chunk_sha256' => hash('sha256', $inoCode),
+            'chunk' => UploadedFile::fake()->createWithContent('sketch.ino', $inoCode),
+        ], ['Accept' => 'application/json'])->assertStatus(200);
+
+        $this->actingAs($admin)->postJson("/dashboard/ota/uploads/{$inoToken}/finalize")
+            ->assertStatus(201)
+            ->assertJsonPath('release.source_type', 'ino')
+            ->assertJsonPath('release.compile_status', 'COMPILED');
+    }
 }

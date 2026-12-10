@@ -17,7 +17,17 @@ import { BanyuWeningPreloader } from "@/Components/BanyuWeningPreloader";
 import { FojcikPipeline3DCanvas } from "@/Components/three/FojcikPipeline3DCanvas";
 import { PrecisionCursor } from "@/Components/PrecisionCursor";
 import { ChapterRail } from "@/Components/ChapterRail";
-import { ThreeUICoreHub3DStage, type CoreHubPhase } from "@/Components/three/ThreeUICoreHub3DStage";
+import {
+  ThreeUICoreHub3DStage,
+  type CoreHubPhase,
+  type SimulationScenarioId,
+} from "@/Components/three/ThreeUICoreHub3DStage";
+import {
+  ARCH_CHAPTERS,
+  HARDWARE_HOTSPOTS,
+  SIMULATION_SCENARIOS,
+  type ArchChapterSpec,
+} from "@/Components/three/banyuweningHardwareCatalog";
 import { SimulatorSection } from "@/Components/SimulatorSection";
 import { ContactEmailLink } from "@/Components/ContactEmailLink";
 import { HelloWorldInteractiveWordmark } from "@/Components/HelloWorldInteractiveWordmark";
@@ -42,6 +52,8 @@ import {
   X,
   CheckCircle2,
   Clock,
+  ChevronDown,
+  Play,
 } from "lucide-react";
 
 interface HomeProps {
@@ -121,51 +133,7 @@ const PIPELINE_STEPS = [
 
 type PipelineStep = (typeof PIPELINE_STEPS)[number] & { fallbackImg: string };
 
-const ARCH_PHASES: {
-  phase: CoreHubPhase;
-  num: string;
-  short_name: string;
-  label: string;
-  summary: string;
-  specs: string;
-}[] = [
-  {
-    phase: 0,
-    num: "01",
-    short_name: "Topologi",
-    label: "Topologi Modular 1 Core Hub : 1-4 Modul Kolam",
-    summary:
-      "Satu Core Hub melayani hingga 4 kolam terpal berdempetan milik satu petambak via soket kedap air GX16 dan kabel shielded maksimal 3-5 meter guna menjaga kejernihan sinyal ADC dan kestabilan kelistrikan.",
-    specs: "4 Port GX16 Shielded · 1-4 Stilling Well PVC · Jangkauan 3-5 meter",
-  },
-  {
-    phase: 1,
-    num: "02",
-    short_name: "Susunan PCB",
-    label: "Susunan PCB Berlapis & Pemisahan Jalur Daya",
-    summary:
-      "Carrier PCB menggabungkan ESP32-WROOM, 2-3x ADS1115 16-bit (8-12 kanal ADC), MCP23017, Level Shifter 3.3V/5V, MOSFET power-switch TDS anti-korosi, serta Relay 4-Ch / 8-Ch Optocoupler dengan filter EMI terisolasi.",
-    specs: "ESP32-WROOM · Multi-ADS1115 16-bit · Relay Optocoupler 4/8-Ch",
-  },
-  {
-    phase: 2,
-    num: "03",
-    short_name: "Anti-Lumpur",
-    label: "Ketahanan Lumpur & Sensor Health Watchdog",
-    summary:
-      "Probe ditempatkan di dalam stilling well PVC pelindung tubrukan ikan. Sensor Health Watchdog otomatis mengisolasi nilai flatline atau lensa turbidity jenuh lumut (SATURATED/FAULT) dan mengirim pengingat bilas ke WhatsApp.",
-    specs: "Stilling Well PVC · Isolasi SATURATED/FAULT · Garansi Hub IP65 12 Bln",
-  },
-  {
-    phase: 3,
-    num: "04",
-    short_name: "Hybrid Cloud",
-    label: "Always-On Cloud & HITL AI Safety Gate",
-    summary:
-      "Broker EMQX TLS Port 8883, FastAPI Always-On, dan Supabase Pro memproses proyeksi Random Forest 1-3 jam per pond_id. Pembaruan parameter JSON wajib melalui Human-in-the-Loop Engineer Gate + Dual-OTA 60s rollback.",
-    specs: "EMQX TLS 8883 · Random Forest 1-3 Jam · WeningBot WhatsApp-First",
-  },
-];
+const ARCH_PHASES: ArchChapterSpec[] = ARCH_CHAPTERS;
 
 const DIURNAL_PHASES = [
   {
@@ -549,23 +517,30 @@ const PracticeGlyph = memo(function PracticeGlyph({
 const PracticeCapabilityRow = memo(function PracticeCapabilityRow({
   index,
   isActive,
+  isOpen,
   item,
   onSelect,
+  onFocusHotspot,
+  onRunScenario,
   progress,
   shouldReduceMotion,
 }: {
   index: number;
   isActive: boolean;
-  item: (typeof ARCH_PHASES)[number];
+  isOpen: boolean;
+  item: ArchChapterSpec;
   onSelect: () => void;
+  onFocusHotspot: (hotspotId: string) => void;
+  onRunScenario: (scenarioId: SimulationScenarioId) => void;
   progress: MotionValue<number>;
   shouldReduceMotion: boolean;
 }) {
-  const start = Math.min(0.5, 0.2 + index * 0.09);
-  const end = Math.min(0.98, start + 0.38);
-  const y = useTransform(progress, [start, end], [28, 0]);
-  const opacity = useTransform(progress, [start, end], [0.08, 1]);
+  const start = Math.min(0.45, 0.16 + index * 0.06);
+  const end = Math.min(0.96, start + 0.34);
+  const y = useTransform(progress, [start, end], [24, 0]);
+  const opacity = useTransform(progress, [start, end], [0.1, 1]);
   const ruleScaleX = useTransform(progress, [start, end], [0, 1]);
+  const scenarioSpec = SIMULATION_SCENARIOS[item.defaultScenario];
 
   return (
     <motion.div
@@ -581,29 +556,97 @@ const PracticeCapabilityRow = memo(function PracticeCapabilityRow({
         }
         className="h-px w-full bg-white/15"
       />
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={isActive}
-        className={`w-full text-left py-4 px-4 transition-colors cursor-pointer ${
-          isActive ? "bg-white/8" : "hover:bg-white/4"
+      <div
+        className={`transition-colors ${
+          isActive ? "bg-white/[0.07]" : "hover:bg-white/[0.035]"
         }`}
       >
-        <div className="flex items-center gap-3">
-          <span className="mono-label text-[11px] text-[#8CC2BA]">
-            {item.num}
-          </span>
-          <span className="text-[16px] font-semibold text-[#F3F1EC]">
-            {item.label}
-          </span>
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-expanded={isOpen}
+          className="w-full text-left py-3 px-3.5 cursor-pointer flex items-start justify-between gap-3"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <span className="mono-label text-[11px] font-semibold text-[#8CC2BA]">
+                {item.num}
+              </span>
+              <span className="text-[14.5px] font-semibold text-[#F3F1EC] leading-snug">
+                {item.label}
+              </span>
+            </div>
+            <div className="mt-1 mono-label text-[10px] text-[#8CC2BA]/85 truncate">
+              {item.specs}
+            </div>
+          </div>
+          <ChevronDown
+            className={`w-4 h-4 shrink-0 mt-0.5 text-[#8CC2BA] transition-transform duration-300 ${
+              isOpen ? "rotate-180" : ""
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {/* Scroll-Synced Dropdown Drawer Revealing All Features, BOM & Simulation */}
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+            isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="px-3.5 pb-3.5 pt-0.5 space-y-2.5">
+              <p className="text-[13px] leading-[1.55] text-[#C5D2CE]">{item.summary}</p>
+
+              <div className="rounded-lg bg-[#16302D]/75 border border-[#8CC2BA]/25 px-3 py-2 text-[12px] leading-relaxed text-[#E8ECE9]">
+                <span className="mono-label text-[9.5px] font-bold text-[#7FD3A0] mr-1.5">
+                  NILAI KLIEN:
+                </span>
+                {item.clientPitch}
+              </div>
+
+              <div className="space-y-1.5">
+                {item.features.map((feat) => (
+                  <div
+                    key={feat.title}
+                    className="rounded-lg bg-white/[0.035] border border-white/8 px-2.5 py-2"
+                  >
+                    <div className="text-[12px] font-semibold text-[#F3F1EC]">{feat.title}</div>
+                    <p className="mt-0.5 text-[11.5px] leading-[1.5] text-[#A8B9B4]">{feat.desc}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap gap-1.5">
+                  {item.bomHotspotIds.map((hid) => {
+                    const hs = HARDWARE_HOTSPOTS.find((h) => h.id === hid);
+                    if (!hs) return null;
+                    return (
+                      <button
+                        key={hid}
+                        type="button"
+                        onClick={() => onFocusHotspot(hid)}
+                        className="rounded-md bg-white/8 hover:bg-[#8CC2BA]/25 border border-white/12 px-2 py-1 text-[10.5px] font-mono text-[#D6EAE5] transition-colors cursor-pointer"
+                      >
+                        Sorot 3D: {hs.designator}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRunScenario(item.defaultScenario)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#8CC2BA] hover:bg-[#A9F2E8] px-2.5 py-1 text-[11px] font-semibold text-[#0F1A19] transition-colors cursor-pointer"
+                >
+                  <Play className="w-3 h-3" aria-hidden="true" />
+                  <span>Simulasi: {scenarioSpec.shortLabel}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-        <p className="mt-1.5 text-[14px] leading-[1.55] text-[#B5C4C0]">
-          {item.summary}
-        </p>
-        <div className="mt-2 mono-label text-[11px] text-[#8CC2BA]">
-          {item.specs}
-        </div>
-      </button>
+      </div>
     </motion.div>
   );
 });
@@ -1476,18 +1519,26 @@ const Arch3DStageWrapper = memo(function Arch3DStageWrapper({
   activePhase,
   archScrollY,
   manualPhaseTimestampRef,
+  externalScenario,
+  focusedHotspotId,
+  onSelectPhaseFrom3D,
+  onClearFocusedHotspot,
   className,
 }: {
   activePhase: CoreHubPhase;
   archScrollY: MotionValue<number>;
   manualPhaseTimestampRef: React.MutableRefObject<number>;
+  externalScenario: SimulationScenarioId | null;
+  focusedHotspotId: string | null;
+  onSelectPhaseFrom3D: (phase: CoreHubPhase) => void;
+  onClearFocusedHotspot: () => void;
   className: string;
 }) {
   const [archProgress, setArchProgress] = useState(0);
 
   useEffect(() => {
     if (performance.now() - manualPhaseTimestampRef.current < 700) {
-      setArchProgress([0.12, 0.37, 0.62, 0.88][activePhase]);
+      setArchProgress([0.08, 0.25, 0.42, 0.58, 0.75, 0.92][activePhase] ?? 0);
     }
   }, [activePhase, manualPhaseTimestampRef]);
 
@@ -1502,6 +1553,10 @@ const Arch3DStageWrapper = memo(function Arch3DStageWrapper({
     <ThreeUICoreHub3DStage
       activePhase={activePhase}
       progress={archProgress}
+      externalScenario={externalScenario}
+      focusedHotspotId={focusedHotspotId}
+      onSelectPhaseFrom3D={onSelectPhaseFrom3D}
+      onClearFocusedHotspot={onClearFocusedHotspot}
       className={className}
     />
   );
@@ -1659,20 +1714,22 @@ export default function Home({ landingContent }: HomeProps) {
   const archStageY = useTransform(smoothArchEntry, [0.18, 0.82], [24, 0]);
   const archStageOpacity = useTransform(smoothArchEntry, [0.15, 0.72], [0.25, 1]);
 
-  // Architecture section scroll sync (desktop only so mobile taps stay locked cleanly)
+  // Architecture section scroll sync (6 scroll-driven dropdown chapters on desktop)
   const { scrollYProgress: archScrollY } = useScroll({
     target: archRef,
     offset: ["start start", "end end"],
   });
   const [activePhase, setActivePhase] = useState<CoreHubPhase>(0);
+  const [expandAllArch, setExpandAllArch] = useState(false);
+  const [externalScenario, setExternalScenario] = useState<SimulationScenarioId | null>(null);
+  const [focusedHotspotId, setFocusedHotspotId] = useState<string | null>(null);
 
   useMotionValueEvent(archScrollY, "change", (latest) => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) return;
-    if (performance.now() - manualPhaseTimestampRef.current < 650) return;
+    if (performance.now() - manualPhaseTimestampRef.current < 850) return;
     const clamped = Math.max(0, Math.min(1, latest));
-    const nextPhase: CoreHubPhase =
-      clamped < 0.25 ? 0 : clamped < 0.5 ? 1 : clamped < 0.75 ? 2 : 3;
-    setActivePhase((prev) => (prev === nextPhase ? prev : nextPhase));
+    const idx = Math.min(5, Math.floor(clamped * 6)) as CoreHubPhase;
+    setActivePhase((prev) => (prev === idx ? prev : idx));
   });
 
   useEffect(() => {
@@ -1729,10 +1786,22 @@ export default function Home({ landingContent }: HomeProps) {
     [shouldReduceMotion]
   );
 
-  const handleSelectPhase = (phase: CoreHubPhase) => {
+  const handleSelectPhase = useCallback((phase: CoreHubPhase) => {
     manualPhaseTimestampRef.current = performance.now();
+    setFocusedHotspotId(null);
+    setExternalScenario(null);
     setActivePhase(phase);
-  };
+  }, []);
+
+  const handleFocusHotspot = useCallback((hotspotId: string) => {
+    manualPhaseTimestampRef.current = performance.now();
+    setFocusedHotspotId(hotspotId);
+  }, []);
+
+  const handleRunScenario = useCallback((scenarioId: SimulationScenarioId) => {
+    manualPhaseTimestampRef.current = performance.now();
+    setExternalScenario(scenarioId);
+  }, []);
 
   const faqs =
     landingContent?.faqs && landingContent.faqs.length > 0
@@ -2170,12 +2239,12 @@ export default function Home({ landingContent }: HomeProps) {
         <section
           id="arsitektur-3d"
           ref={archRef}
-          className="relative z-10 bg-[#111918] text-[#F3F1EC] lg:min-h-[240vh] scroll-mt-16 md:scroll-mt-20"
+          className="relative z-10 bg-[#111918] text-[#F3F1EC] lg:min-h-[380vh] scroll-mt-16 md:scroll-mt-20"
         >
-          <div className="lg:sticky lg:top-0 lg:min-h-[100svh] flex flex-col justify-center py-14 md:py-20 lg:py-24 px-4 sm:px-6 md:px-12 lg:px-16 overflow-x-clip">
+          <div className="lg:sticky lg:top-0 lg:min-h-[100svh] flex flex-col justify-center py-10 md:py-14 lg:py-16 px-4 sm:px-6 md:px-12 lg:px-16 overflow-x-clip">
             <div className="w-full">
-              <div className="mb-6 sm:mb-8 lg:mb-12 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                <h2 className="text-[clamp(32px,7.5vw,96px)] leading-[0.98] tracking-[-0.045em] font-semibold text-[#F3F1EC]">
+              <div className="mb-5 sm:mb-7 lg:mb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                <h2 className="text-[clamp(32px,7.5vw,84px)] leading-[0.98] tracking-[-0.045em] font-semibold text-[#F3F1EC]">
                   <span
                     aria-label={landingContent?.arch_heading_1 || "Fungsional."}
                     className="inline-block overflow-hidden align-bottom whitespace-nowrap pb-1"
@@ -2210,101 +2279,117 @@ export default function Home({ landingContent }: HomeProps) {
                       ? undefined
                       : { y: archAsideY, opacity: archAsideOpacity }
                   }
-                  className="practice-aside text-[15px] md:text-[16px] leading-[1.6] text-[#B5C4C0] max-w-[48ch] will-change-transform"
+                  className="practice-aside text-[14.5px] md:text-[15.5px] leading-[1.6] text-[#B5C4C0] max-w-[52ch] will-change-transform"
                 >
                   {landingContent?.arch_aside ||
-                    "Empat lapisan sistem BanyuWening dari kolam hingga cloud. Gulir halaman atau klik salah satu lapisan untuk memutar dan membedah model 3D secara interaktif."}
+                    "Jelajahi simulasi 3D Petambak beserta bedah asli PCB Core Hub v4 THT (168×114 mm) & Pond Sensor v3 THT (60×45 mm). Gulir halaman untuk membuka dropdown fitur otomatis atau jalankan simulasi listrik mati, aerasi ikan lele, dan watchdog."}
                 </motion.p>
               </div>
 
-              {(() => {
-                const activeArchItem = archPhases[activePhase] ?? archPhases[0];
-                return (
-                  <div className="flex flex-col lg:grid lg:grid-cols-12 gap-6 lg:gap-8 items-stretch lg:items-start">
-                    {/* Mobile Compact 4-Tab Pill Bar */}
-                    <div
-                      role="tablist"
-                      aria-label="Pilih lapisan arsitektur 3D"
-                      className="order-1 lg:hidden grid grid-cols-2 sm:flex sm:flex-wrap gap-2"
+              <div className="flex flex-col lg:grid lg:grid-cols-12 gap-6 lg:gap-7 items-stretch lg:items-start">
+                {/* Mobile Compact 6-Chapter Pill Bar */}
+                <div
+                  role="tablist"
+                  aria-label="Pilih bab arsitektur 3D BanyuWening"
+                  className="order-1 lg:hidden grid grid-cols-2 sm:flex sm:flex-wrap gap-2"
+                >
+                  {archPhases.map((item) => {
+                    const isActive = activePhase === item.phase;
+                    return (
+                      <button
+                        key={item.phase}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => handleSelectPhase(item.phase)}
+                        className={`min-h-[42px] px-3 py-1.5 rounded-xl sm:rounded-full text-[12px] font-medium transition-colors cursor-pointer inline-flex items-center justify-center sm:justify-start gap-1.5 ${
+                          isActive
+                            ? "bg-[#8CC2BA] text-[#111918] font-semibold"
+                            : "bg-white/8 text-[#F3F1EC] border border-white/15 hover:bg-white/14"
+                        }`}
+                      >
+                        <span className="mono-label text-[10px] opacity-80">{item.num}</span>
+                        <span className="truncate">{item.short_name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Scroll-Synced Dropdown Accordion Explorer (6 Chapters) */}
+                <div className="hidden lg:flex lg:flex-col lg:col-span-5 lg:max-h-[76vh]">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="mono-label text-[10.5px] text-[#8CC2BA]">
+                      BAB 0{activePhase + 1} / 06 · DROPDOWN OTOMATIS SAAT GULIR
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setExpandAllArch((prev) => !prev)}
+                      className="rounded-md bg-white/8 hover:bg-white/15 border border-white/12 px-2.5 py-1 text-[11px] font-medium text-[#D6EAE5] cursor-pointer"
                     >
-                      {archPhases.map((item) => {
-                        const isActive = activePhase === item.phase;
-                        return (
-                          <button
-                            key={item.phase}
-                            type="button"
-                            role="tab"
-                            aria-selected={isActive}
-                            onClick={() => handleSelectPhase(item.phase)}
-                            className={`min-h-[44px] px-3 py-2 rounded-xl sm:rounded-full text-[12.5px] sm:text-[13px] font-medium transition-colors cursor-pointer inline-flex items-center justify-center sm:justify-start gap-1.5 ${
-                              isActive
-                                ? "bg-[#8CC2BA] text-[#111918] font-semibold"
-                                : "bg-white/8 text-[#F3F1EC] border border-white/15 hover:bg-white/14"
-                            }`}
-                          >
-                            <span className="mono-label text-[10px] sm:text-[11px] opacity-80">{item.num}</span>
-                            <span className="truncate">{item.short_name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Desktop Interactive 4-Layer Selector List with Bidirectional Scrub */}
-                    <div className="hidden lg:block lg:col-span-5 border-b border-white/15">
-                      {archPhases.map((item, idx) => (
-                        <PracticeCapabilityRow
-                          key={item.phase}
-                          index={idx}
-                          isActive={activePhase === item.phase}
-                          item={item}
-                          onSelect={() => handleSelectPhase(item.phase)}
-                          progress={smoothArchEntry}
-                          shouldReduceMotion={Boolean(shouldReduceMotion)}
-                        />
-                      ))}
-                    </div>
-
-                    {/* Single Interactive 3D Architecture Canvas */}
-                    <motion.div
-                      style={
-                        shouldReduceMotion
-                          ? undefined
-                          : {
-                              scale: archStageScale,
-                              y: archStageY,
-                              opacity: archStageOpacity,
-                            }
-                      }
-                      className="order-2 lg:order-none lg:col-span-7 will-change-transform"
-                    >
-                      <Arch3DStageWrapper
-                        activePhase={activePhase}
-                        archScrollY={archScrollY}
-                        manualPhaseTimestampRef={manualPhaseTimestampRef}
-                        className="rounded-2xl border border-white/12 overflow-hidden"
-                      />
-                    </motion.div>
-
-                    {/* Mobile Active Layer Explanation Card Right Under Canvas */}
-                    <div className="order-3 lg:hidden rounded-2xl bg-white/[0.06] border border-white/12 p-4 space-y-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className="mono-label text-[11px] text-[#8CC2BA]">
-                          {activeArchItem.num}
-                        </span>
-                        <span className="text-[16px] font-semibold text-[#F3F1EC]">
-                          {activeArchItem.label}
-                        </span>
-                      </div>
-                      <p className="text-[14px] leading-[1.6] text-[#B5C4C0]">
-                        {activeArchItem.summary}
-                      </p>
-                      <div className="pt-2 border-t border-white/12 mono-label text-[11px] text-[#8CC2BA]">
-                        {activeArchItem.specs}
-                      </div>
-                    </div>
+                      {expandAllArch ? "Tutup Sebagian" : "Buka Semua Detail"}
+                    </button>
                   </div>
-                );
-              })()}
+                  <div className="overflow-y-auto pr-1 border-b border-white/15">
+                    {archPhases.map((item, idx) => (
+                      <PracticeCapabilityRow
+                        key={item.phase}
+                        index={idx}
+                        isActive={activePhase === item.phase}
+                        isOpen={expandAllArch || activePhase === item.phase}
+                        item={item}
+                        onSelect={() => handleSelectPhase(item.phase)}
+                        onFocusHotspot={handleFocusHotspot}
+                        onRunScenario={handleRunScenario}
+                        progress={smoothArchEntry}
+                        shouldReduceMotion={Boolean(shouldReduceMotion)}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Single-Player 3D Petambak & Hardware Simulation Stage */}
+                <motion.div
+                  style={
+                    shouldReduceMotion
+                      ? undefined
+                      : {
+                          scale: archStageScale,
+                          y: archStageY,
+                          opacity: archStageOpacity,
+                        }
+                  }
+                  className="order-2 lg:order-none lg:col-span-7 will-change-transform"
+                >
+                  <Arch3DStageWrapper
+                    activePhase={activePhase}
+                    archScrollY={archScrollY}
+                    manualPhaseTimestampRef={manualPhaseTimestampRef}
+                    externalScenario={externalScenario}
+                    focusedHotspotId={focusedHotspotId}
+                    onSelectPhaseFrom3D={handleSelectPhase}
+                    onClearFocusedHotspot={() => setFocusedHotspotId(null)}
+                    className="rounded-2xl border border-white/12 overflow-hidden shadow-2xl"
+                  />
+                </motion.div>
+
+                {/* Mobile Full Expandable 6-Chapter Dropdown Accordion List Right Under Canvas */}
+                <div className="order-3 lg:hidden rounded-2xl bg-white/[0.04] border border-white/12 overflow-hidden">
+                  {archPhases.map((item, idx) => (
+                    <PracticeCapabilityRow
+                      key={item.phase}
+                      index={idx}
+                      isActive={activePhase === item.phase}
+                      isOpen={expandAllArch || activePhase === item.phase}
+                      item={item}
+                      onSelect={() => handleSelectPhase(item.phase)}
+                      onFocusHotspot={handleFocusHotspot}
+                      onRunScenario={handleRunScenario}
+                      progress={smoothArchEntry}
+                      shouldReduceMotion={true}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </section>

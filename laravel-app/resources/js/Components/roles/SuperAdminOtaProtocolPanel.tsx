@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Cpu,
   ShieldCheck,
@@ -27,24 +27,142 @@ import {
   Users,
   Plus,
   Building2,
+  Loader2,
+  Radio,
+  X,
 } from "lucide-react";
 import { validateUploadFile } from "@/lib/upload-validation";
 import type {
   OtaOverview,
   OtaOverviewDevice,
   OtaSimulationResult,
+  OtaUploadProgressState,
   RealtimeConfig,
+  RealtimeTransportMode,
   FirmwareReleaseItem,
+  FirmwareRolloutItem,
   User,
 } from "@/Types";
 
 interface SuperAdminOtaProtocolPanelProps {
   initialOverview?: OtaOverview | null;
   realtimeConfig?: RealtimeConfig;
+  realtimeMode?: RealtimeTransportMode;
   users?: User[];
   isTenantMode?: boolean;
   activeTenantCode?: string;
   activeDeviceCode?: string;
+}
+
+const ACTIVE_ROLLOUT_STATUSES = new Set([
+  "QUEUED",
+  "NOTIFIED",
+  "DOWNLOADING",
+  "VERIFYING",
+  "FLASHING",
+  "REBOOTING",
+  "HEALTH_CHECK",
+]);
+
+const OTA_DRAFT_STORAGE_KEY = "bw_ota_upload_draft_v1";
+const OTA_SESSION_STORAGE_KEY = "bw_ota_upload_session_v1";
+const RESUMABLE_CHUNK_SIZE = 524288; // 512 KB per chunk untuk tahan putus WiFi lambat
+
+interface StoredUploadDraft {
+  version?: string;
+  channel?: "stable" | "beta" | "canary";
+  targetHw?: string;
+  minPrevVersion?: string;
+  rollbackTimeout?: number;
+  isMandatory?: boolean;
+  changelog?: string;
+  uploadAllowedDeviceIds?: number[];
+}
+
+interface StoredUploadSession {
+  uploadToken: string;
+  fileName: string;
+  fileSize: number;
+  fileFingerprint: string;
+  totalChunks: number;
+  chunkSize: number;
+  phase: string;
+  isIno: boolean;
+  receivedCount?: number;
+}
+
+function readStoredJson<T>(key: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredJson(key: string, val: unknown): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(val));
+  } catch {
+    // abaikan quota/private mode error
+  }
+}
+
+function removeStoredKey(key: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // abaikan
+  }
+}
+
+async function computeBlobSha256Hex(blob: Blob): Promise<string | null> {
+  if (typeof window === "undefined" || !window.crypto?.subtle) return null;
+  try {
+    const buf = await blob.arrayBuffer();
+    const digest = await window.crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return null;
+  }
+}
+
+function generateUploadToken(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+  }
+  return "bw_" + Math.random().toString(36).slice(2, 14) + Date.now().toString(36);
+}
+
+function formatBytesShort(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function recalculateStatsFromRollouts(
+  rollouts: FirmwareRolloutItem[],
+  prevStats?: OtaOverview["stats"]
+): OtaOverview["stats"] {
+  const base: OtaOverview["stats"] = prevStats || {
+    total_releases: 0,
+    active_releases: 0,
+    total_rollouts: rollouts.length,
+    in_progress_rollouts: 0,
+    completed_rollouts: 0,
+    rolled_back_rollouts: 0,
+  };
+  return {
+    ...base,
+    in_progress_rollouts: rollouts.filter((r) => ACTIVE_ROLLOUT_STATUSES.has(r.status)).length,
+    completed_rollouts: rollouts.filter((r) => r.status === "COMPLETED").length,
+    rolled_back_rollouts: rollouts.filter((r) => r.status === "ROLLED_BACK").length,
+  };
 }
 
 const HARDWARE_PROFILES = [
@@ -115,6 +233,7 @@ function checkClientCompat(
 export function SuperAdminOtaProtocolPanel({
   initialOverview,
   realtimeConfig,
+  realtimeMode = "CONNECTING",
   users = [],
   isTenantMode = false,
   activeTenantCode,
@@ -142,17 +261,22 @@ export function SuperAdminOtaProtocolPanel({
   const [assignUserIds, setAssignUserIds] = useState<number[]>([]);
   const [assignGrantOta, setAssignGrantOta] = useState(true);
 
-  // Release upload form
-  const [version, setVersion] = useState("");
-  const [channel, setChannel] = useState<"stable" | "beta" | "canary">("stable");
-  const [targetHw, setTargetHw] = useState("ESP32-WROOM-CoreHub-v2");
-  const [minPrevVersion, setMinPrevVersion] = useState("");
-  const [rollbackTimeout, setRollbackTimeout] = useState(60);
-  const [isMandatory, setIsMandatory] = useState(false);
-  const [changelog, setChangelog] = useState("");
+  // Release upload form (dipulihkan otomatis dari localStorage agar metadata tidak hilang saat WiFi putus/reload)
+  const initialDraft = readStoredJson<StoredUploadDraft>(OTA_DRAFT_STORAGE_KEY);
+  const [version, setVersion] = useState(initialDraft?.version || "");
+  const [channel, setChannel] = useState<"stable" | "beta" | "canary">(initialDraft?.channel || "stable");
+  const [targetHw, setTargetHw] = useState(initialDraft?.targetHw || "ESP32-WROOM-CoreHub-v2");
+  const [minPrevVersion, setMinPrevVersion] = useState(initialDraft?.minPrevVersion || "");
+  const [rollbackTimeout, setRollbackTimeout] = useState(initialDraft?.rollbackTimeout || 60);
+  const [isMandatory, setIsMandatory] = useState(Boolean(initialDraft?.isMandatory));
+  const [changelog, setChangelog] = useState(initialDraft?.changelog || "");
   const [binaryFile, setBinaryFile] = useState<File | null>(null);
   const [uploadAllowedDeviceIds, setUploadAllowedDeviceIds] = useState<number[]>(
-    (initialOverview?.devices || []).map((d) => d.id)
+    initialDraft?.uploadAllowedDeviceIds || (initialOverview?.devices || []).map((d) => d.id)
+  );
+  const [resumableSessionBanner, setResumableSessionBanner] = useState<StoredUploadSession | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== "undefined" ? navigator.onLine : true
   );
 
   // Per-device token visibility + hardware editing + device filter selector
@@ -169,7 +293,18 @@ export function SuperAdminOtaProtocolPanel({
   const [simResult, setSimResult] = useState<OtaSimulationResult | null>(null);
 
   // Code snippet tab
-  const [snippetTab, setSnippetTab] = useState<"esp32" | "cirkit" | "curl">("esp32");
+  const [snippetTab, setSnippetTab] = useState<"esp32" | "esp32_hybrid" | "cirkit" | "curl">("esp32");
+
+  // Realtime upload/compile progress & live rollout sync state
+  const [uploadProgress, setUploadProgress] = useState<OtaUploadProgressState | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadPollRef = useRef<number | null>(null);
+  const uploadTimerRef = useRef<number | null>(null);
+  const activeUploadTokenRef = useRef<string>("");
+  const abortFlagRef = useRef<boolean>(false);
+  const syncLiveLockRef = useRef<boolean>(false);
 
   const origin =
     typeof window !== "undefined" ? window.location.origin : "https://banyuwening.banyuwening.web.id";
@@ -208,6 +343,247 @@ export function SuperAdminOtaProtocolPanel({
       void refreshOverview();
     }
   }, [initialOverview]);
+
+  const pollLiveRollouts = useCallback(async () => {
+    if (syncLiveLockRef.current) return;
+    syncLiveLockRef.current = true;
+    try {
+      const res = await fetch("/dashboard/ota/rollouts/live", {
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (!json?.live) return;
+
+      const liveRollouts: FirmwareRolloutItem[] = Array.isArray(json.live.rollouts)
+        ? json.live.rollouts
+        : [];
+      const liveDevices: Array<Partial<OtaOverviewDevice> & { id: number }> = Array.isArray(
+        json.live.devices
+      )
+        ? json.live.devices
+        : [];
+
+      setOverview((prev) => {
+        if (!prev) return prev;
+        const devMap = new Map(liveDevices.map((d) => [d.id, d]));
+        const mergedDevices = prev.devices.map((d) => {
+          const patch = devMap.get(d.id);
+          return patch ? { ...d, ...patch } : d;
+        });
+        return {
+          ...prev,
+          rollouts: liveRollouts,
+          devices: mergedDevices,
+          stats: json.live.stats || prev.stats,
+        };
+      });
+      setLastSyncedAt(new Date().toLocaleTimeString("id-ID", { hour12: false }));
+    } catch {
+      // tetap tenang jika polling sementara gagal
+    } finally {
+      syncLiveLockRef.current = false;
+    }
+  }, []);
+
+  // Terima event WebSocket realtime (ota.status, ota.manifest, ota.upload_progress)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleOtaEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<any>).detail;
+      const eventName = detail?.event;
+      const payload = detail?.payload;
+      if (!eventName || !payload) return;
+
+      if (eventName === "ota.upload_progress") {
+        if (
+          activeUploadTokenRef.current &&
+          payload.upload_token === activeUploadTokenRef.current
+        ) {
+          setUploadProgress((prev) => {
+            if (!prev) return prev;
+            const nextPct = Math.max(prev.percent, Number(payload.percent ?? prev.percent));
+            return {
+              ...prev,
+              phase: payload.phase || prev.phase,
+              stageLabel: payload.stage_label || prev.stageLabel,
+              percent: nextPct,
+              detail: payload.detail || prev.detail,
+              logLine: payload.log_line ?? prev.logLine,
+              elapsedSec:
+                typeof payload.elapsed_s === "number" ? payload.elapsed_s : prev.elapsedSec,
+              done: payload.phase === "COMPLETED" || prev.done,
+              error: payload.phase === "FAILED" ? payload.detail || "Upload gagal." : prev.error,
+            };
+          });
+        }
+        return;
+      }
+
+      if (eventName === "ota.manifest") {
+        void pollLiveRollouts();
+        return;
+      }
+
+      if (eventName === "ota.status") {
+        const rolloutId = Number(payload.rollout_id || 0);
+        if (!rolloutId) {
+          void pollLiveRollouts();
+          return;
+        }
+
+        let foundRollout = false;
+        setOverview((prev) => {
+          if (!prev) return prev;
+          const idx = prev.rollouts.findIndex((r) => r.id === rolloutId);
+          if (idx === -1) {
+            return prev;
+          }
+          foundRollout = true;
+          const nextRollouts = prev.rollouts.map((r) =>
+            r.id === rolloutId
+              ? {
+                  ...r,
+                  status: payload.status || r.status,
+                  progress_pct:
+                    typeof payload.progress_pct === "number"
+                      ? payload.progress_pct
+                      : r.progress_pct,
+                  active_partition: payload.active_partition ?? r.active_partition,
+                  transport: payload.transport || r.transport,
+                  boot_health_ok:
+                    payload.boot_health_ok !== undefined
+                      ? payload.boot_health_ok
+                      : r.boot_health_ok,
+                  error_message:
+                    payload.error_message !== undefined ? payload.error_message : r.error_message,
+                  bytes_written:
+                    payload.bytes_written !== undefined ? payload.bytes_written : r.bytes_written,
+                  bytes_total:
+                    payload.bytes_total !== undefined ? payload.bytes_total : r.bytes_total,
+                  speed_kbps:
+                    payload.speed_kbps !== undefined ? payload.speed_kbps : r.speed_kbps,
+                  phase_detail:
+                    payload.phase_detail !== undefined ? payload.phase_detail : r.phase_detail,
+                  updated_at: payload.updated_at || r.updated_at,
+                }
+              : r
+          );
+
+          const nextDevices =
+            payload.status === "COMPLETED" && payload.device_code
+              ? prev.devices.map((d) =>
+                  d.device_code === payload.device_code
+                    ? {
+                        ...d,
+                        firmware_version: payload.to_version || d.firmware_version,
+                        status: "ONLINE",
+                        transport_protocol: payload.transport || d.transport_protocol,
+                      }
+                    : d
+                )
+              : prev.devices;
+
+          return {
+            ...prev,
+            rollouts: nextRollouts,
+            devices: nextDevices,
+            stats: recalculateStatsFromRollouts(nextRollouts, prev.stats),
+          };
+        });
+
+        setLastSyncedAt(new Date().toLocaleTimeString("id-ID", { hour12: false }));
+        if (!foundRollout) {
+          void pollLiveRollouts();
+        }
+      }
+    };
+
+    window.addEventListener("bw:ota-event", handleOtaEvent);
+    return () => window.removeEventListener("bw:ota-event", handleOtaEvent);
+  }, [pollLiveRollouts]);
+
+  // Adaptive background polling untuk Riwayat & Progres Rollout (1s saat rollout aktif, 5s HTTP fallback, 12s WS idle)
+  const hasActiveRollout = (overview?.rollouts || []).some((r) =>
+    ACTIVE_ROLLOUT_STATUSES.has(r.status)
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+
+    const intervalMs = hasActiveRollout
+      ? 1000
+      : realtimeMode === "WEBSOCKET"
+      ? 12000
+      : 5000;
+
+    const timerId = window.setInterval(() => {
+      if (!document.hidden) {
+        void pollLiveRollouts();
+      }
+    }, intervalMs);
+
+    const onVisibility = () => {
+      if (!document.hidden) {
+        void pollLiveRollouts();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.clearInterval(timerId);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [hasActiveRollout, realtimeMode, pollLiveRollouts]);
+
+  // Simpan metadata form otomatis ke localStorage agar tidak pernah hilang saat gangguan WiFi
+  useEffect(() => {
+    if (isTenantMode) return;
+    writeStoredJson(OTA_DRAFT_STORAGE_KEY, {
+      version,
+      channel,
+      targetHw,
+      minPrevVersion,
+      rollbackTimeout,
+      isMandatory,
+      changelog,
+      uploadAllowedDeviceIds,
+    });
+  }, [
+    isTenantMode,
+    version,
+    channel,
+    targetHw,
+    minPrevVersion,
+    rollbackTimeout,
+    isMandatory,
+    changelog,
+    uploadAllowedDeviceIds,
+  ]);
+
+  // Monitor status online/offline browser
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  // Cleanup XHR & timers saat unmount
+  useEffect(() => {
+    return () => {
+      abortFlagRef.current = true;
+      if (uploadPollRef.current !== null) window.clearInterval(uploadPollRef.current);
+      if (uploadTimerRef.current !== null) window.clearInterval(uploadTimerRef.current);
+      if (xhrRef.current) xhrRef.current.abort();
+    };
+  }, []);
 
   const copyText = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -309,6 +685,285 @@ export function SuperAdminOtaProtocolPanel({
     }
   };
 
+  const clearUploadTrackers = () => {
+    if (uploadPollRef.current !== null) {
+      window.clearInterval(uploadPollRef.current);
+      uploadPollRef.current = null;
+    }
+    if (uploadTimerRef.current !== null) {
+      window.clearInterval(uploadTimerRef.current);
+      uploadTimerRef.current = null;
+    }
+  };
+
+  const waitWithOnlineWakeup = (ms: number): Promise<void> => {
+    return new Promise((resolve) => {
+      if (typeof window === "undefined") {
+        setTimeout(resolve, ms);
+        return;
+      }
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        window.removeEventListener("online", done);
+        resolve();
+      };
+      const timer = window.setTimeout(done, ms);
+      window.addEventListener("online", done, { once: true });
+    });
+  };
+
+  const attachBackgroundProcessingMonitor = useCallback(
+    (uploadToken: string, storedMeta: StoredUploadSession, startedAtMs: number) => {
+      activeUploadTokenRef.current = uploadToken;
+      abortFlagRef.current = false;
+      setBusyKey("upload");
+      clearUploadTrackers();
+
+      setUploadProgress((prev) =>
+        prev || {
+          active: true,
+          uploadToken,
+          phase: "COMPILING",
+          stageLabel: storedMeta.isIno
+            ? "Melanjutkan Kompilasi di Server"
+            : "Memproses Keamanan di Server",
+          percent: storedMeta.isIno ? 30 : 70,
+          uploadedBytes: storedMeta.fileSize,
+          totalBytes: storedMeta.fileSize,
+          uploadSpeedKbps: 0,
+          elapsedSec: 0,
+          detail: "Menyambung kembali ke proses kompilasi/signing di server...",
+          logLine: null,
+          isIno: storedMeta.isIno,
+          error: null,
+          done: false,
+          chunksCompleted: storedMeta.totalChunks,
+          totalChunks: storedMeta.totalChunks,
+          resumed: true,
+        }
+      );
+
+      uploadTimerRef.current = window.setInterval(() => {
+        setUploadProgress((prev) => {
+          if (!prev || !prev.active) return prev;
+          return {
+            ...prev,
+            elapsedSec: Math.round(((Date.now() - startedAtMs) / 1000) * 10) / 10,
+          };
+        });
+      }, 500);
+
+      uploadPollRef.current = window.setInterval(async () => {
+        if (abortFlagRef.current) return;
+        try {
+          const res = await fetch(
+            `/dashboard/ota/uploads/${encodeURIComponent(uploadToken)}/status`,
+            { headers: { Accept: "application/json" } }
+          );
+          if (!res.ok) {
+            if (res.status === 404) {
+              clearUploadTrackers();
+              removeStoredKey(OTA_SESSION_STORAGE_KEY);
+              setBusyKey(null);
+              activeUploadTokenRef.current = "";
+            }
+            return;
+          }
+          const json = await res.json();
+          const sess = json?.session;
+          if (!sess) return;
+
+          const p = sess.progress;
+          if (sess.status === "COMPLETED") {
+            clearUploadTrackers();
+            removeStoredKey(OTA_SESSION_STORAGE_KEY);
+            removeStoredKey(OTA_DRAFT_STORAGE_KEY);
+            setResumableSessionBanner(null);
+            activeUploadTokenRef.current = "";
+            setBusyKey(null);
+
+            if (sess.overview) syncSelectionsFromOverview(sess.overview);
+            if (sess.release?.id) setSimReleaseId(sess.release.id);
+            setVersion("");
+            setChangelog("");
+            setBinaryFile(null);
+            if (fileInputRef.current) fileInputRef.current.value = "";
+            setNotice({
+              type: "ok",
+              text: sess.message || "Firmware berhasil diproses & ditandatangani.",
+            });
+            setUploadProgress((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    active: false,
+                    phase: "COMPLETED",
+                    stageLabel: "Selesai & Siap OTA",
+                    percent: 100,
+                    detail: sess.message || "Firmware siap untuk OTA.",
+                    done: true,
+                    error: null,
+                    retrying: false,
+                    offlinePaused: false,
+                  }
+                : null
+            );
+            return;
+          }
+
+          if (sess.status === "FAILED") {
+            clearUploadTrackers();
+            removeStoredKey(OTA_SESSION_STORAGE_KEY);
+            setResumableSessionBanner(null);
+            activeUploadTokenRef.current = "";
+            setBusyKey(null);
+            const errMsg = sess.error || sess.message || "Pemrosesan firmware gagal di server.";
+            setNotice({ type: "err", text: errMsg });
+            setUploadProgress((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    active: false,
+                    phase: "FAILED",
+                    stageLabel: "Gagal",
+                    detail: errMsg,
+                    error: errMsg,
+                    retrying: false,
+                    offlinePaused: false,
+                  }
+                : null
+            );
+            return;
+          }
+
+          if (p) {
+            setUploadProgress((prev) => {
+              if (!prev) return prev;
+              const nextPct = Math.max(prev.percent, Number(p.percent ?? prev.percent));
+              return {
+                ...prev,
+                phase: p.phase || prev.phase,
+                stageLabel: p.stage_label || prev.stageLabel,
+                percent: nextPct,
+                detail: p.detail || prev.detail,
+                logLine: p.log_line ?? prev.logLine,
+                elapsedSec: typeof p.elapsed_s === "number" ? p.elapsed_s : prev.elapsedSec,
+                retrying: false,
+                offlinePaused: false,
+              };
+            });
+          }
+        } catch {
+          // WiFi terputus sementara saat server mengompilasi -> tetap tenang & tunggu sinyal kembali
+          setUploadProgress((prev) =>
+            prev && prev.active
+              ? {
+                  ...prev,
+                  offlinePaused: true,
+                  retrying: true,
+                  detail:
+                    "WiFi terputus sementara — kompilasi tetap berjalan aman di server, menyambung ulang...",
+                }
+              : prev
+          );
+        }
+      }, 700);
+    },
+    []
+  );
+
+  // Pulihkan sesi unggah / kompilasi yang tertunda setelah reload atau WiFi putus
+  useEffect(() => {
+    if (isTenantMode) return;
+    const saved = readStoredJson<StoredUploadSession>(OTA_SESSION_STORAGE_KEY);
+    if (!saved?.uploadToken) return;
+
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/dashboard/ota/uploads/${encodeURIComponent(saved.uploadToken)}/status`,
+          { headers: { Accept: "application/json" } }
+        );
+        if (!res.ok) {
+          if (res.status === 404) removeStoredKey(OTA_SESSION_STORAGE_KEY);
+          return;
+        }
+        const json = await res.json();
+        const sess = json?.session;
+        if (!sess) return;
+
+        if (sess.status === "COMPLETED") {
+          removeStoredKey(OTA_SESSION_STORAGE_KEY);
+          removeStoredKey(OTA_DRAFT_STORAGE_KEY);
+          if (sess.overview) syncSelectionsFromOverview(sess.overview);
+          if (sess.release?.id) setSimReleaseId(sess.release.id);
+          setVersion("");
+          setChangelog("");
+          setNotice({
+            type: "ok",
+            text: sess.message || "Unggahan & kompilasi sebelumnya telah selesai di server.",
+          });
+        } else if (sess.status === "PROCESSING") {
+          attachBackgroundProcessingMonitor(saved.uploadToken, saved, Date.now());
+        } else if (sess.status === "UPLOADING") {
+          setResumableSessionBanner({
+            ...saved,
+            receivedCount: Array.isArray(sess.received_chunks) ? sess.received_chunks.length : 0,
+          });
+        } else if (sess.status === "FAILED") {
+          removeStoredKey(OTA_SESSION_STORAGE_KEY);
+        }
+      } catch {
+        // biarkan sesi tersimpan untuk dicek lagi nanti
+      }
+    })();
+  }, [isTenantMode, attachBackgroundProcessingMonitor]);
+
+  const handleCancelUpload = async () => {
+    abortFlagRef.current = true;
+    clearUploadTrackers();
+    if (xhrRef.current) {
+      xhrRef.current.abort();
+      xhrRef.current = null;
+    }
+    const tok = activeUploadTokenRef.current || resumableSessionBanner?.uploadToken || "";
+    activeUploadTokenRef.current = "";
+    removeStoredKey(OTA_SESSION_STORAGE_KEY);
+    setResumableSessionBanner(null);
+    setBusyKey(null);
+    setUploadProgress((prev) =>
+      prev
+        ? {
+            ...prev,
+            active: false,
+            phase: "FAILED",
+            stageLabel: "Dibatalkan",
+            detail: "Unggah firmware dibatalkan oleh administrator.",
+            error: "Dibatalkan",
+            retrying: false,
+            offlinePaused: false,
+          }
+        : null
+    );
+
+    if (tok) {
+      try {
+        await fetch(`/dashboard/ota/uploads/${encodeURIComponent(tok)}`, {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            "X-CSRF-TOKEN": getCsrfToken(),
+          },
+        });
+      } catch {
+        // best-effort cleanup
+      }
+    }
+  };
+
   const handleUploadRelease = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busyKey === "upload") return;
@@ -323,43 +978,458 @@ export function SuperAdminOtaProtocolPanel({
       return;
     }
 
+    const isIno = binaryFile.name.toLowerCase().endsWith(".ino");
+    const chunkSize = RESUMABLE_CHUNK_SIZE;
+    const totalChunks = Math.max(1, Math.ceil(binaryFile.size / chunkSize));
+    const fileFingerprint = `${binaryFile.name}:${binaryFile.size}:${binaryFile.lastModified}`;
+
+    const savedSession = readStoredJson<StoredUploadSession>(OTA_SESSION_STORAGE_KEY);
+    const shouldResumeSame =
+      savedSession &&
+      savedSession.fileFingerprint === fileFingerprint &&
+      savedSession.totalChunks === totalChunks &&
+      savedSession.chunkSize === chunkSize;
+
+    const uploadToken = shouldResumeSame ? savedSession.uploadToken : generateUploadToken();
+    activeUploadTokenRef.current = uploadToken;
+    abortFlagRef.current = false;
+
+    const sessionRecord: StoredUploadSession = {
+      uploadToken,
+      fileName: binaryFile.name,
+      fileSize: binaryFile.size,
+      fileFingerprint,
+      totalChunks,
+      chunkSize,
+      phase: "UPLOADING",
+      isIno,
+    };
+    writeStoredJson(OTA_SESSION_STORAGE_KEY, sessionRecord);
+    setResumableSessionBanner(null);
+
     setBusyKey("upload");
     setNotice(null);
+    clearUploadTrackers();
+
+    const startedAtMs = Date.now();
+    const uploadMaxPct = isIno ? 15 : 60;
+
+    setUploadProgress({
+      active: true,
+      uploadToken,
+      phase: "UPLOADING",
+      stageLabel: shouldResumeSame ? "Melanjutkan Unggah File" : "Menyiapkan Sesi Tahan Putus",
+      percent: 2,
+      uploadedBytes: 0,
+      totalBytes: binaryFile.size,
+      uploadSpeedKbps: 0,
+      elapsedSec: 0,
+      detail: `Menginisialisasi sesi unggah ${binaryFile.name} (${totalChunks} chunk × 512 KB)...`,
+      logLine: null,
+      isIno,
+      error: null,
+      done: false,
+      retrying: false,
+      retryCount: 0,
+      offlinePaused: false,
+      chunksCompleted: 0,
+      totalChunks,
+      resumed: Boolean(shouldResumeSame),
+    });
+
+    uploadTimerRef.current = window.setInterval(() => {
+      setUploadProgress((prev) => {
+        if (!prev || !prev.active) return prev;
+        return {
+          ...prev,
+          elapsedSec: Math.round(((Date.now() - startedAtMs) / 1000) * 10) / 10,
+        };
+      });
+    }, 500);
 
     try {
-      const fd = new FormData();
-      fd.append("version", version.trim());
-      fd.append("channel", channel);
-      fd.append("target_hardware", targetHw.trim());
-      if (minPrevVersion.trim()) fd.append("min_previous_version", minPrevVersion.trim());
-      fd.append("rollback_timeout_s", String(rollbackTimeout));
-      fd.append("is_mandatory", isMandatory ? "1" : "0");
-      if (changelog.trim()) fd.append("changelog", changelog.trim());
-      uploadAllowedDeviceIds.forEach((id) => fd.append("allowed_device_ids[]", String(id)));
-      fd.append("firmware_file", binaryFile);
+      // 1. Init / Resume session di server (retry otomatis jika jaringan lambat/terputus)
+      let initJson: any = null;
+      for (let attempt = 1; attempt <= 15; attempt++) {
+        if (abortFlagRef.current) throw new Error("__ABORTED__");
+        try {
+          const res = await fetch("/dashboard/ota/uploads/init", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              "X-CSRF-TOKEN": getCsrfToken(),
+            },
+            body: JSON.stringify({
+              upload_token: uploadToken,
+              version: version.trim(),
+              channel,
+              target_hardware: targetHw.trim(),
+              min_previous_version: minPrevVersion.trim() || null,
+              rollback_timeout_s: rollbackTimeout,
+              is_mandatory: isMandatory,
+              changelog: changelog.trim() || null,
+              allowed_device_ids: uploadAllowedDeviceIds,
+              file_name: binaryFile.name,
+              file_size: binaryFile.size,
+              chunk_size: chunkSize,
+              total_chunks: totalChunks,
+              file_fingerprint: fileFingerprint,
+            }),
+          });
+          const parsed = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+              throw new Error(parsed?.message || "Validasi metadata firmware ditolak server.");
+            }
+            throw new Error(`__RETRY__:${parsed?.message || `HTTP ${res.status}`}`);
+          }
+          initJson = parsed;
+          break;
+        } catch (err: any) {
+          if (err?.message && !String(err.message).startsWith("__RETRY__:") && err.name !== "TypeError") {
+            throw err;
+          }
+          const delayMs = Math.min(10000, 1000 * Math.pow(2, Math.min(4, attempt - 1)));
+          setUploadProgress((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  retrying: true,
+                  retryCount: attempt,
+                  offlinePaused: !navigator.onLine,
+                  detail: `WiFi lambat/terputus saat inisialisasi — mencoba ulang #${attempt}...`,
+                }
+              : prev
+          );
+          await waitWithOnlineWakeup(delayMs);
+        }
+      }
 
-      const res = await fetch("/dashboard/ota/releases", {
+      if (!initJson) {
+        throw new Error("Gagal menghubungi server setelah beberapa kali percobaan.");
+      }
+
+      if (initJson.status === "COMPLETED" || initJson.status === "PROCESSING") {
+        attachBackgroundProcessingMonitor(uploadToken, sessionRecord, startedAtMs);
+        return;
+      }
+
+      const missingChunks: number[] = Array.isArray(initJson.missing_chunks)
+        ? initJson.missing_chunks
+        : Array.from({ length: totalChunks }, (_, i) => i);
+      const alreadyDoneCount = totalChunks - missingChunks.length;
+      let baseUploadedBytes = alreadyDoneCount * chunkSize;
+
+      // 2. Unggah tiap chunk yang belum ada di server dengan SHA-256 + auto-retry tak hilang data
+      for (let i = 0; i < missingChunks.length; i++) {
+        if (abortFlagRef.current) throw new Error("__ABORTED__");
+        const chunkIndex = missingChunks[i];
+        const start = chunkIndex * chunkSize;
+        const end = Math.min(binaryFile.size, start + chunkSize);
+        const blob = binaryFile.slice(start, end);
+        const chunkSha = await computeBlobSha256Hex(blob);
+
+        let chunkUploaded = false;
+        for (let attempt = 1; attempt <= 30 && !chunkUploaded; attempt++) {
+          if (abortFlagRef.current) throw new Error("__ABORTED__");
+
+          if (typeof navigator !== "undefined" && !navigator.onLine) {
+            setUploadProgress((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    retrying: true,
+                    offlinePaused: true,
+                    retryCount: attempt,
+                    detail: `Koneksi WiFi terputus — bertahan aman di chunk ${chunkIndex + 1}/${totalChunks}, menunggu sinyal kembali...`,
+                  }
+                : prev
+            );
+            await waitWithOnlineWakeup(2000);
+          }
+
+          try {
+            const fd = new FormData();
+            fd.append("chunk_index", String(chunkIndex));
+            if (chunkSha) fd.append("chunk_sha256", chunkSha);
+            fd.append("chunk", blob, `${binaryFile.name}.part${chunkIndex}`);
+
+            const chunkRes = await new Promise<{ ok: boolean; status: number; json: any }>(
+              (resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhrRef.current = xhr;
+                xhr.open(
+                  "POST",
+                  `/dashboard/ota/uploads/${encodeURIComponent(uploadToken)}/chunk`,
+                  true
+                );
+                xhr.timeout = 45000;
+                xhr.setRequestHeader("Accept", "application/json");
+                xhr.setRequestHeader("X-CSRF-TOKEN", getCsrfToken());
+
+                xhr.upload.onprogress = (ev) => {
+                  if (!ev.lengthComputable) return;
+                  const totalSent = Math.min(binaryFile.size, baseUploadedBytes + ev.loaded);
+                  const ratio = binaryFile.size > 0 ? totalSent / binaryFile.size : 1;
+                  const elapsedS = Math.max(0.1, (Date.now() - startedAtMs) / 1000);
+                  const speedKbps = Math.round((totalSent / 1024 / elapsedS) * 10) / 10;
+                  const mappedPct = Math.max(
+                    2,
+                    Math.min(uploadMaxPct, Math.round(ratio * uploadMaxPct))
+                  );
+                  const doneCount = alreadyDoneCount + i;
+
+                  setUploadProgress((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          phase: "UPLOADING",
+                          stageLabel: `Mengunggah Bagian ${doneCount + 1}/${totalChunks}`,
+                          percent: Math.max(prev.percent, mappedPct),
+                          uploadedBytes: totalSent,
+                          totalBytes: binaryFile.size,
+                          uploadSpeedKbps: speedKbps,
+                          retrying: false,
+                          offlinePaused: false,
+                          chunksCompleted: doneCount,
+                          totalChunks,
+                          detail: `Mengunggah chunk ${doneCount + 1}/${totalChunks} · ${formatBytesShort(
+                            totalSent
+                          )} / ${formatBytesShort(binaryFile.size)} (${speedKbps} KB/s)...`,
+                        }
+                      : prev
+                  );
+                };
+
+                xhr.onload = () => {
+                  let parsed: any = {};
+                  try {
+                    parsed = JSON.parse(xhr.responseText || "{}");
+                  } catch {
+                    parsed = {};
+                  }
+                  resolve({
+                    ok: xhr.status >= 200 && xhr.status < 300,
+                    status: xhr.status,
+                    json: parsed,
+                  });
+                };
+
+                xhr.onerror = () => reject(new Error("__NET_ERR__"));
+                xhr.ontimeout = () => reject(new Error("__NET_TIMEOUT__"));
+                xhr.onabort = () => reject(new Error("__ABORTED__"));
+                xhr.send(fd);
+              }
+            );
+
+            xhrRef.current = null;
+
+            if (chunkRes.ok) {
+              chunkUploaded = true;
+              baseUploadedBytes = Math.min(binaryFile.size, baseUploadedBytes + (end - start));
+              const completedNow = alreadyDoneCount + i + 1;
+              writeStoredJson(OTA_SESSION_STORAGE_KEY, {
+                ...sessionRecord,
+                receivedCount: completedNow,
+              });
+              setUploadProgress((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      chunksCompleted: completedNow,
+                      retrying: false,
+                      offlinePaused: false,
+                    }
+                  : prev
+              );
+            } else if (
+              chunkRes.status >= 400 &&
+              chunkRes.status < 500 &&
+              chunkRes.status !== 408 &&
+              chunkRes.status !== 429 &&
+              chunkRes.json?.error !== "CHUNK_CHECKSUM_MISMATCH"
+            ) {
+              throw new Error(chunkRes.json?.message || `Chunk #${chunkIndex} ditolak server.`);
+            } else {
+              throw new Error(`__RETRY__:${chunkRes.json?.message || `HTTP ${chunkRes.status}`}`);
+            }
+          } catch (err: any) {
+            xhrRef.current = null;
+            if (err?.message === "__ABORTED__" || abortFlagRef.current) {
+              throw new Error("__ABORTED__");
+            }
+            if (
+              err?.message &&
+              !String(err.message).startsWith("__NET_") &&
+              !String(err.message).startsWith("__RETRY__:")
+            ) {
+              throw err;
+            }
+
+            const delayMs = Math.min(10000, 1000 * Math.pow(2, Math.min(4, attempt - 1)));
+            setUploadProgress((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    retrying: true,
+                    retryCount: attempt,
+                    offlinePaused: typeof navigator !== "undefined" ? !navigator.onLine : false,
+                    detail: `WiFi lambat/terputus — bertahan di chunk ${chunkIndex + 1}/${totalChunks}, mencoba ulang otomatis #${attempt}...`,
+                  }
+                : prev
+            );
+            await waitWithOnlineWakeup(delayMs);
+          }
+        }
+
+        if (!chunkUploaded) {
+          throw new Error(`Gagal mengunggah chunk #${chunkIndex + 1} setelah 30 kali percobaan.`);
+        }
+      }
+
+      // 3. Finalisasi sesi di server (spawns detached compile/scan; tahan putus WiFi)
+      let finResult: { status: number; json: any } | null = null;
+      for (let attempt = 1; attempt <= 15; attempt++) {
+        if (abortFlagRef.current) throw new Error("__ABORTED__");
+        try {
+          const res = await fetch(
+            `/dashboard/ota/uploads/${encodeURIComponent(uploadToken)}/finalize`,
+            {
+              method: "POST",
+              headers: {
+                Accept: "application/json",
+                "X-CSRF-TOKEN": getCsrfToken(),
+              },
+            }
+          );
+          const parsed = await res.json().catch(() => ({}));
+          if (res.ok || res.status === 202) {
+            finResult = { status: res.status, json: parsed };
+            break;
+          }
+          if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+            throw new Error(parsed?.message || "Finalisasi unggahan firmware ditolak server.");
+          }
+          throw new Error(`__RETRY__:${parsed?.message || `HTTP ${res.status}`}`);
+        } catch (err: any) {
+          if (err?.message && !String(err.message).startsWith("__RETRY__:") && err.name !== "TypeError") {
+            throw err;
+          }
+          const delayMs = Math.min(10000, 1000 * Math.pow(2, Math.min(4, attempt - 1)));
+          setUploadProgress((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  retrying: true,
+                  retryCount: attempt,
+                  detail: `Menunggu koneksi stabil untuk memicu kompilasi server (percobaan #${attempt})...`,
+                }
+              : prev
+          );
+          await waitWithOnlineWakeup(delayMs);
+        }
+      }
+
+      if (!finResult) {
+        throw new Error("Gagal memicu finalisasi di server.");
+      }
+
+      if (finResult.status === 202 && finResult.json?.processing) {
+        writeStoredJson(OTA_SESSION_STORAGE_KEY, {
+          ...sessionRecord,
+          phase: "PROCESSING",
+          receivedCount: totalChunks,
+        });
+        attachBackgroundProcessingMonitor(uploadToken, sessionRecord, startedAtMs);
+        return;
+      }
+
+      // Selesai sinkron (misal pada environment cepat atau test)
+      clearUploadTrackers();
+      removeStoredKey(OTA_SESSION_STORAGE_KEY);
+      removeStoredKey(OTA_DRAFT_STORAGE_KEY);
+      activeUploadTokenRef.current = "";
+      setBusyKey(null);
+
+      if (finResult.json.overview) syncSelectionsFromOverview(finResult.json.overview);
+      if (finResult.json.release?.id) setSimReleaseId(finResult.json.release.id);
+      setVersion("");
+      setChangelog("");
+      setBinaryFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setNotice({ type: "ok", text: finResult.json.message });
+      setUploadProgress((prev) =>
+        prev
+          ? {
+              ...prev,
+              active: false,
+              phase: "COMPLETED",
+              stageLabel: "Selesai & Siap OTA",
+              percent: 100,
+              detail: finResult.json.message || "Firmware berhasil diproses & ditandatangani.",
+              done: true,
+              error: null,
+              retrying: false,
+              offlinePaused: false,
+            }
+          : prev
+      );
+    } catch (err: any) {
+      clearUploadTrackers();
+      xhrRef.current = null;
+      setBusyKey(null);
+      if (err?.message !== "__ABORTED__" && !abortFlagRef.current) {
+        const msg = err?.message || "Kesalahan jaringan saat mengunggah firmware.";
+        setNotice({ type: "err", text: msg });
+        setUploadProgress((prev) =>
+          prev
+            ? {
+                ...prev,
+                active: false,
+                phase: "FAILED",
+                stageLabel: "Gagal",
+                detail: msg,
+                error: msg,
+                retrying: false,
+                offlinePaused: false,
+              }
+            : prev
+        );
+      }
+    }
+  };
+
+  const handleCancelRollout = async (ro: FirmwareRolloutItem) => {
+    setBusyKey(`cancel-ro-${ro.id}`);
+    setNotice(null);
+    try {
+      const res = await fetch(`/dashboard/ota/rollouts/${ro.id}/cancel`, {
         method: "POST",
         headers: {
           Accept: "application/json",
           "X-CSRF-TOKEN": getCsrfToken(),
         },
-        body: fd,
       });
-
       const json = await res.json();
       if (!res.ok) {
-        setNotice({ type: "err", text: json?.message || "Gagal mengunggah rilis firmware." });
+        setNotice({ type: "err", text: json?.message || "Gagal membatalkan rollout." });
       } else {
-        if (json.overview) syncSelectionsFromOverview(json.overview);
-        if (json.release?.id) setSimReleaseId(json.release.id);
-        setVersion("");
-        setChangelog("");
-        setBinaryFile(null);
+        if (json.live) {
+          setOverview((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  rollouts: json.live.rollouts || prev.rollouts,
+                  stats: json.live.stats || prev.stats,
+                }
+              : prev
+          );
+        }
         setNotice({ type: "ok", text: json.message });
       }
     } catch (err: any) {
-      setNotice({ type: "err", text: err?.message || "Kesalahan jaringan saat mengunggah binary." });
+      setNotice({ type: "err", text: err?.message || "Kesalahan jaringan saat membatalkan rollout." });
     } finally {
       setBusyKey(null);
     }
@@ -473,30 +1543,43 @@ export function SuperAdminOtaProtocolPanel({
     setBusyKey(`rollout-${release.id}-${device.id}`);
     setNotice(null);
     try {
-      const res = await fetch("/dashboard/ota/rollout", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-CSRF-TOKEN": getCsrfToken(),
-        },
-        body: JSON.stringify({
-          release_id: release.id,
-          device_ids: [device.id],
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setNotice({ type: "err", text: json?.message || "Rollout ditolak oleh validasi kompatibilitas." });
-      } else {
-        if (json.overview) syncSelectionsFromOverview(json.overview);
-        setNotice({
-          type: "ok",
-          text: `Rollout ${release.version} berhasil dikirim khusus ke ${device.device_code} (${device.pond_name}).`,
-        });
+      let lastErr = "Kesalahan jaringan saat menjadwalkan rollout.";
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const res = await fetch("/dashboard/ota/rollout", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              "X-CSRF-TOKEN": getCsrfToken(),
+            },
+            body: JSON.stringify({
+              release_id: release.id,
+              device_ids: [device.id],
+            }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (res.ok) {
+            if (json.overview) syncSelectionsFromOverview(json.overview);
+            setNotice({
+              type: "ok",
+              text: `Rollout ${release.version} berhasil dikirim khusus ke ${device.device_code} (${device.pond_name}).`,
+            });
+            return;
+          }
+          if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+            setNotice({ type: "err", text: json?.message || "Rollout ditolak oleh validasi kompatibilitas." });
+            return;
+          }
+          lastErr = json?.message || `HTTP ${res.status}`;
+        } catch (err: any) {
+          lastErr = err?.message || "Koneksi terputus.";
+        }
+        if (attempt < 3) {
+          await waitWithOnlineWakeup(1200 * attempt);
+        }
       }
-    } catch (err: any) {
-      setNotice({ type: "err", text: err?.message || "Kesalahan jaringan." });
+      setNotice({ type: "err", text: `Gagal mengirim Push Update setelah 3 percobaan: ${lastErr}` });
     } finally {
       setBusyKey(null);
     }
@@ -697,6 +1780,7 @@ void reportOtaStatus(int rolloutId, const char* status, int pct, bool healthOk, 
 
   WiFiClientSecure client;
   client.setInsecure();
+  client.setNoDelay(true);
   HTTPClient http;
   http.setTimeout(10000);
   if (!http.begin(client, OTA_STATUS_URL)) return;
@@ -707,59 +1791,182 @@ void reportOtaStatus(int rolloutId, const char* status, int pct, bool healthOk, 
   http.end();
 }
 
-void performOtaUpdate(int rolloutId, const char* firmwareUrl, size_t expectedSize = 0, const char* toVersion = nullptr) {
-  reportOtaStatus(rolloutId, "DOWNLOADING", 10, true, nullptr, toVersion);
+void performOtaUpdate(int rolloutId, const char* firmwareUrl, size_t expectedSize = 0, const char* toVersion = nullptr, const char* expectedMd5 = nullptr) {
+  const char* nextPartLabel = "app1";
+  const esp_partition_t* nextPart = esp_ota_get_next_update_partition(NULL);
+  if (nextPart) nextPartLabel = nextPart->label;
+
+  WiFi.setSleep(false); // Maksimalkan throughput WiFi selama transfer OTA
   size_t updateSize = expectedSize > 0 ? expectedSize : UPDATE_SIZE_UNKNOWN;
   if (!Update.begin(updateSize)) {
     reportOtaStatus(rolloutId, "FAILED", 0, false, Update.errorString(), toVersion);
+    WiFi.setSleep(true);
     return;
   }
-  reportOtaStatus(rolloutId, "FLASHING", 50, true, nullptr, toVersion);
+  if (expectedMd5 && strlen(expectedMd5) == 32) {
+    Update.setMD5(expectedMd5);
+  }
 
-  const size_t CHUNK_SIZE = 65536;
-  uint8_t* chunkBuf = (uint8_t*)malloc(CHUNK_SIZE);
-  if (!chunkBuf) { Update.abort(); return; }
+  // 1 koneksi TLS Keep-Alive (reuse) + stream buffer 4 KB sejajar flash SPI
+  // Dilengkapi adaptive chunking (128 KB -> 64 KB -> 32 KB -> 16 KB) & exact byte-cursor resume saat WiFi lambat/putus
+  size_t adaptiveChunk = 131072;
+  const size_t IO_BUF_SIZE = 4096;
+  uint8_t* ioBuf = (uint8_t*)malloc(IO_BUF_SIZE);
+  if (!ioBuf) {
+    Update.abort();
+    reportOtaStatus(rolloutId, "FAILED", 0, false, "Out of heap for OTA IO buffer", toVersion);
+    WiFi.setSleep(true);
+    return;
+  }
+
+  WiFiClientSecure dlClient;
+  dlClient.setInsecure();
+  dlClient.setHandshakeTimeout(20);
+  dlClient.setNoDelay(true);
+
+  HTTPClient http;
+  http.setReuse(true);
+  http.setTimeout(30000);
 
   size_t written = 0;
   bool ok = true;
+  int totalRetryCount = 0;
+  unsigned long tStart = millis();
+
+  Serial.printf("[OTA] Mulai download %s (%lu KB) -> partisi %s\\n", toVersion ? toVersion : "-", (unsigned long)(updateSize / 1024), nextPartLabel);
+
   while (written < updateSize) {
-    size_t chunkEnd = min(written + CHUNK_SIZE - 1, updateSize - 1);
-    size_t chunkTarget = (chunkEnd - written) + 1;
-    bool chunkOk = false;
-    for (int attempt = 1; attempt <= 5 && !chunkOk; attempt++) {
-      WiFiClientSecure client; client.setInsecure();
-      HTTPClient http; http.useHTTP10(true); http.setTimeout(15000);
-      if (!http.begin(client, firmwareUrl)) { delay(800); continue; }
+    bool segmentAdvanced = false;
+
+    for (int attempt = 1; attempt <= 15 && written < updateSize && !segmentAdvanced; attempt++) {
+      // Jika WiFi putus di tengah flashing, JANGAN abort: tunggu WiFi reconnect & lanjut dari byte 'written'!
+      if (WiFi.status() != WL_CONNECTED) {
+        Serial.println("[OTA] WiFi terputus di tengah flashing — menunggu auto-reconnect...");
+        dlClient.stop();
+        WiFi.reconnect();
+        unsigned long waitStart = millis();
+        while (WiFi.status() != WL_CONNECTED && (millis() - waitStart) < 180000UL) {
+          delay(250);
+          yield();
+        }
+        if (WiFi.status() != WL_CONNECTED) {
+          break;
+        }
+        WiFi.setSleep(false);
+        totalRetryCount++;
+      }
+
+      // Hitung Range tepat dari kursor 'written' saat ini (aman meski koneksi sebelumnya putus di tengah chunk)
+      size_t reqStart = written;
+      size_t reqEnd = min(reqStart + adaptiveChunk - 1, updateSize - 1);
+      size_t reqTarget = (reqEnd - reqStart) + 1;
+
+      if (!http.begin(dlClient, firmwareUrl)) {
+        dlClient.stop();
+        totalRetryCount++;
+        delay(min(5000, 600 * attempt));
+        continue;
+      }
       http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
       http.addHeader("X-Device-Token", DEVICE_TOKEN);
+      http.addHeader("X-OTA-Rollout-Id", String(rolloutId));
+      http.addHeader("X-Active-Partition", nextPartLabel);
+      if (totalRetryCount > 0) {
+        http.addHeader("X-OTA-Retry-Count", String(totalRetryCount));
+      }
       http.addHeader("Accept-Encoding", "identity");
-      http.addHeader("Range", String("bytes=") + String((unsigned long)written) + "-" + String((unsigned long)chunkEnd));
+      http.addHeader("Range", String("bytes=") + String((unsigned long)reqStart) + "-" + String((unsigned long)reqEnd));
+
+      unsigned long segStartMs = millis();
       int code = http.GET();
-      if (code != HTTP_CODE_PARTIAL_CONTENT && code != HTTP_CODE_OK) { http.end(); delay(800); continue; }
+      if (code != HTTP_CODE_PARTIAL_CONTENT && code != HTTP_CODE_OK) {
+        http.end();
+        dlClient.stop();
+        totalRetryCount++;
+        if (adaptiveChunk > 16384) adaptiveChunk = max((size_t)16384, adaptiveChunk / 2);
+        delay(min(5000, 700 * attempt));
+        continue;
+      }
+
+      // Jika server tidak mengirim Range (HTTP 200 penuh) padahal kita sudah di offset > 0, hindari duplikasi flash
+      if (code == HTTP_CODE_OK && reqStart > 0) {
+        http.end();
+        dlClient.stop();
+        totalRetryCount++;
+        delay(500);
+        continue;
+      }
+
       WiFiClient* stream = http.getStreamPtr();
-      size_t chunkRead = 0; unsigned long lastMs = millis();
-      while (chunkRead < chunkTarget) {
+      size_t segRead = 0;
+      unsigned long lastMs = millis();
+      bool flashWriteErr = false;
+
+      while (segRead < reqTarget) {
         size_t avail = stream->available();
         if (avail > 0) {
-          int len = stream->readBytes(chunkBuf + chunkRead, min(avail, chunkTarget - chunkRead));
-          if (len > 0) { chunkRead += len; lastMs = millis(); }
+          size_t toRead = min(avail, min(IO_BUF_SIZE, reqTarget - segRead));
+          int len = stream->readBytes(ioBuf, toRead);
+          if (len > 0) {
+            if (Update.write(ioBuf, len) != (size_t)len) {
+              flashWriteErr = true;
+              break;
+            }
+            segRead += len;
+            written += len;
+            lastMs = millis();
+          }
         } else {
           if (!http.connected() && stream->available() == 0) break;
-          if (millis() - lastMs > 10000) break;
-          delay(2);
+          if (millis() - lastMs > 20000) break; // Toleransi 20s untuk WiFi sangat lambat
+          delay(1);
+          yield();
         }
       }
+
       http.end();
-      if (chunkRead == chunkTarget && Update.write(chunkBuf, chunkTarget) == chunkTarget) {
-        written += chunkTarget; chunkOk = true; delay(50);
-      } else { delay(800); }
+      if (flashWriteErr) {
+        ok = false;
+        break;
+      }
+
+      if (segRead == reqTarget) {
+        segmentAdvanced = true;
+        unsigned long segMs = max(1UL, millis() - segStartMs);
+        unsigned long segKbps = (segRead * 1000UL) / (segMs * 1024UL);
+        if (segKbps < 35 && adaptiveChunk > 16384) {
+          adaptiveChunk = max((size_t)16384, adaptiveChunk / 2);
+        } else if (segKbps > 80 && adaptiveChunk < 131072) {
+          adaptiveChunk = min((size_t)131072, adaptiveChunk * 2);
+        }
+      } else {
+        // Putus di tengah segmen: byte yang sudah masuk 'written' TETAP aman di flash!
+        // Perkecil ukuran chunk dan lanjut tepat dari byte 'written' berikutnya.
+        dlClient.stop();
+        totalRetryCount++;
+        if (adaptiveChunk > 16384) adaptiveChunk = max((size_t)16384, adaptiveChunk / 2);
+        Serial.printf("[OTA] Koneksi terputus di %lu KB — resume tepat dari offset berikutnya (chunk=%lu KB)...\\n",
+          (unsigned long)(written / 1024), (unsigned long)(adaptiveChunk / 1024));
+        delay(min(5000, 600 * attempt));
+      }
     }
-    if (!chunkOk) { ok = false; break; }
+
+    if (!ok || !segmentAdvanced) { ok = false; break; }
+
+    unsigned long elapsedMs = max(1UL, millis() - tStart);
+    unsigned long kbps = (written * 1000UL) / (elapsedMs * 1024UL);
+    int pct = (int)min((unsigned long)95, max((unsigned long)3, (unsigned long)((written * 95ULL) / updateSize)));
+    Serial.printf("[OTA] FLASHING %d%% (%lu/%lu KB) | %lu KB/s | chunk=%lu KB | part=%s\\n",
+      pct, (unsigned long)(written / 1024), (unsigned long)(updateSize / 1024), kbps, (unsigned long)(adaptiveChunk / 1024), nextPartLabel);
   }
-  free(chunkBuf);
+
+  free(ioBuf);
+  dlClient.stop();
+  WiFi.setSleep(true);
 
   if (!ok || written != updateSize || !Update.end(false) || !Update.isFinished()) {
-    reportOtaStatus(rolloutId, "FAILED", 60, false, "Incomplete firmware write", toVersion);
+    int errPct = updateSize > 0 ? (int)((written * 95ULL) / updateSize) : 0;
+    reportOtaStatus(rolloutId, "FAILED", errPct, false, Update.errorString(), toVersion);
     Update.abort();
     return;
   }
@@ -768,8 +1975,10 @@ void performOtaUpdate(int rolloutId, const char* firmwareUrl, size_t expectedSiz
   otaPrefs.putInt("pending_id", rolloutId);
   if (toVersion && strlen(toVersion) > 0) otaPrefs.putString("pending_ver", toVersion);
   otaPrefs.end();
-  reportOtaStatus(rolloutId, "REBOOTING", 95, true, nullptr, toVersion);
-  delay(500);
+
+  Serial.println("[OTA] REBOOTING (98%) -> Boot ke partisi baru...");
+  reportOtaStatus(rolloutId, "REBOOTING", 98, true, nullptr, toVersion);
+  delay(350);
   ESP.restart();
 }
 
@@ -777,7 +1986,7 @@ int consecutiveCheckFailures = 0;
 
 void checkOta() {
   if (WiFi.status() != WL_CONNECTED) return;
-  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(15);
+  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(15); client.setNoDelay(true);
   HTTPClient http; http.useHTTP10(true); http.setTimeout(15000);
   if (!http.begin(client, OTA_CHECK_URL)) return;
   http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
@@ -785,11 +1994,19 @@ void checkOta() {
   int code = http.GET();
   if (code == HTTP_CODE_OK) {
     consecutiveCheckFailures = 0;
-    StaticJsonDocument<1024> res;
+    StaticJsonDocument<1536> res;
     if (deserializeJson(res, http.getString()) == DeserializationError::Ok && (res["update_available"] | false)) {
       JsonObject m = res["manifest"].as<JsonObject>();
       const char* url = m["download_url"] | "";
-      if (strlen(url) > 0) { http.end(); performOtaUpdate(m["rollout_id"] | 0, url, m["size_bytes"] | 0, m["version"] | ""); return; }
+      if (strlen(url) > 0) {
+        int rid = m["rollout_id"] | 0;
+        size_t sz = m["size_bytes"] | 0;
+        const char* ver = m["version"] | "";
+        const char* md5 = m["md5"] | "";
+        http.end();
+        performOtaUpdate(rid, url, sz, ver, md5);
+        return;
+      }
     }
   } else if (++consecutiveCheckFailures >= 3) {
     consecutiveCheckFailures = 0;
@@ -817,7 +2034,12 @@ void setup() {
   otaPrefs.begin("ota", false);
   int pid = otaPrefs.getInt("pending_id", 0);
   String pver = otaPrefs.getString("pending_ver", "");
-  if (pid > 0) { otaPrefs.remove("pending_id"); otaPrefs.remove("pending_ver"); reportOtaStatus(pid, "COMPLETED", 100, true, nullptr, pver.c_str()); }
+  if (pid > 0) {
+    otaPrefs.remove("pending_id");
+    otaPrefs.remove("pending_ver");
+    reportOtaStatus(pid, "COMPLETED", 100, true, nullptr, pver.c_str());
+    Serial.println("[OTA] COMPLETED (100%) -> Boot health terkonfirmasi!");
+  }
   otaPrefs.end();
 
   checkOta();
@@ -835,6 +2057,66 @@ void loop() {
     else if (cmd == "OFF") { ledBlinking = false; setLed(false); }
     else if (cmd == "KEDIP" || cmd == "KEDIP2" || cmd == "BLINK") { ledBlinking = true; setLed(true); }
     else if (cmd == "CHECK") { checkOta(); }
+  }
+}`;
+
+  const esp32HybridOtaCode = `// ============================================================================
+// BANYUWENING HYBRID DUAL-OTA (WS INSTANT TRIGGER + FAST HTTP KEEP-ALIVE)
+// 1. Subscribe /ws/ota (<50ms push trigger saat admin klik Push Update)
+// 2. Tutup WS sementara sebelum download HTTP Keep-Alive 128 KB (bebas heap collision & anti-stuck!)
+// 3. Reconnect setelah reboot untuk konfirmasi COMPLETED (100%)
+// ============================================================================
+#include <WiFi.h>
+#include <WebSocketsClient.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <Update.h>
+#include <ArduinoJson.h>
+#include <Preferences.h>
+#include "esp_ota_ops.h"
+
+const char* DEVICE_CODE  = "${sampleCode}";
+const char* DEVICE_TOKEN = "${sampleToken}";
+const char* WS_HOST      = "${wsMeta.host}";
+const uint16_t WS_PORT   = ${wsMeta.port};
+const char* OTA_STATUS   = "${origin}/api/http/ota/status";
+
+WebSocketsClient wsOta;
+Preferences otaPrefs;
+volatile bool otaPending = false;
+int pendingRolloutId = 0;
+size_t pendingSize = 0;
+String pendingUrl = "", pendingVer = "", pendingMd5 = "";
+
+void onWsOtaEvent(WStype_t type, uint8_t* payload, size_t len) {
+  if (type != WStype_TEXT) return;
+  StaticJsonDocument<1536> doc;
+  if (deserializeJson(doc, payload, len) != DeserializationError::Ok) return;
+  if (String(doc["type"] | "") == "ota.manifest") {
+    JsonObject m = doc["payload"].as<JsonObject>();
+    pendingRolloutId = m["rollout_id"] | 0;
+    pendingSize = m["size_bytes"] | 0;
+    pendingUrl = m["download_url"] | "";
+    pendingVer = m["version"] | "";
+    pendingMd5 = m["md5"] | "";
+    if (pendingUrl.length() > 0) otaPending = true;
+  }
+}
+
+void setupHybridOta() {
+  String path = String("/ws/ota?token=") + DEVICE_TOKEN;
+  ${wsMeta.tls ? "wsOta.beginSSL(WS_HOST, WS_PORT, path.c_str(), \"\", \"banyuwening.ota.v1\");" : "wsOta.begin(WS_HOST, WS_PORT, path.c_str(), \"banyuwening.ota.v1\");"}
+  wsOta.onEvent(onWsOtaEvent);
+  wsOta.setReconnectInterval(5000);
+  wsOta.enableHeartbeat(25000, 5000, 2);
+}
+
+void loopHybridOta() {
+  wsOta.loop();
+  if (otaPending) {
+    otaPending = false;
+    wsOta.disconnect(); // Bebaskan RAM TLS ~45 KB sebelum HTTP Keep-Alive 128 KB!
+    // Panggil performOtaUpdate(pendingRolloutId, pendingUrl.c_str(), pendingSize, pendingVer.c_str(), pendingMd5.c_str());
   }
 }`;
 
@@ -1828,8 +3110,10 @@ curl -X POST ${origin}/api/http/ota/status \\
               File Firmware (.bin / .ino)
             </label>
             <input
+              ref={fileInputRef}
               type="file"
               accept=".bin,.ino,application/octet-stream,text/plain"
+              disabled={busyKey === "upload"}
               onChange={async (e) => {
                 const selected = e.target.files?.[0] || null;
                 if (selected) {
@@ -1919,6 +3203,158 @@ curl -X POST ${origin}/api/http/ota/status \\
           </div>
         </div>
 
+        {/* Banner Sesi Resumable Tersimpan (jika reload/putus saat unggah bertahap) */}
+        {resumableSessionBanner && busyKey !== "upload" && (
+          <div className="p-3 rounded-[6px] bg-waspada-bg/50 border border-waspada/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <strong className="text-ink">Sesi Unggah Tersimpan:</strong>{" "}
+              <span className="font-mono text-ink">{resumableSessionBanner.fileName}</span>{" "}
+              <span className="text-muted">
+                ({resumableSessionBanner.receivedCount ?? 0}/{resumableSessionBanner.totalChunks} chunk
+                tersimpan aman di server). Pilih ulang file yang sama lalu klik Unggah untuk melanjutkan otomatis tanpa mengulang dari 0%.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleCancelUpload}
+              className="h-7 px-2.5 rounded border border-line bg-surface text-[11px] font-semibold text-muted hover:text-bahaya cursor-pointer"
+            >
+              Buang Sesi
+            </button>
+          </div>
+        )}
+
+        {/* Realtime Progress Bar Unggah & Auto-Compile .ino */}
+        {uploadProgress && (
+          <div
+            className={`p-3.5 rounded-[6px] border space-y-2.5 ${
+              uploadProgress.phase === "FAILED"
+                ? "bg-bahaya-bg/60 border-bahaya/40"
+                : uploadProgress.done
+                ? "bg-aman-bg/60 border-aman/40"
+                : uploadProgress.retrying || uploadProgress.offlinePaused || !isOnline
+                ? "bg-waspada-bg/55 border-waspada/40"
+                : "bg-surface-2 border-brand/35"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {uploadProgress.active ? (
+                  <Loader2 className="w-4 h-4 text-brand animate-spin shrink-0" />
+                ) : uploadProgress.done ? (
+                  <CheckCircle2 className="w-4 h-4 text-aman shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-bahaya shrink-0" />
+                )}
+                <span className="text-xs font-semibold text-ink truncate">
+                  {uploadProgress.stageLabel}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-[10px] tnum text-muted">
+                  {uploadProgress.elapsedSec.toFixed(1)}s
+                </span>
+                {typeof uploadProgress.totalChunks === "number" && uploadProgress.totalChunks > 1 && (
+                  <span className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-[10px] tnum text-muted">
+                    Chunk {uploadProgress.chunksCompleted ?? 0}/{uploadProgress.totalChunks}
+                  </span>
+                )}
+                {(uploadProgress.retrying || uploadProgress.offlinePaused || !isOnline) && (
+                  <span className="px-1.5 py-0.5 rounded bg-waspada-bg text-waspada-text border border-waspada/30 font-mono text-[10px] font-semibold">
+                    {uploadProgress.offlinePaused || !isOnline
+                      ? "WiFi Terputus · Menunggu Sinyal"
+                      : `Auto-Retry #${uploadProgress.retryCount || 1}`}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-bold tnum text-ink">
+                  {uploadProgress.percent}%
+                </span>
+                {uploadProgress.active ? (
+                  <button
+                    type="button"
+                    onClick={handleCancelUpload}
+                    className="h-7 px-2 rounded border border-bahaya/40 bg-surface text-[11px] font-semibold text-bahaya hover:bg-bahaya/10 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Batalkan</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setUploadProgress(null)}
+                    className="text-muted hover:text-ink cursor-pointer p-0.5"
+                    title="Tutup panel progres"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="h-2 bg-surface rounded-full overflow-hidden border border-line/60">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  uploadProgress.phase === "FAILED"
+                    ? "bg-bahaya"
+                    : uploadProgress.done
+                    ? "bg-aman"
+                    : "bg-brand"
+                }`}
+                style={{ width: `${uploadProgress.percent}%` }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono">
+              {[
+                { key: "UPLOADING", label: "1. Upload" },
+                { key: "SECURITY_SCAN", label: "2. Keamanan" },
+                ...(uploadProgress.isIno ? [{ key: "COMPILING", label: "3. Compile .ino" }] : []),
+                { key: "SIGNING", label: uploadProgress.isIno ? "4. Sign HMAC" : "3. Sign HMAC" },
+              ].map((step, idx, arr) => {
+                const order = arr.map((a) => a.key);
+                const curIdx =
+                  uploadProgress.phase === "COMPLETED"
+                    ? order.length
+                    : order.indexOf(uploadProgress.phase);
+                const isDoneStep = curIdx > idx || uploadProgress.done;
+                const isCurStep = curIdx === idx && uploadProgress.active;
+                return (
+                  <span
+                    key={step.key}
+                    className={`px-2 py-0.5 rounded border ${
+                      isDoneStep
+                        ? "bg-aman-bg text-aman-text border-aman/30 font-semibold"
+                        : isCurStep
+                        ? "bg-brand/15 text-brand border-brand/40 font-semibold"
+                        : "bg-surface text-muted border-line"
+                    }`}
+                  >
+                    {isDoneStep ? "✓ " : ""}
+                    {step.label}
+                  </span>
+                );
+              })}
+              {uploadProgress.totalBytes > 0 && (
+                <span className="ml-auto text-muted tnum">
+                  {formatBytesShort(uploadProgress.uploadedBytes)} /{" "}
+                  {formatBytesShort(uploadProgress.totalBytes)}
+                  {uploadProgress.uploadSpeedKbps > 0
+                    ? ` · ${uploadProgress.uploadSpeedKbps} KB/s`
+                    : ""}
+                </span>
+              )}
+            </div>
+
+            <div className="text-[11px] text-ink">{uploadProgress.detail}</div>
+            {uploadProgress.logLine && (
+              <div className="px-2.5 py-1.5 rounded bg-surface border border-line font-mono text-[10.5px] text-muted truncate">
+                {uploadProgress.logLine}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <label className="inline-flex items-center gap-2 text-xs text-ink cursor-pointer">
             <input
@@ -1934,8 +3370,16 @@ curl -X POST ${origin}/api/http/ota/status \\
             disabled={busyKey === "upload"}
             className="min-h-[40px] px-4 bg-brand text-brand-ink rounded-[6px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            <Upload className="w-3.5 h-3.5" />
-            <span>{busyKey === "upload" ? "Mengunggah..." : "Unggah & Sign Firmware"}</span>
+            {busyKey === "upload" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Upload className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {busyKey === "upload"
+                ? `${uploadProgress?.stageLabel || "Memproses"} (${uploadProgress?.percent ?? 0}%)`
+                : "Unggah & Sign Firmware"}
+            </span>
           </button>
         </div>
       </form>
@@ -2074,11 +3518,40 @@ curl -X POST ${origin}/api/http/ota/status \\
 
       {/* Tabel Riwayat Rollout Perangkat */}
       <div className="bg-surface border border-line rounded-[6px] overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-ink">
-            Riwayat &amp; Progres Rollout Dual-OTA Perangkat
-          </h3>
-          <span className="text-[11px] text-muted">WS /ws/ota, HTTP Fallback &amp; Simulator</span>
+        <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h3 className="text-sm font-semibold text-ink">
+              Riwayat &amp; Progres Rollout Dual-OTA Perangkat
+            </h3>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] font-mono text-[10px] font-semibold border ${
+                realtimeMode === "WEBSOCKET"
+                  ? "bg-aman-bg text-aman-text border-aman/30"
+                  : "bg-brand/10 text-brand border-brand/25"
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  realtimeMode === "WEBSOCKET" || hasActiveRollout
+                    ? "bg-aman animate-pulse"
+                    : "bg-brand"
+                }`}
+              />
+              <span>
+                {realtimeMode === "WEBSOCKET"
+                  ? hasActiveRollout
+                    ? "LIVE · WS + Sync 1s"
+                    : "LIVE · WS /ws/ota"
+                  : hasActiveRollout
+                  ? "LIVE · Auto-Sync 1s"
+                  : "Auto-Sync 5s"}
+              </span>
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-muted">
+            {lastSyncedAt && <span className="font-mono tnum">Sinkron {lastSyncedAt}</span>}
+            <span>WS /ws/ota, HTTP Keep-Alive &amp; Simulator</span>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -2093,8 +3566,11 @@ curl -X POST ${origin}/api/http/ota/status \\
             </thead>
             <tbody className="divide-y divide-line">
               {rollouts.map((ro) => {
-                const isBad = ro.status === "ROLLED_BACK" || ro.status === "FAILED";
+                const isBad = ro.status === "ROLLED_BACK" || ro.status === "FAILED" || ro.status === "CANCELLED";
                 const isDone = ro.status === "COMPLETED";
+                const isActiveRo = ACTIVE_ROLLOUT_STATUSES.has(ro.status);
+                const hasLiveBytes =
+                  typeof ro.bytes_total === "number" && ro.bytes_total > 0;
                 return (
                   <tr key={ro.id} className="hover:bg-surface-2/40">
                     <td className="px-4 py-3">
@@ -2108,30 +3584,58 @@ curl -X POST ${origin}/api/http/ota/status \\
                       <div>Partisi: {ro.active_partition || "-"}</div>
                       <div>Transport: {ro.transport}</div>
                     </td>
-                    <td className="px-4 py-3 min-w-[120px]">
-                      <div className="text-[11px] tnum mb-1">{ro.progress_pct}%</div>
+                    <td className="px-4 py-3 min-w-[165px]">
+                      <div className="flex items-center justify-between gap-2 text-[11px] tnum mb-1">
+                        <span className="font-semibold text-ink">{ro.progress_pct}%</span>
+                        {hasLiveBytes && (
+                          <span className="font-mono text-[10px] text-muted">
+                            {Math.round((ro.bytes_written || 0) / 1024)} /{" "}
+                            {Math.round((ro.bytes_total || 0) / 1024)} KB
+                            {ro.speed_kbps ? ` · ${ro.speed_kbps} KB/s` : ""}
+                          </span>
+                        )}
+                      </div>
                       <div className="h-1.5 bg-surface-2 rounded-full overflow-hidden">
                         <div
-                          className={`h-full transition-all ${
+                          className={`h-full transition-all duration-300 ${
                             isBad ? "bg-bahaya" : isDone ? "bg-aman" : "bg-brand"
                           }`}
                           style={{ width: `${ro.progress_pct}%` }}
                         />
                       </div>
+                      {ro.phase_detail && isActiveRo && (
+                        <div className="text-[10px] text-muted mt-1 truncate max-w-[220px]" title={ro.phase_detail}>
+                          {ro.phase_detail}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] font-mono text-[10px] font-semibold ${
-                          isDone
-                            ? "bg-aman-bg text-aman-text"
-                            : isBad
-                            ? "bg-bahaya-bg text-bahaya-text"
-                            : "bg-waspada-bg text-waspada-text"
-                        }`}
-                      >
-                        {isBad && <AlertTriangle className="w-3 h-3" />}
-                        {ro.status}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] font-mono text-[10px] font-semibold ${
+                            isDone
+                              ? "bg-aman-bg text-aman-text"
+                              : isBad
+                              ? "bg-bahaya-bg text-bahaya-text"
+                              : "bg-waspada-bg text-waspada-text"
+                          }`}
+                        >
+                          {isBad && <AlertTriangle className="w-3 h-3" />}
+                          {isActiveRo && <Loader2 className="w-3 h-3 animate-spin" />}
+                          {ro.status}
+                        </span>
+                        {isActiveRo && (
+                          <button
+                            type="button"
+                            disabled={busyKey === `cancel-ro-${ro.id}`}
+                            onClick={() => handleCancelRollout(ro)}
+                            className="px-1.5 py-0.5 rounded border border-line bg-surface-2 hover:border-bahaya/40 hover:text-bahaya text-[10px] font-semibold text-muted cursor-pointer disabled:opacity-40"
+                            title="Batalkan rollout yang macet atau sedang antri"
+                          >
+                            {busyKey === `cancel-ro-${ro.id}` ? "..." : "Batalkan"}
+                          </button>
+                        )}
+                      </div>
                       {ro.error_message && (
                         <div className="text-[11px] text-bahaya-text mt-1">{ro.error_message}</div>
                       )}
@@ -2168,7 +3672,16 @@ curl -X POST ${origin}/api/http/ota/status \\
                 snippetTab === "esp32" ? "bg-brand text-brand-ink" : "bg-surface-2 text-muted"
               }`}
             >
-              ESP32 C++ (Dual-OTA)
+              ESP32 Optimal (HTTP Keep-Alive 128KB)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSnippetTab("esp32_hybrid")}
+              className={`min-h-[36px] px-3 py-1 rounded-[4px] text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                snippetTab === "esp32_hybrid" ? "bg-brand text-brand-ink" : "bg-surface-2 text-muted"
+              }`}
+            >
+              ESP32 Hybrid (WS Instant + Fast HTTP)
             </button>
             <button
               type="button"
@@ -2194,6 +3707,8 @@ curl -X POST ${origin}/api/http/ota/status \\
                 copyText(
                   snippetTab === "esp32"
                     ? esp32OtaCode
+                    : snippetTab === "esp32_hybrid"
+                    ? esp32HybridOtaCode
                     : snippetTab === "cirkit"
                     ? cirkitSimulationCode
                     : curlOtaCode,
@@ -2215,6 +3730,8 @@ curl -X POST ${origin}/api/http/ota/status \\
         <pre className="p-4 bg-surface-2 border border-line rounded-[6px] text-[11.5px] font-mono text-ink overflow-x-auto leading-relaxed">
           {snippetTab === "esp32"
             ? esp32OtaCode
+            : snippetTab === "esp32_hybrid"
+            ? esp32HybridOtaCode
             : snippetTab === "cirkit"
             ? cirkitSimulationCode
             : curlOtaCode}
@@ -2222,37 +3739,41 @@ curl -X POST ${origin}/api/http/ota/status \\
 
         <div className="mt-4 p-4 bg-surface-2 border border-line rounded-[6px] space-y-2">
           <p className="text-xs font-semibold text-ink">
-            Catatan Perbaikan &amp; Checklist Dual-OTA ESP32 (HTTP Mode — Verified Production)
+            Catatan Optimasi &amp; Checklist Dual-OTA ESP32 (Keep-Alive 128 KB + Hybrid WS)
           </p>
           <ul className="text-[11.5px] text-muted space-y-1 list-disc pl-4 leading-relaxed">
             <li>
-              <strong className="text-ink">Protokol HTTP Murni (Hemat ~45 KB RAM):</strong> Polling{" "}
-              <code>GET /api/http/ota/check</code> tiap 10s, unduh binary via{" "}
-              <code>GET /api/http/ota/download/&#123;version&#125;</code>, dan lapor progres via{" "}
-              <code>POST /api/http/ota/status</code> dengan header <code>Authorization</code> &amp; <code>X-Device-Token</code>.
+              <strong className="text-ink">Unggah Resumable 512 KB + Kompilasi Latar Belakang:</strong> Metadata form
+              disimpan di <code>localStorage</code>, file dipecah per chunk 512 KB dengan verifikasi{" "}
+              <code>SHA-256</code> &amp; auto-retry saat WiFi lambat/terputus, serta kompilasi <code>.ino</code>{" "}
+              dijalankan terpisah di server agar tidak pernah hilang atau terputus.
             </li>
             <li>
-              <strong className="text-ink">Range 64 KB + HTTP/1.0 Anti-Chunked:</strong> Memakai{" "}
-              <code>http.useHTTP10(true)</code> + <code>Range: bytes=start-end</code> dalam buffer RAM 64 KB (retry 5x) agar tidak terkena header{" "}
-              <code>Transfer-Encoding: chunked</code> (<code>Update.write failed at 0</code>) maupun putus koneksi di tengah stream Cloudflare.
+              <strong className="text-ink">ESP32 Adaptive Chunk &amp; Exact Byte-Cursor Resume:</strong> Memakai{" "}
+              <code>http.setReuse(true)</code>, chunk adaptif (<code>128 KB -&gt; 16 KB</code>), jeda auto-reconnect
+              WiFi hingga 180s di tengah flashing tanpa <code>Update.abort()</code>, dan pemulihan persis di byte{" "}
+              <code>written</code> terakhir + header <code>X-OTA-Retry-Count</code>.
             </li>
             <li>
-              <strong className="text-ink">Auto-Compile .ino -&gt; .bin Server:</strong> Memakai{" "}
-              <code>arduino-cli</code> + core <code>esp32:esp32</code> di <code>/opt/arduino</code> agar menghasilkan binary ELF ESP32 asli (~1.1 MB).
+              <strong className="text-ink">Progres Realtime Selaras Arduino IDE:</strong> Setiap segmen Range{" "}
+              mengirim header <code>X-OTA-Rollout-Id</code> &amp; <code>X-Active-Partition</code> sehingga server
+              menghitung persentase byte-exact (<code>3%..95%</code>) &amp; kecepatan KB/s secara sinkron tanpa extra POST di tengah flashing.
             </li>
             <li>
-              <strong className="text-ink">Partition Scheme Wajib OTA:</strong> Pilih{" "}
-              <code>ESP32 Dev Module</code> -&gt; <code>Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)</code> agar partisi bergantian <code>app0</code> &lt;-&gt; <code>app1</code> aktif.
+              <strong className="text-ink">Mode Hybrid (WS Trigger + Fast HTTP):</strong> Kanal <code>/ws/ota</code>{" "}
+              dipakai untuk notifikasi instan (&lt;50ms) dengan anti-echo &amp; write-queue non-blocking, lalu diputus sesaat
+              sebelum download HTTP agar tidak terjadi heap collision atau penumpukan frame WebSocket.
             </li>
             <li>
-              <strong className="text-ink">Auto-Recovery checkOta HTTP -1:</strong>{" "}
-              <code>client.setHandshakeTimeout(15)</code> + <code>http.useHTTP10(true)</code>, dan otomatis{" "}
-              <code>WiFi.reconnect()</code> jika <code>checkOta</code> gagal 3x berturut-turut.
+              <strong className="text-ink">Auto-Compile .ino -&gt; .bin Ber-Cache Persisten:</strong>{" "}
+              <code>arduino-cli</code> memakai <code>--build-cache-path</code> + <code>PartitionScheme=min_spiffs</code>{" "}
+              sehingga kompilasi ulang jauh lebih cepat sekaligus memancarkan progres kompilasi realtime ke UI.
             </li>
             <li>
-              <strong className="text-ink">Anti Ping-Pong Downgrade &amp; Konfirmasi Reboot:</strong>{" "}
-              <code>checkForDevice()</code> hanya memilih rilis aktif paling baru (tidak fallback ke versi lama), dan{" "}
-              <code>Preferences</code> mengirim <code>COMPLETED (100%)</code> setelah <code>esp_ota_mark_app_valid_cancel_rollback()</code> sukses.
+              <strong className="text-ink">Verifikasi MD5 Hardware &amp; Anti Ping-Pong:</strong>{" "}
+              <code>Update.setMD5()</code> memverifikasi integritas flash sebelum reboot, dan{" "}
+              <code>Preferences</code> mengirim <code>COMPLETED (100%)</code> setelah{" "}
+              <code>esp_ota_mark_app_valid_cancel_rollback()</code> sukses.
             </li>
           </ul>
         </div>

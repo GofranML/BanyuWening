@@ -9,13 +9,18 @@ use App\Services\RealtimeBroadcaster;
 use App\Services\TelemetryIngestionService;
 use App\Services\WebSocketProtocol;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class WebSocketServeCommand extends Command
 {
     private const MAX_CLIENTS = 256;
     private const MAX_BUFFER_BYTES = 262144;
+    private const MAX_WRITE_BUFFER_BYTES = 524288;
     private const HANDSHAKE_TIMEOUT_SEC = 10;
+    private const PING_INTERVAL_SEC = 25;
+    private const CLIENT_IDLE_TIMEOUT_SEC = 90;
 
     protected $signature = 'ws:serve {--host= : Host bind (default dari config services.realtime.ws_host)} {--port= : Port bind (default dari config services.realtime.ws_port)}';
     protected $description = 'Menjalankan server WebSocket multi-protokol BanyuWening (telemetry, control, alerts, heartbeat, stream)';
@@ -58,22 +63,38 @@ class WebSocketServeCommand extends Command
         $this->line('      - /ws/ota        [banyuwening.ota.v1]        (Device token)');
         $this->line('      - /ws/stream     [banyuwening.dashboard.v1]  (Dashboard ticket)');
 
+        $lastSweepAt = time();
+
         while (true) {
             $read = [$server];
+            $write = [];
             foreach ($this->clients as $client) {
                 $read[] = $client['socket'];
+                if (($client['write_buffer'] ?? '') !== '') {
+                    $write[] = $client['socket'];
+                }
             }
 
-            $write = null;
+            $writeArg = empty($write) ? null : $write;
             $except = null;
 
-            $changed = @stream_select($read, $write, $except, 0, 50000); // 50ms tick
+            $changed = @stream_select($read, $writeArg, $except, 0, 20000); // 20ms tick
             if ($changed === false) {
-                usleep(50000);
+                usleep(20000);
                 continue;
             }
 
             if ($changed > 0) {
+                // Drain non-blocking write queue for sockets ready to write
+                if (is_array($writeArg)) {
+                    foreach ($writeArg as $wSock) {
+                        $wid = (int) $wSock;
+                        if (isset($this->clients[$wid])) {
+                            $this->flushWriteBuffer($wid);
+                        }
+                    }
+                }
+
                 // Terima koneksi masuk baru
                 if (in_array($server, $read, true)) {
                     $conn = @stream_socket_accept($server, 0);
@@ -88,12 +109,14 @@ class WebSocketServeCommand extends Command
                             @fclose($conn);
                         } else {
                             stream_set_blocking($conn, false);
+                            $nowInit = time();
                             $id = (int) $conn;
                             $this->clients[$id] = [
                                 'id' => $id,
                                 'socket' => $conn,
                                 'handshaked' => false,
                                 'buffer' => '',
+                                'write_buffer' => '',
                                 'role' => null, // 'device' | 'dashboard'
                                 'is_admin' => false,
                                 'allowed_devices' => [],
@@ -101,7 +124,9 @@ class WebSocketServeCommand extends Command
                                 'device_code' => null,
                                 'channels' => [],
                                 'protocol' => null,
-                                'connected_at' => time(),
+                                'connected_at' => $nowInit,
+                                'last_activity' => $nowInit,
+                                'last_ping_at' => $nowInit,
                             ];
                         }
                     }
@@ -126,6 +151,7 @@ class WebSocketServeCommand extends Command
                         continue;
                     }
 
+                    $this->clients[$id]['last_activity'] = time();
                     $this->clients[$id]['buffer'] .= $chunk;
                     if (strlen($this->clients[$id]['buffer']) > self::MAX_BUFFER_BYTES) {
                         $this->disconnectClient($id);
@@ -140,11 +166,33 @@ class WebSocketServeCommand extends Command
                 }
             }
 
-            // Tutup koneksi lambat (Slowloris) yang tidak menyelesaikan handshake dalam batas waktu
+            // Tutup koneksi lambat (Slowloris) & kirim keepalive ping/prune klien idle tiap 1 detik
             $nowTs = time();
-            foreach ($this->clients as $cid => $cMeta) {
-                if (!$cMeta['handshaked'] && ($nowTs - ($cMeta['connected_at'] ?? $nowTs)) > self::HANDSHAKE_TIMEOUT_SEC) {
-                    $this->disconnectClient($cid);
+            if ($nowTs > $lastSweepAt) {
+                $lastSweepAt = $nowTs;
+                foreach (array_keys($this->clients) as $cid) {
+                    if (!isset($this->clients[$cid])) {
+                        continue;
+                    }
+                    $cMeta = $this->clients[$cid];
+                    if (!$cMeta['handshaked']) {
+                        if (($nowTs - ($cMeta['connected_at'] ?? $nowTs)) > self::HANDSHAKE_TIMEOUT_SEC) {
+                            $this->disconnectClient($cid);
+                        }
+                        continue;
+                    }
+
+                    $lastAct = (int) ($cMeta['last_activity'] ?? $nowTs);
+                    if (($nowTs - $lastAct) > self::CLIENT_IDLE_TIMEOUT_SEC) {
+                        $this->disconnectClient($cid);
+                        continue;
+                    }
+
+                    $lastPing = (int) ($cMeta['last_ping_at'] ?? $nowTs);
+                    if (($nowTs - $lastAct) >= self::PING_INTERVAL_SEC && ($nowTs - $lastPing) >= self::PING_INTERVAL_SEC) {
+                        $this->clients[$cid]['last_ping_at'] = $nowTs;
+                        $this->queueRawWrite($cid, WebSocketProtocol::encodeFrame('bw-ping', WebSocketProtocol::OPCODE_PING));
+                    }
                 }
             }
 
@@ -233,16 +281,41 @@ class WebSocketServeCommand extends Command
         );
 
         $handshake = WebSocketProtocol::buildHandshakeResponse($wsKey, $selectedProtocol);
-        @fwrite($client['socket'], $handshake);
+        $this->queueRawWrite($id, $handshake);
+        if (!isset($this->clients[$id])) {
+            return;
+        }
 
+        $client = &$this->clients[$id];
         $client['handshaked'] = true;
         $client['protocol'] = $selectedProtocol ?? $route['subprotocol'];
+        $client['last_activity'] = time();
+        $client['last_ping_at'] = time();
 
         if ($authedDevice) {
-            $client['role'] = 'device';
-            $client['device_id'] = $authedDevice->id;
-            $client['device_code'] = $authedDevice->device_code;
-            $client['channels'] = [$route['channel']];
+            // Deduplikasi koneksi device pada kanal yang sama agar koneksi reconnect tidak menumpuk
+            foreach (array_keys($this->clients) as $otherId) {
+                if ($otherId === $id || !isset($this->clients[$otherId])) {
+                    continue;
+                }
+                $other = $this->clients[$otherId];
+                if (
+                    ($other['role'] ?? null) === 'device'
+                    && (int) ($other['device_id'] ?? 0) === (int) $authedDevice->id
+                    && ($other['channels'][0] ?? null) === $route['channel']
+                ) {
+                    $this->disconnectClient($otherId);
+                }
+            }
+
+            if (!isset($this->clients[$id])) {
+                return;
+            }
+
+            $this->clients[$id]['role'] = 'device';
+            $this->clients[$id]['device_id'] = $authedDevice->id;
+            $this->clients[$id]['device_code'] = $authedDevice->device_code;
+            $this->clients[$id]['channels'] = [$route['channel']];
 
             $authedDevice->forceFill([
                 'status' => 'ONLINE',
@@ -251,11 +324,11 @@ class WebSocketServeCommand extends Command
                 'token_last_used_at' => now(),
             ])->saveQuietly();
 
-            $this->info("[WS+] Device {$authedDevice->device_code} terhubung di {$path} ({$client['protocol']})");
+            $this->info("[WS+] Device {$authedDevice->device_code} terhubung di {$path} ({$this->clients[$id]['protocol']})");
 
             $this->sendJson($id, [
                 'type' => 'connection.ready',
-                'protocol' => $client['protocol'],
+                'protocol' => $this->clients[$id]['protocol'],
                 'channel' => $route['channel'],
                 'device_code' => $authedDevice->device_code,
                 'server_time' => now()->toIso8601String(),
@@ -272,14 +345,19 @@ class WebSocketServeCommand extends Command
                 ]);
             }
 
-            // Jika alat terhubung ke kanal OTA dan ada rilis tertunda, push manifest langsung
+            // Jika alat terhubung ke kanal OTA dan ada rilis QUEUED/NOTIFIED, push manifest sekali (hindari spam saat sedang downloading/flashing)
             if ($route['channel'] === 'ota') {
                 $otaCheck = app(FirmwareOtaService::class)->checkForDevice(
                     $authedDevice,
                     (string) config('app.url'),
                     'WEBSOCKET'
                 );
-                if (!empty($otaCheck['update_available']) && !empty($otaCheck['manifest'])) {
+                $rolloutStatus = strtoupper((string) ($otaCheck['rollout_status'] ?? ''));
+                if (
+                    !empty($otaCheck['update_available'])
+                    && !empty($otaCheck['manifest'])
+                    && in_array($rolloutStatus, ['QUEUED', 'NOTIFIED'], true)
+                ) {
                     $this->sendJson($id, [
                         'type' => 'ota.manifest',
                         'protocol' => 'banyuwening.ota.v1',
@@ -323,18 +401,50 @@ class WebSocketServeCommand extends Command
         }
 
         $frames = WebSocketProtocol::decodeFrames($this->clients[$id]['buffer']);
-        foreach ($frames as $frame) {
+        $isOtaChannel = (($this->clients[$id]['channels'][0] ?? null) === 'ota');
+
+        // Coalesce burst non-terminal ota.status frames in a single batch so rapid progress bursts don't pile up DB writes
+        $latestOtaProgressFrameIdx = [];
+        $otaProgressFrameIndices = [];
+        if ($isOtaChannel && count($frames) > 1) {
+            foreach ($frames as $idx => $frame) {
+                if ($frame['opcode'] !== WebSocketProtocol::OPCODE_TEXT) {
+                    continue;
+                }
+                $decoded = json_decode($frame['payload'], true);
+                if (!is_array($decoded)) {
+                    continue;
+                }
+                $type = strtolower((string) ($decoded['type'] ?? ''));
+                if ($type !== 'ota.status') {
+                    continue;
+                }
+                $payload = is_array($decoded['payload'] ?? null) ? $decoded['payload'] : $decoded;
+                $status = strtoupper((string) ($payload['status'] ?? ''));
+                if (in_array($status, ['DOWNLOADING', 'FLASHING', 'VERIFYING'], true)) {
+                    $key = (string) ($payload['rollout_id'] ?? 'active') . ':' . $status;
+                    $otaProgressFrameIndices[$idx] = $key;
+                    $latestOtaProgressFrameIdx[$key] = $idx;
+                }
+            }
+        }
+
+        foreach ($frames as $idx => $frame) {
+            if (!isset($this->clients[$id])) {
+                return;
+            }
+
             $opcode = $frame['opcode'];
             $payload = $frame['payload'];
 
             if ($opcode === WebSocketProtocol::OPCODE_CLOSE) {
-                @fwrite($this->clients[$id]['socket'], WebSocketProtocol::encodeFrame('', WebSocketProtocol::OPCODE_CLOSE));
+                $this->queueRawWrite($id, WebSocketProtocol::encodeFrame('', WebSocketProtocol::OPCODE_CLOSE));
                 $this->disconnectClient($id);
                 return;
             }
 
             if ($opcode === WebSocketProtocol::OPCODE_PING) {
-                @fwrite($this->clients[$id]['socket'], WebSocketProtocol::encodeFrame($payload, WebSocketProtocol::OPCODE_PONG));
+                $this->queueRawWrite($id, WebSocketProtocol::encodeFrame($payload, WebSocketProtocol::OPCODE_PONG));
                 continue;
             }
 
@@ -343,6 +453,12 @@ class WebSocketServeCommand extends Command
             }
 
             if ($opcode === WebSocketProtocol::OPCODE_TEXT) {
+                if (isset($otaProgressFrameIndices[$idx])) {
+                    $key = $otaProgressFrameIndices[$idx];
+                    if (($latestOtaProgressFrameIdx[$key] ?? $idx) !== $idx) {
+                        continue;
+                    }
+                }
                 $this->handleTextMessage($id, $payload, $ingestionService, $broadcaster);
             }
         }
@@ -385,7 +501,12 @@ class WebSocketServeCommand extends Command
             return;
         }
 
-        $device = Device::find($client['device_id']);
+        try {
+            $device = Device::find($client['device_id']);
+        } catch (QueryException) {
+            DB::reconnect();
+            $device = Device::find($client['device_id']);
+        }
         if (!$device || !$device->token_active) {
             $this->rejectAndClose($id, 401, 'Unauthorized', 'Token alat dicabut');
             return;
@@ -393,6 +514,7 @@ class WebSocketServeCommand extends Command
 
         $primaryChannel = $client['channels'][0] ?? 'telemetry';
 
+        for ($dbAttempt = 0; $dbAttempt < 2; $dbAttempt++) {
         try {
             // 1. Protokol banyuwening.telemetry.v1
             if ($primaryChannel === 'telemetry' || $type === 'telemetry') {
@@ -520,7 +642,21 @@ class WebSocketServeCommand extends Command
                     'server_time' => now()->toIso8601String(),
                 ]);
                 return;
+            return;
             }
+        } catch (QueryException $e) {
+            if ($dbAttempt === 0) {
+                Log::warning('WS DB connection stale, reconnecting: ' . $e->getMessage());
+                DB::reconnect();
+                continue;
+            }
+            Log::error('WS DB query error: ' . $e->getMessage());
+            $this->sendJson($id, [
+                'type' => 'error',
+                'code' => 'PROCESSING_ERROR',
+                'message' => 'Gagal memproses frame WebSocket (DB).',
+            ]);
+            return;
         } catch (\Throwable $e) {
             Log::error('WS message handling error: ' . $e->getMessage());
             $this->sendJson($id, [
@@ -528,6 +664,8 @@ class WebSocketServeCommand extends Command
                 'code' => 'PROCESSING_ERROR',
                 'message' => 'Gagal memproses frame WebSocket.',
             ]);
+            return;
+        }
         }
     }
 
@@ -590,7 +728,11 @@ class WebSocketServeCommand extends Command
             json_encode($envelope, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
         );
 
-        foreach ($this->clients as $id => $client) {
+        foreach (array_keys($this->clients) as $id) {
+            if (!isset($this->clients[$id])) {
+                continue;
+            }
+            $client = $this->clients[$id];
             if (!$client['handshaked']) {
                 continue;
             }
@@ -601,10 +743,7 @@ class WebSocketServeCommand extends Command
                 continue;
             }
 
-            $written = @fwrite($client['socket'], $encoded);
-            if ($written === false) {
-                $this->disconnectClient($id);
-            }
+            $this->queueRawWrite($id, $encoded);
         }
     }
 
@@ -634,9 +773,45 @@ class WebSocketServeCommand extends Command
         $frame = WebSocketProtocol::encodeFrame(
             json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
         );
-        $written = @fwrite($this->clients[$id]['socket'], $frame);
+        $this->queueRawWrite($id, $frame);
+    }
+
+    private function queueRawWrite(int $id, string $bytes): void
+    {
+        if (!isset($this->clients[$id]) || $bytes === '') {
+            return;
+        }
+
+        $this->clients[$id]['write_buffer'] .= $bytes;
+        if (strlen($this->clients[$id]['write_buffer']) > self::MAX_WRITE_BUFFER_BYTES) {
+            $this->disconnectClient($id);
+            return;
+        }
+
+        $this->flushWriteBuffer($id);
+    }
+
+    private function flushWriteBuffer(int $id): void
+    {
+        if (!isset($this->clients[$id])) {
+            return;
+        }
+
+        $buf = $this->clients[$id]['write_buffer'];
+        if ($buf === '') {
+            return;
+        }
+
+        $written = @fwrite($this->clients[$id]['socket'], $buf);
         if ($written === false) {
             $this->disconnectClient($id);
+            return;
+        }
+
+        if ($written > 0) {
+            $this->clients[$id]['write_buffer'] = $written >= strlen($buf)
+                ? ''
+                : substr($buf, $written);
         }
     }
 

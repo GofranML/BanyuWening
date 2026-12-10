@@ -279,7 +279,7 @@
 <details>
 <summary>Lihat Bukti Teknis & Angka Pendukung</summary>
 
-- **Topologi Multi-Kolam Terkoreksi:** ESP32-WROOM (pre-certified SDPPI), **2× ADS1115 (8 ch) untuk 2K / 3× ADS1115 (12 ch) untuk 4K** + MCP23017 + Level Shifter + **Relay 8-Ch** pada Juragan 4K
+- **Topologi Multi-Kolam Terkoreksi:** ESP32 DevKit V1 (30-pin, radio pre-certified SDPPI), **2× ADS1115 (8 ch) untuk 2K / 3× ADS1115 (12 ch) untuk 4K** + MCP23017 + Level Shifter + **Relay 8-Ch** pada Juragan 4K
 - **Batas Kabel & Daya:** Kabel *shielded* + filter EMI maks. **≤ 3–5 meter** di 1 lokasi petambak; Mini UPS DC (logging & alert *"Listrik PLN Padam"* 6–12 jam; aerator AC jujur tetap mati tanpa genset)
 - **Ketahanan Lumpur & AI Safety:** **Sensor Health Watchdog** (*graceful degradation* saat turbidity saturasi/drift) + **HITL Engineer Approval Gate** + *Hard Safety Bounds & Duty-Cycle Clamp* (nol *autonomous push*) + **WhatsApp-First Gateway**
 

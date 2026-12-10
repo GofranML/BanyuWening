@@ -130,9 +130,14 @@ class RealtimeBroadcaster
     public static function canClientReceiveEnvelope(array $client, array $envelope): bool
     {
         $role = $client['role'] ?? null;
+        $event = (string) ($envelope['event'] ?? '');
         $envDevice = $envelope['device_code'] ?? ($envelope['payload']['device_code'] ?? null);
 
         if ($role === 'device') {
+            // Hanya kirim directive server -> perangkat agar tidak memicu echo storm ke ESP32
+            if (!in_array($event, ['ota.manifest', 'ota.abort', 'control.command'], true)) {
+                return false;
+            }
             return !$envDevice || ($client['device_code'] ?? null) === $envDevice;
         }
 

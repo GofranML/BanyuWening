@@ -13,6 +13,9 @@ export interface RealtimeCallbacks {
   onPrediction?: (prediction: PredictionResult, alert?: AlertItem | null) => void;
   onAlertsRefresh?: (alerts: AlertItem[]) => void;
   onControlUpdate?: (payload: { aerator_on?: boolean; mode?: DeviceInfo["mode"] }) => void;
+  onOtaStatus?: (payload: Record<string, any>) => void;
+  onOtaManifest?: (payload: Record<string, any>) => void;
+  onOtaUploadProgress?: (payload: Record<string, any>) => void;
 }
 
 /**
@@ -104,7 +107,7 @@ export class BanyuWeningRealtimeClient {
       this.setMode("CONNECTING");
     }
 
-    const url = `${this.config.ws_stream_url}?channels=telemetry,control,alerts,heartbeat&ticket=${encodeURIComponent(
+    const url = `${this.config.ws_stream_url}?channels=telemetry,control,alerts,heartbeat,ota&ticket=${encodeURIComponent(
       this.config.dashboard_ticket
     )}`;
 
@@ -182,6 +185,20 @@ export class BanyuWeningRealtimeClient {
     const event = msg?.event;
     const payload = msg?.payload;
     if (!event || !payload) return;
+
+    if (event === "ota.status" || event === "ota.manifest" || event === "ota.upload_progress") {
+      if (event === "ota.status") {
+        this.callbacks.onOtaStatus?.(payload);
+      } else if (event === "ota.manifest") {
+        this.callbacks.onOtaManifest?.(payload);
+      } else {
+        this.callbacks.onOtaUploadProgress?.(payload);
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("bw:ota-event", { detail: msg }));
+      }
+      return;
+    }
 
     const msgDeviceCode = msg?.device_code || payload?.device?.device_code || payload?.reading?.device_code;
     if (
