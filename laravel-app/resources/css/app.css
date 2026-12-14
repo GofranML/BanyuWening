@@ -68,6 +68,13 @@
   color-scheme: dark;
 }
 
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -197,9 +204,11 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
   }
 
-  button:active:not(:disabled) {
-    transform: scale(0.985);
-    transition: transform 90ms ease-out;
+  @media (prefers-reduced-motion: no-preference) {
+    button:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: scale(0.96);
+      transition: transform 150ms ease-out;
+    }
   }
 
   /* Sleek custom scrollbars */

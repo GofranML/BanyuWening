@@ -5,7 +5,6 @@ import {
   Mail,
   Phone,
   Building,
-  Sparkles,
   Save,
   RotateCcw,
   CheckCircle2,
@@ -67,54 +66,54 @@ const PRESET_IMAGES = [
 ];
 
 const V2_DEFAULTS = {
-  hero_tag: "SMART AQUACULTURE STUDIO",
-  hero_right_tag: "EDGE FUZZY & IOT HARDWARE",
+  hero_tag: "PEMANTAU & PENJAGA AIR KOLAM LELE",
+  hero_right_tag: "GULIR KE BAWAH UNTUK MELANJUTKAN ↓",
   hero_title: "BANYUWENING",
   hero_headline_1: "Buat kualitas air",
   hero_headline_2: "kolam selalu terkendali",
   hero_subtitle:
-    "Platform IoT akuakultur presisi dengan kecerdasan Edge Fuzzy lokal dan kontrol pompa otomatis untuk menjaga kualitas air kolam lele 24 jam penuh.",
-  hero_stage2_kicker: "02 / LORONG TOPOLOGI CORE HUB",
-  hero_stage2_title_1: "Satu inti hardware",
-  hero_stage2_title_2: "menyatukan empat kolam",
+    "Alat pintar yang memantau air kolam lele siang dan malam, lalu menyalakan aerator atau pompa sendiri saat kondisi air memburuk.",
+  hero_stage2_kicker: "02 / SATU ALAT UNTUK BANYAK KOLAM",
+  hero_stage2_title_1: "Satu kotak kendali",
+  hero_stage2_title_2: "untuk empat kolam",
   hero_stage2_desc:
-    "Jalur kabel shielded GX16 mengisolasi pembacaan ADC 16-bit tiap kolam sekaligus mempertahankan efisiensi instalasi petambak UMKM.",
+    "Cukup satu kotak kendali untuk memantau hingga 4 kolam yang berdekatan. Tiap kolam dibaca terpisah, jadi hasilnya tidak tercampur dan pemasangan lebih hemat.",
   hero_passage_beats: [
     {
       num: "01 UKUR",
-      title: "Multi-ADC 16-bit",
-      desc: "Isolasi pH, suhu, TDS, dan kekeruhan lewat 2-3x ADS1115 & MOSFET.",
+      title: "Sensor Air",
+      desc: "Membaca pH, suhu, kekeruhan, dan kepekatan air (TDS) di tiap kolam.",
     },
     {
-      num: "02 ISOLASI",
-      title: "Watchdog & LittleFS",
-      desc: "Menahan anomali probe & menyimpan telemetri 72 jam tanpa WiFi.",
+      num: "02 JAGA",
+      title: "Cek Sensor & Simpan Data",
+      desc: "Memberi tahu bila sensor kotor, dan menyimpan data hingga 3 hari saat internet mati.",
     },
     {
-      num: "03 AKTUASI",
-      title: "Edge Fuzzy <15 ms",
-      desc: "Menyalakan aerator & pompa kolam secara otonom di Core Hub.",
+      num: "03 BERTINDAK",
+      title: "Aerator Menyala Sendiri",
+      desc: "Menyalakan aerator dan pompa secara otomatis, seketika saat dibutuhkan.",
     },
   ] as LandingPassageBeat[],
-  hero_stage3_kicker: "03 / OTONOMI PENUH PINGGIR KOLAM",
-  hero_stage3_title_1: "Dibuat untuk eksplorasi.",
-  hero_stage3_title_2: "Siap bekerja otomatis.",
+  hero_stage3_kicker: "03 / BEKERJA SENDIRI DI PINGGIR KOLAM",
+  hero_stage3_title_1: "Mudah dipakai.",
+  hero_stage3_title_2: "Bekerja otomatis.",
   hero_stage3_desc:
-    "Tetap menjaga pH, suhu, kekeruhan, dan pompa aerasi walaupun WiFi kolam terputus melalui Edge Fuzzy & Mode Offline-Plus Rp0.",
+    "pH, suhu, kekeruhan, dan aerator tetap terjaga walaupun WiFi kolam mati, tanpa biaya tambahan.",
 
-  intro_statement_1: "Satu Core Hub pintar",
+  intro_statement_1: "Satu kotak kendali pintar",
   intro_statement_2: "menjaga hingga 4 kolam lele,",
-  intro_statement_3: "saat WiFi kolam terputus,",
-  intro_statement_4: "atau cuaca buruk tengah malam.",
-  intro_statement_5: "Tanpa mengunci alat petambak.",
-  intro_principle_kicker: "PRINSIP DESAIN",
-  intro_principle_title: "Anti-Bricking & Otomasi Lokal",
+  intro_statement_3: "walau WiFi kolam mati,",
+  intro_statement_4: "atau hujan badai tengah malam.",
+  intro_statement_5: "Alat tetap milik Anda sepenuhnya.",
+  intro_principle_kicker: "JANJI KAMI",
+  intro_principle_title: "Tetap Jalan Tanpa Internet",
   intro_desc:
-    "Arsitektur 1 Core Hub untuk 1-4 Modul Kolam dengan Edge Fuzzy + LittleFS Store-and-Forward, Sensor Health Watchdog, dan WeningBot WhatsApp-First. Mode Offline-Plus Rp0 aktif permanen.",
+    "Satu kotak kendali untuk 1–4 kolam. Alat ini mengecek sensornya sendiri, menyimpan data saat internet mati, dan mengirim kabar penting lewat WhatsApp. Fungsi utama tetap jalan gratis selamanya, tanpa wajib berlangganan.",
   intro_stats: [
-    { val: "<15 ms", label: "Inferensi Edge Fuzzy" },
-    { val: "72 Jam", label: "Log LittleFS Offline" },
-    { val: "Rp0", label: "Mode Offline-Plus" },
+    { val: "Seketika", label: "Aerator menyala otomatis" },
+    { val: "3 Hari", label: "Data tersimpan saat internet mati" },
+    { val: "Rp0", label: "Fungsi utama tanpa langganan" },
   ] as LandingIntroStat[],
   video_section_title: "Siklus 24 jam kolam terpal",
   video_url: "/pics/kolam-timelapse.webm",
@@ -122,75 +121,75 @@ const V2_DEFAULTS = {
   diurnal_phases: [
     {
       time: "06:00 Pagi",
-      title: "Stabilitas Suhu & Aerasi Pagi",
+      title: "Suhu Air Pagi & Aerator",
       detail:
-        "DS18B20 mendeteksi penurunan suhu malam; Edge Fuzzy menyesuaikan durasi aerasi tanpa boros listrik.",
+        "Setelah malam yang dingin, alat membaca suhu air dan mengatur lama aerator menyala supaya listrik tidak boros.",
     },
     {
       time: "13:00 Siang",
-      title: "Puncak Radiasi & Fluktuasi pH",
+      title: "Terik Siang & pH Naik",
       detail:
-        "Fotosintesis fitoplankton menaikkan pH permukaan; ADS1115 16-bit mengawal ambang aman 6,5-8,5.",
+        "Saat matahari terik, plankton di kolam membuat pH air naik. Alat menjaga pH tetap di batas aman 6,5–8,5.",
     },
     {
       time: "19:00 Malam",
-      title: "Evaluasi Sisa Pakan & TDS",
+      title: "Cek Sisa Pakan",
       detail:
-        "MOSFET switch menyalakan elektroda TDS sesaat agar terhindar dari korosi sambil membaca lonjakan organik.",
+        "Sisa pakan membuat air makin pekat. Sensor TDS hanya dinyalakan sebentar saat mengecek, supaya awet dan tidak cepat berkarat.",
     },
     {
       time: "02:00 Dini Hari",
-      title: "Siaga Oksigen Terlarut Menurun",
+      title: "Waspada Oksigen Turun",
       detail:
-        "Fase paling kritis kolam terpal dijaga penuh Edge Fuzzy lokal + LittleFS Store-and-Forward 72 jam.",
+        "Jam paling rawan bagi kolam terpal. Alat tetap berjaga dan menyalakan aerator sendiri, walau internet mati.",
     },
   ] as LandingDiurnalPhase[],
 
-  pipeline_heading: "Lima tahap otomasi",
+  pipeline_heading: "Lima langkah kerja alat",
   pipeline_steps: [
     {
       num: "01",
       verb: "Ukur",
-      title: "Multi-ADC 16-bit & Stilling Well",
+      title: "Sensor Air yang Terlindungi",
       detail:
-        "Sensor pH, DS18B20, TDS dengan MOSFET power-switch anti-korosi, Turbidity potting epoxy dalam stilling well PVC, serta Float Switch membaca 1-4 kolam melalui 2-3x ADS1115 dan kabel shielded maks 3-5 m.",
-      spec: "2-3x ADS1115 (8-12 kanal ADC) + MCP23017 + Filter EMI",
+        "Sensor pH, suhu, kepekatan air (TDS), kekeruhan, dan pelampung ketinggian air membaca 1–4 kolam. Sensor dipasang di dalam pipa pelindung supaya tidak tertabrak ikan dan tidak cepat rusak.",
+      spec: "Baca 1–4 kolam sekaligus · Kabel aman hingga 3–5 m",
       img: "/pics/ph-meter.jpg",
     },
     {
       num: "02",
-      verb: "Isolasi",
-      title: "Sensor Health Watchdog",
+      verb: "Periksa",
+      title: "Cek Kesehatan Sensor",
       detail:
-        "Watchdog mendeteksi nilai flatline atau lensa turbidity jenuh lumut (SATURATED/FAULT) agar tidak memicu alarm palsu, sementara LittleFS + RTC DS3231 menyimpan log lokal hingga 72 jam saat WiFi kolam terputus.",
-      spec: "Graceful degradation otomatis + LittleFS 72 Jam + Auto-Resume",
+        "Bila sensor kotor oleh lumut atau macet, alat langsung tahu dan tidak membunyikan alarm palsu. Saat WiFi mati, data disimpan di alat hingga 3 hari.",
+      spec: "Deteksi sensor kotor · Simpan data 3 hari · Lanjut otomatis",
       img: "/pics/esp32.jpg",
     },
     {
       num: "03",
       verb: "Prediksi",
-      title: "Cold-Start & Random Forest",
+      title: "Perkiraan Kondisi Air",
       detail:
-        "Dataset kalibrasi kolam budidaya memakai DO Meter Portabel dan Test Kit Amonia/Nitrit guna mengatasi bias organ labirin ikan lele sebelum model Random Forest memproyeksi risiko 1-3 jam ke depan.",
-      spec: "EMQX TLS + FastAPI Always-On + Supabase Pro per pond_id",
+        "Sistem belajar dari data kolam yang sudah dicocokkan dengan alat ukur oksigen dan tes amonia, lalu memperkirakan risiko air memburuk 1–3 jam ke depan.",
+      spec: "Perkiraan 1–3 jam ke depan · Untuk tiap kolam",
       img: "/pics/lele-1.jpg",
     },
     {
       num: "04",
-      verb: "Aktuasi",
-      title: "Edge Fuzzy & Relay Aman",
+      verb: "Bertindak",
+      title: "Aerator & Pompa Otomatis",
       detail:
-        "Relay 4-Ch/8-Ch menggerakkan aerator dan pompa AC 220V secara lokal saat WiFi terputus (Offline-Plus Rp0). Pembaruan parameter JSON AI dan Dual-OTA rollback 60 detik wajib lolos HITL Engineer Gate.",
-      spec: "Hard Safety Bounds + Duty-Cycle Clamp + Zero Autonomous Push",
+        "Saklar otomatis menyalakan aerator dan pompa listrik 220V langsung dari alat, tetap jalan walau WiFi mati. Setiap perubahan pengaturan diperiksa teknisi kami lebih dulu.",
+      spec: "Batas aman · Tidak menyala berlebihan · Diperiksa teknisi",
       img: "/pics/aerasi.jpg",
     },
     {
       num: "05",
       verb: "Kabari WA",
-      title: "WeningBot WhatsApp-First",
+      title: "Kabar Lewat WhatsApp",
       detail:
-        "Peringatan kritis kualitas air, notifikasi pemulihan Edge Watchdog, pengingat bilas probe mingguan 1-klik, dan ringkasan kondisi kolam dikirim langsung ke WhatsApp petambak.",
-      spec: ">90% Rule-Based Engine Rp0 LLM + Telegram & Dashboard Web",
+        "Peringatan saat air berbahaya, kabar saat listrik atau internet kembali normal, pengingat mingguan membersihkan sensor, dan ringkasan kondisi kolam langsung masuk ke WhatsApp Anda.",
+      spec: "WhatsApp, Telegram & Dashboard Web",
       img: "/pics/tjipanas.jpg",
     },
   ] as LandingPipelineStep[],
@@ -198,120 +197,138 @@ const V2_DEFAULTS = {
   arch_heading_1: "Fungsional.",
   arch_heading_2: "Dari desain.",
   arch_aside:
-    "Empat lapisan sistem BanyuWening dari kolam hingga cloud. Gulir halaman atau klik salah satu lapisan untuk memutar dan membedah model 3D secara interaktif.",
+    "Enam bagian utama BanyuWening, dari dalam kolam sampai ke WhatsApp di HP Anda. Gulir halaman atau klik salah satu bagian untuk melihat simulasi 3D-nya.",
   arch_phases: [
     {
       phase: 0,
       num: "01",
-      short_name: "Topologi",
-      label: "Topologi Modular 1 Core Hub : 1-4 Modul Kolam",
+      short_name: "1 Alat 4 Kolam",
+      label: "Satu Kotak Kendali untuk 1–4 Kolam",
       summary:
-        "Satu Core Hub melayani hingga 4 kolam terpal berdempetan milik satu petambak via soket kedap air GX16 dan kabel shielded maksimal 3-5 meter guna menjaga kejernihan sinyal ADC dan kestabilan kelistrikan.",
-      specs: "4 Port GX16 Shielded · 1-4 Stilling Well PVC · Jangkauan 3-5 meter",
+        "Satu kotak utama tahan air melayani hingga 4 kolam terpal yang berdekatan milik satu petambak. Kabel dan colokan kedap air sepanjang 3–5 meter menjaga hasil bacaan tetap rapi dan akurat.",
+      specs: "4 colokan kedap air · 1–4 pipa pelindung sensor · Jangkauan 3–5 meter",
     },
     {
       phase: 1,
       num: "02",
-      short_name: "Susunan PCB",
-      label: "Susunan PCB Berlapis & Pemisahan Jalur Daya",
+      short_name: "Isi Kotak Utama",
+      label: "Isi Kotak Utama yang Rapi & Mudah Dirawat",
       summary:
-        "Carrier PCB menggabungkan ESP32-WROOM, 2-3x ADS1115 16-bit (8-12 kanal ADC), MCP23017, Level Shifter 3.3V/5V, MOSFET power-switch TDS anti-korosi, serta Relay 4-Ch / 8-Ch Optocoupler dengan filter EMI terisolasi.",
-      specs: "ESP32-WROOM · Multi-ADS1115 16-bit · Relay Optocoupler 4/8-Ch",
+        "Di dalam kotak utama terdapat otak pengendali, pembaca sensor yang teliti, layar angka di tutup kotak, dan 8 saklar otomatis untuk menyalakan aerator serta pompa air.",
+      specs: "Layar angka di alat · 8 saklar aerator & pompa · Kotak tahan hujan",
     },
     {
       phase: 2,
       num: "03",
-      short_name: "Anti-Lumpur",
-      label: "Ketahanan Lumpur & Sensor Health Watchdog",
+      short_name: "Tahan Mati Listrik",
+      label: "Tetap Menyala Saat Mati Listrik & Tanpa Internet",
       summary:
-        "Probe ditempatkan di dalam stilling well PVC pelindung tubrukan ikan. Sensor Health Watchdog otomatis mengisolasi nilai flatline atau lensa turbidity jenuh lumut (SATURATED/FAULT) dan mengirim pengingat bilas ke WhatsApp.",
-      specs: "Stilling Well PVC · Isolasi SATURATED/FAULT · Garansi Hub IP65 12 Bln",
+        "Saat listrik PLN padam, baterai cadangan di dalam kotak langsung menyambung seketika tanpa membuat alat mati. Bila WiFi terputus, alat tetap menyimpan catatan air hingga 3 hari dan fungsi utama gratis selamanya.",
+      specs: "Baterai cadangan otomatis · Simpan data 3 hari · Gratis tanpa langganan",
     },
     {
       phase: 3,
       num: "04",
-      short_name: "Hybrid Cloud",
-      label: "Always-On Cloud & HITL AI Safety Gate",
+      short_name: "Sensor Awet",
+      label: "Kotak Sensor Kolam yang Awet & Tidak Cepat Karatan",
       summary:
-        "Broker EMQX TLS Port 8883, FastAPI Always-On, dan Supabase Pro memproses proyeksi Random Forest 1-3 jam per pond_id. Pembaruan parameter JSON wajib melalui Human-in-the-Loop Engineer Gate + Dual-OTA 60s rollback.",
-      specs: "EMQX TLS 8883 · Random Forest 1-3 Jam · WeningBot WhatsApp-First",
+        "Kotak kedap air di pinggir tiap kolam menyatukan 5 sensor ke 1 kabel utama, dilengkapi pengawet sensor agar batang sensor kepekatan air tidak cepat berkarat dan bacaan pH tetap bersih.",
+      specs: "Kotak tahan hujan tiap kolam · Cegah sensor karatan · Tahan gangguan pompa",
+    },
+    {
+      phase: 4,
+      num: "05",
+      short_name: "Tahan Lumpur",
+      label: "Pipa Pelindung Lumpur & Aerator Menyala Otomatis",
+      summary:
+        "Pipa berlubang melindungi 5 sensor dari tabrakan ikan lele, pemeriksaan sensor otomatis mengabaikan bacaan saat sensor kotor tertutup lumut, dan aerator langsung menyala seketika saat oksigen turun.",
+      specs: "Pipa pelindung sensor · Deteksi sensor kotor · Aerator menyala seketika",
+    },
+    {
+      phase: 5,
+      num: "06",
+      short_name: "Pakan & Kabar WA",
+      label: "Pakan Otomatis, Perkiraan Air 1–3 Jam & Kabar WhatsApp",
+      summary:
+        "Kotak kendali siap disambungkan ke alat tebar pakan otomatis untuk 4 kolam, sekaligus mengirim data dengan aman ke server 24 jam untuk memperkirakan kondisi air 1–3 jam ke depan dan memberi kabar lewat WhatsApp.",
+      specs: "Siap pakan otomatis · Perkiraan air 1–3 jam · Kabar WhatsApp · Diawasi teknisi",
     },
   ] as LandingArchPhase[],
 
-  packages_heading: "Skala modular sesuai kebutuhan kolam",
+  packages_heading: "Pilih paket sesuai jumlah kolam",
   packages_subtitle:
-    "Perangkat dibeli penuh petambak, dilindungi Mode Offline-Plus Rp0 permanen.",
+    "Alat jadi milik Anda sepenuhnya. Fungsi utama tetap jalan tanpa biaya langganan.",
   packages: [
     {
       num: "01",
-      badge: "Skala Uji Awal",
-      name: "Paket Entry 1K",
-      config: "1 Core Hub + 1 Modul Kolam",
+      badge: "Untuk Coba Dulu",
+      name: "Paket Entry 1 Kolam",
+      config: "1 kotak kendali + 1 Kolam",
       price: "Rp1.650.000",
-      saas: "Opsional Smart Guard Rp150rb / 3 bln",
+      saas: "Layanan Pantau WhatsApp (opsional) Rp150rb / 3 bulan",
       highlights: [
-        "2x ADS1115 (8-Ch ADC 16-bit)",
-        "Relay 4-Ch Optocoupler + Stilling Well PVC",
-        "Edge Fuzzy & Mode Offline-Plus Rp0 permanen",
+        "Sensor pH, suhu, kepekatan air & kekeruhan",
+        "Saklar otomatis 4 jalur + pipa pelindung sensor",
+        "Tetap jalan tanpa internet, gratis selamanya",
       ],
       featured: false,
     },
     {
       num: "02",
-      badge: "Paling Populer UMKM",
-      name: "Paket Starter 2K",
-      config: "1 Core Hub + 2 Modul Kolam",
+      badge: "Paling Populer",
+      name: "Paket Starter 2 Kolam",
+      config: "1 kotak kendali + 2 Kolam",
       price: "Rp2.450.000",
-      saas: "Smart Guard Rp150rb / siklus 3 bln",
+      saas: "Layanan Pantau WhatsApp Rp150rb / 3 bulan",
       highlights: [
-        "Dual-Kolam sinkron via soket GX16 IP65",
-        "Sensor Health Watchdog & WeningBot WhatsApp",
-        "Siap ekspansi tambah hingga 4 Modul Kolam",
+        "Pantau 2 Kolam sekaligus dengan colokan kedap air",
+        "Cek sensor otomatis & kabar lewat WhatsApp",
+        "Bisa ditambah hingga 4 Kolam",
       ],
       featured: true,
     },
     {
       num: "03",
-      badge: "Klaster Produktif",
-      name: "Paket Juragan 4K",
-      config: "1 Core Hub + 4 Modul Kolam",
+      badge: "Untuk Banyak Kolam",
+      name: "Paket Juragan 4 Kolam",
+      config: "1 kotak kendali + 4 Kolam",
       price: "Rp4.150.000",
-      saas: "Smart Guard Rp225rb / siklus 3 bln",
+      saas: "Layanan Pantau WhatsApp Rp225rb / 3 bulan",
       highlights: [
-        "3x ADS1115 (12-Ch ADC) + MCP23017",
-        "Relay 8-Ch (aerator + pompa sirkulasi / kolam)",
-        "Prediksi Random Forest 1-3 jam per pond_id",
+        "Pantau 4 Kolam sekaligus",
+        "Saklar otomatis 8 jalur (aerator + pompa tiap kolam)",
+        "Perkiraan kondisi air 1–3 jam ke depan untuk tiap kolam",
       ],
       featured: false,
     },
   ] as LandingPackageItem[],
 
-  faq_heading: "Pertanyaan teknis & operasional",
+  faq_heading: "Pertanyaan yang sering ditanyakan",
   faqs: [
     {
-      q: "Mengapa tidak menyertakan sensor DO dan Amonia di paket Rp2,45 juta, serta bagaimana mengatasi organ labirin ikan lele?",
-      a: "Sensor DO optik/galvanik industri beserta probe amonia (NH3) menambah biaya di atas Rp2-4 juta dan menuntut perawatan membran rumit bagi UMKM. Untuk keterjangkauan, kami memakai proxy multivariat (suhu, turbiditas, TDS, pH, siklus diurnal) dengan Sensor Health Watchdog dan menyediakan slot ekspansi I2C/GX16 untuk add-on Modul DO Pro. Khusus bias perilaku naik ke permukaan akibat organ labirin lele, kalibrasi dilakukan memakai DO Meter Portabel dan Test Kit Amonia/Nitrit.",
+      q: "Kenapa paket Rp2,45 juta tidak memakai sensor oksigen (DO) dan amonia?",
+      a: "Sensor oksigen dan amonia kelas industri harganya bisa Rp2–4 juta sendiri dan perawatannya rumit. Supaya terjangkau, alat kami membaca tanda-tanda lain yang berkaitan: suhu, kekeruhan, kepekatan air (TDS), pH, dan pola harian kolam. Bila perlu, sensor oksigen bisa ditambahkan nanti lewat colokan cadangan. Karena lele bisa mengambil napas langsung di permukaan air, hasil alat kami cocokkan dulu dengan alat ukur oksigen dan tes amonia/nitrit.",
     },
     {
-      q: "Bagaimana ketahanan sistem jika WiFi kolam atau jaringan internet terputus tengah malam?",
-      a: "Core Hub menjalankan inferensi Edge Fuzzy langsung pada mikrokontroler ESP32-WROOM bersama RTC DS3231 dan penyimpanan LittleFS Store-and-Forward 72 jam. Saat WiFi terputus, log pembacaan tetap tersimpan lokal sementara relay aerator maupun pompa tetap dikendalikan dengan batas aman duty-cycle secara permanen tanpa ketergantungan cloud (Mode Offline-Plus Rp0).",
+      q: "Bagaimana kalau WiFi atau internet mati tengah malam?",
+      a: "Alat tetap bekerja. Kotak kendali mengambil keputusan sendiri tanpa internet, jadi aerator dan pompa tetap menyala sesuai batas aman. Selama internet mati, data kondisi air disimpan di alat hingga 3 hari dan dikirim otomatis begitu internet kembali. Semua ini gratis, tanpa langganan.",
     },
     {
-      q: "Bagaimana pemisahan garansi perangkat keras dan probe kaca pH di lapangan?",
-      a: "Kami memisahkan secara tegas antara garansi elektronik Core Hub dan modul kering IP65 selama 12 bulan dengan probe kaca pH (PH-4502C) dan elektroda TDS sebagai komponen habis pakai (consumable). Umur pakai riil probe di air budidaya adalah 4-6 bulan dengan garansi DOA 30 hari, sedangkan probe pengganti resmi tersedia secara transparan Rp195.000/probe.",
+      q: "Apa saja yang termasuk garansi?",
+      a: "Kotak kendali dan modul elektronik bergaransi 12 bulan. Batang sensor pH dan TDS termasuk barang habis pakai karena terus terendam air. Umurnya sekitar 4–6 bulan, dengan garansi 30 hari bila rusak sejak diterima. Sensor pengganti resmi tersedia seharga Rp195.000 per buah.",
     },
     {
-      q: "Apa jaminan arsitektur agar perangkat petambak tidak pernah terkunci saat langganan berakhir?",
-      a: "Perangkat keras BanyuWening dibeli penuh oleh petambak dengan kebijakan Anti-Bricking: Mode Offline-Plus Rp0 permanen memastikan pembacaan sensor lokal, layar diagnostik kolam, relay keselamatan aerator, dan kontrol pompa tetap aktif walaupun langganan SaaS Smart Guard dijeda.",
+      q: "Apakah alat terkunci kalau saya berhenti berlangganan?",
+      a: "Tidak. Alat BanyuWening Anda beli dan menjadi milik Anda sepenuhnya. Walau langganan Smart Guard berhenti, pembacaan sensor, layar di alat, aerator, dan pompa otomatis tetap berjalan seperti biasa.",
     },
     {
-      q: "Bagaimana efisiensi layanan cloud dan notifikasi WeningBot WhatsApp untuk banyak kolam?",
-      a: "Lebih dari 90% interaksi harian WeningBot WhatsApp memakai Rule-Based Engine lokal yang cepat dan hemat biaya tanpa pemborosan kueri AI. Broker EMQX TLS dan FastAPI hanya mengirimkan peringatan kritis serta ringkasan kondisi kualitas air langsung ke nomor WhatsApp petambak.",
+      q: "Apakah kabar WhatsApp untuk banyak kolam membuat biaya membengkak?",
+      a: "Tidak. Lebih dari 90% balasan WeningBot di WhatsApp memakai jawaban otomatis yang sudah disiapkan, jadi hemat biaya. Yang dikirim ke WhatsApp Anda hanya peringatan penting dan ringkasan kondisi air kolam.",
     },
   ] as LandingFaq[],
 
-  footer_kicker: "Sistem Monitoring & Otomasi Kolam Ikan BanyuWening",
-  footer_heading: "Mari bangun kolam presisi bersama.",
+  footer_kicker: "BanyuWening · Pemantau & Penjaga Air Kolam Ikan",
+  footer_heading: "Mari jaga kolam Anda bersama kami.",
   developer_team: [
     { name: "Gofran Muttaqi Likhan", url: "https://portofolio-gofran.vercel.app" },
     {
@@ -327,8 +344,8 @@ const V2_DEFAULTS = {
   contact_phone: "+62 8566-9548-964",
   institution_name: "Institut Teknologi dan Bisnis PalComTech",
   institution_url: "https://palcomtech.ac.id/",
-  cta_button_text: "Buka Versi Demo",
-  copyright_text: "© 2026 BanyuWening · Smart Aquaculture for a Sustainable Future.",
+  cta_button_text: "Coba Demo",
+  copyright_text: "© 2026 BanyuWening · Teknologi Budidaya Ikan untuk Masa Depan Berkelanjutan.",
 };
 
 function mergePipelineSteps(initial?: LandingContentSettings): LandingPipelineStep[] {
@@ -885,7 +902,7 @@ export function SuperAdminContentManagement({
         num: String(prev.length + 1).padStart(2, "0"),
         badge: "Paket Baru",
         name: "Paket Kustom Kolam",
-        config: "1 Core Hub + N Modul Kolam",
+        config: "1 kotak kendali + N Kolam",
         price: "Rp0",
         saas: "Smart Guard Opsional",
         highlights: ["Spesifikasi unggulan 1", "Spesifikasi unggulan 2"],
@@ -933,7 +950,7 @@ export function SuperAdminContentManagement({
   };
 
   const tabs: { id: SubTabId; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { id: "hero", label: "01 · Hero 3D", icon: <Sparkles className="w-4 h-4" /> },
+    { id: "hero", label: "01 · Hero 3D", icon: <Globe className="w-4 h-4" /> },
     { id: "siklus", label: "02 · Intro & Siklus 24J", icon: <Clock className="w-4 h-4" /> },
     { id: "otomasi", label: "03 · 5 Tahap Otomasi", icon: <Layers className="w-4 h-4" /> },
     { id: "arsitektur", label: "04 · Arsitektur 3D", icon: <Box className="w-4 h-4" /> },
@@ -1063,7 +1080,7 @@ export function SuperAdminContentManagement({
         {activeSubTab === "hero" && (
           <div className="space-y-6">
             <div className="p-4 rounded-[6px] bg-brand/10 border border-brand/30 flex items-start gap-3">
-              <Sparkles className="w-5 h-5 text-brand shrink-0 mt-0.5" />
+              <Globe className="w-5 h-5 text-brand shrink-0 mt-0.5" />
               <div className="text-[13px] text-ink leading-relaxed">
                 <span className="font-semibold text-brand block mb-0.5">
                   Hero Interaktif WebGL 3-Tahap (Apricode Portal)
@@ -1096,7 +1113,7 @@ export function SuperAdminContentManagement({
                     type="text"
                     value={heroRightTag}
                     onChange={(e) => setHeroRightTag(e.target.value)}
-                    placeholder="EDGE FUZZY & IOT HARDWARE"
+                    placeholder="GULIR KE BAWAH UNTUK MELANJUTKAN ↓"
                     className="w-full px-3.5 py-2 bg-surface-2 border border-line rounded-[6px] text-[13px] text-ink font-mono uppercase focus:outline-hidden focus:border-brand"
                   />
                 </div>
@@ -1423,7 +1440,7 @@ export function SuperAdminContentManagement({
                       type="text"
                       value={stat.label}
                       onChange={(e) => updateIntroStat(idx, "label", e.target.value)}
-                      placeholder="Inferensi Edge Fuzzy"
+                      placeholder="Kendali Otomatis di Pinggir Kolam"
                       className="w-full px-2.5 py-1 bg-surface border border-line rounded text-[12px] text-muted"
                     />
                   </div>

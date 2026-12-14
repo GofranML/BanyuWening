@@ -15,19 +15,17 @@ import {
   BarChart3,
   Fish,
   LogOut,
-  Sparkles,
-  ArrowRight,
   Bot,
   Globe,
   UserCog,
   ShieldCheck,
   Menu,
   X,
-  Rocket,
   Building2,
   RefreshCw,
   ChevronDown,
   Scale,
+  Play,
 } from "lucide-react";
 
 import { StatusCard } from "@/Components/StatusCard";
@@ -439,6 +437,18 @@ export default function Dashboard({
   };
 
   const role = user.role;
+  const isAdmin = role === "ADMIN";
+
+  const toggleTheme = () => {
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    setIsDarkMode((prev) => !prev);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove("theme-switching");
+      });
+    });
+  };
   const resolvedPerms: UserPermissions = {
     ...(DEFAULT_ROLE_PERMISSIONS[role] || DEFAULT_ROLE_PERMISSIONS.OPERATOR),
     ...(user.permissions || {}),
@@ -512,10 +522,10 @@ export default function Dashboard({
   return (
     <div className="min-h-screen bg-bg text-ink flex flex-col md:flex-row font-sans selection:bg-brand selection:text-brand-ink">
       {/* ======================================================== */}
-      {/* 1. SIDEBAR DESKTOP (W-72..80 = 288-320px fluid)          */}
+      {/* 1. SIDEBAR DESKTOP                                       */}
       {/* ======================================================== */}
-      <aside className="hidden md:flex md:w-72 lg:w-72 xl:w-80 flex-col justify-between border-r border-line bg-surface p-3.5 shrink-0 sticky top-0 h-screen overflow-y-auto">
-        <div className="space-y-6">
+      <aside className="hidden md:flex md:w-68 xl:w-72 flex-col justify-between border-r border-line bg-surface p-4 shrink-0 sticky top-0 h-screen overflow-y-auto overscroll-contain">
+        <div className="space-y-5">
           {/* Logo & Brand Header */}
           <Link href="/" className="flex items-center gap-3 px-2 py-1">
             <img
@@ -529,21 +539,22 @@ export default function Dashboard({
               <span className="font-display font-semibold text-[17px] tracking-tight text-ink leading-tight truncate">
                 BanyuWening
               </span>
-              <span className="text-[10px] text-muted tracking-wide uppercase font-medium truncate">
-                Dashboard Operasional
+              <span className="text-[11px] text-muted font-medium truncate">
+                {isAdmin ? "Panel Operasional & Admin" : "Pemantau Kolam"}
               </span>
             </div>
           </Link>
 
           {/* User Profile Card */}
-          <div
+          <button
+            type="button"
             onClick={() => setActiveTab("profil")}
-            className={`p-3 rounded-[6px] border space-y-2 cursor-pointer transition-all group ${
+            className={`w-full text-left p-3 rounded-xl border space-y-2 cursor-pointer transition-colors group ${
               activeTab === "profil"
-                ? "bg-brand/10 border-brand shadow-xs"
+                ? "bg-brand/10 border-brand"
                 : "bg-surface-2 hover:bg-brand/10 border-line hover:border-brand/40"
             }`}
-            title="Klik untuk membuka Pengaturan Profil & Keamanan (2FA)"
+            title="Buka Pengaturan Profil & Keamanan"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-brand text-brand-ink font-bold text-[12px] flex items-center justify-center shrink-0">
@@ -553,88 +564,93 @@ export default function Dashboard({
                 <div className="text-[13px] font-semibold text-ink truncate leading-tight group-hover:text-brand transition-colors" title={user.name}>
                   {user.name}
                 </div>
-                <div className="text-[10px] font-medium text-brand truncate flex items-center gap-1">
-                  <span>{getRoleBadgeLabel(user.role)}</span>
-                  {user.two_factor_enabled && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-aman" title="2FA Aktif" />
-                  )}
+                <div className="text-[11px] font-medium text-brand truncate">
+                  {getRoleBadgeLabel(user.role)}
                 </div>
               </div>
             </div>
-            <div className="text-[11px] text-muted truncate border-t border-line/60 pt-1.5 flex items-center justify-between">
-              <div className="flex items-center gap-1 truncate">
-                <span className="w-1.5 h-1.5 rounded-full bg-aman shrink-0" />
-                <span className="truncate">{user.pond_name || device.pond_name}</span>
-              </div>
-              <span className={`text-[10px] ${activeTab === "profil" ? "text-brand font-semibold" : "text-muted group-hover:text-brand"}`}>
-                {activeTab === "profil" ? "Buka Profil ✓" : "Edit Profil →"}
+            <div className="text-[11px] text-muted truncate border-t border-line/60 pt-1.5 flex items-center justify-between gap-2">
+              <span className="truncate">{user.pond_name || device.pond_name}</span>
+              <span className={`text-[10.5px] shrink-0 ${activeTab === "profil" ? "text-brand font-semibold" : "text-muted group-hover:text-brand"}`}>
+                {activeTab === "profil" ? "Profil Aktif" : "Pengaturan Akun"}
               </span>
             </div>
-          </div>
+          </button>
 
           {/* Navigation Menu */}
           <nav className="space-y-1" aria-label="Menu Navigasi Utama">
+            <div className="pb-1 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+              Utama
+            </div>
             {/* Laporan Eksekutif Kolam */}
             {hasPerm("view_owner_report") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("laporan-pemilik")}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "laporan-pemilik"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Laporan Eksekutif Kolam"
               >
-                <Fish className="w-4 h-4 shrink-0" />
-                <span className="truncate whitespace-nowrap">Laporan Eksekutif Kolam</span>
+                <Fish className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate whitespace-nowrap">
+                  {isAdmin ? "Laporan Eksekutif Kolam" : "Ringkasan Pemilik"}
+                </span>
               </button>
             )}
 
             {hasPerm("view_summary") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("ringkasan")}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "ringkasan"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Ringkasan Realtime"
               >
-                <LayoutDashboard className="w-4 h-4 shrink-0" />
-                <span className="truncate whitespace-nowrap">Ringkasan Realtime</span>
+                <LayoutDashboard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate whitespace-nowrap">
+                  {isAdmin ? "Ringkasan Realtime" : "Pantau Kolam"}
+                </span>
               </button>
             )}
 
             {hasPerm("view_charts") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("grafik")}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "grafik"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Grafik Riwayat"
               >
-                <LineChart className="w-4 h-4 shrink-0" />
-                <span className="truncate whitespace-nowrap">Grafik Riwayat</span>
+                <LineChart className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate whitespace-nowrap">
+                  {isAdmin ? "Grafik Riwayat" : "Grafik Air"}
+                </span>
               </button>
             )}
 
             {hasPerm("view_alerts") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("peringatan")}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "peringatan"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Peringatan & Log"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Bell className="w-4 h-4 shrink-0" />
-                  <span className="truncate whitespace-nowrap">Peringatan & Log</span>
+                  <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate whitespace-nowrap">
+                    {isAdmin ? "Peringatan & Log" : "Peringatan"}
+                  </span>
                 </div>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-brand-ink/20 font-bold shrink-0 ml-2">
+                <span className="text-[10.5px] px-1.5 py-0.5 rounded-md bg-brand-ink/15 font-semibold tnum shrink-0 ml-2">
                   {alerts.length}
                 </span>
               </button>
@@ -643,69 +659,75 @@ export default function Dashboard({
             {/* Aerator */}
             {hasPerm("control_aerator") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("aerator")}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "aerator"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Kendali Aerator"
               >
-                <Power className="w-4 h-4 shrink-0" />
-                <span className="truncate whitespace-nowrap">Kendali Aerator</span>
+                <Power className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate whitespace-nowrap">
+                  {isAdmin ? "Kendali Aerator" : "Aerator"}
+                </span>
               </button>
             )}
 
             {/* Prediksi ML */}
             {hasPerm("view_predictions") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("prediksi")}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "prediksi"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Prediksi Machine Learning"
               >
-                <Cpu className="w-4 h-4 shrink-0" />
-                <span className="truncate whitespace-nowrap">Prediksi Machine Learning</span>
+                <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate whitespace-nowrap">
+                  {isAdmin ? "Prediksi Machine Learning" : "Perkiraan Air"}
+                </span>
               </button>
             )}
 
             {/* Ekspor CSV */}
             {hasPerm("export_csv") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("ekspor")}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "ekspor"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Ekspor CSV"
               >
-                <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                <span className="truncate whitespace-nowrap">Ekspor CSV</span>
+                <FileSpreadsheet className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate whitespace-nowrap">
+                  {isAdmin ? "Ekspor CSV" : "Unduh Data"}
+                </span>
               </button>
             )}
 
-            {/* Bibit Masuk & Evaluasi Panen AI */}
+            {/* Bibit Masuk & Evaluasi Panen */}
             {hasPerm("view_summary") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("evaluasi-panen")}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "evaluasi-panen"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Input Bibit Masuk, Hasil Panen (KG & Ukuran Lele) & Evaluasi Mortalitas AI"
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <Scale className="w-4 h-4 shrink-0" />
-                  <span className="truncate whitespace-nowrap">Bibit &amp; Evaluasi Panen</span>
+                  <Scale className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate whitespace-nowrap">Bibit &amp; Panen</span>
                 </span>
                 {harvestCycles.length > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold shrink-0 ${
                       activeTab === "evaluasi-panen"
                         ? "bg-brand-ink/15 text-brand-ink"
                         : "bg-brand/10 text-brand"
@@ -717,24 +739,26 @@ export default function Dashboard({
               </button>
             )}
 
-            {/* Kelola Alat IoT & Firmware OTA (Khusus Non-Admin yang Punya Izin Update Firmware) */}
+            {/* Kelola Alat Kolam (Non-Admin dengan izin update firmware) */}
             {hasPerm("update_device_firmware") && !hasPerm("manage_users") && (
               <button
+                type="button"
                 onClick={() => setActiveTab("ota-mandiri")}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "ota-mandiri"
                     ? "bg-brand text-brand-ink font-semibold"
                     : "text-ink hover:bg-surface-2"
                 }`}
-                title="Kelola Alat IoT & Update Firmware Per Alat"
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <Cpu className="w-4 h-4 shrink-0" />
-                  <span className="truncate whitespace-nowrap">Kelola Alat IoT</span>
+                  <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate whitespace-nowrap">
+                    {isAdmin ? "Kelola Alat IoT" : "Alat Kolam"}
+                  </span>
                 </span>
                 {tenantDevices.length > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold shrink-0 ${
                       activeTab === "ota-mandiri"
                         ? "bg-brand-ink/15 text-brand-ink"
                         : "bg-brand/10 text-brand"
@@ -900,21 +924,23 @@ export default function Dashboard({
             {/* MENU PANDUAN LAPANGAN: Tutorial SOP */}
             {hasPerm("view_tutorial") && (
               <>
-                <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-muted">
-                  Panduan Lapangan
+                <div className="pt-3 pb-1 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+                  Catatan &amp; Panduan
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => setActiveTab("tutorial")}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                     activeTab === "tutorial"
                       ? "bg-brand text-brand-ink font-semibold"
                       : "text-ink hover:bg-surface-2"
                   }`}
-                  title="Tutorial Alat & SOP"
                 >
-                  <Wrench className="w-4 h-4 shrink-0" />
-                  <span className="truncate whitespace-nowrap">Tutorial Alat & SOP</span>
+                  <Wrench className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate whitespace-nowrap">
+                    {isAdmin ? "Tutorial Alat & SOP" : "Panduan Kolam"}
+                  </span>
                 </button>
               </>
             )}
@@ -922,21 +948,23 @@ export default function Dashboard({
             {/* MENU KAJIAN AKUAKULTUR: Analisis Lengkap */}
             {hasPerm("view_analis_data") && (
               <>
-                <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-muted">
-                  Kajian Akuakultur
+                <div className="pt-3 pb-1 px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+                  {isAdmin ? "Kajian Akuakultur" : "Analisis"}
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => setActiveTab("analisis-lengkap")}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-left text-[13px] font-medium transition-colors cursor-pointer group ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[13px] font-medium transition-colors cursor-pointer ${
                     activeTab === "analisis-lengkap"
                       ? "bg-brand text-brand-ink font-semibold"
                       : "text-ink hover:bg-surface-2"
                   }`}
-                  title="Pembacaan Data Lengkap"
                 >
-                  <BarChart3 className="w-4 h-4 shrink-0" />
-                  <span className="truncate whitespace-nowrap">Pembacaan Data Lengkap</span>
+                  <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate whitespace-nowrap">
+                    {isAdmin ? "Pembacaan Data Lengkap" : "Analisis Air"}
+                  </span>
                 </button>
               </>
             )}
@@ -944,36 +972,37 @@ export default function Dashboard({
         </div>
 
         {/* Sidebar Footer */}
-        <div className="pt-4 border-t border-line space-y-3">
+        <div className="pt-4 border-t border-line space-y-2.5">
           {/* Link to Demo Simulator */}
           <Link
             href="/demo"
-            className="w-full flex items-center justify-between p-2 rounded-[6px] bg-surface-2 hover:bg-brand/10 border border-line text-[12px] text-ink transition-colors"
+            className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-lg bg-surface-2 hover:bg-brand/10 border border-line text-[12.5px] font-medium text-ink transition-colors"
           >
-            <span className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-brand" />
-              <span>Buka Demo Simulator</span>
+            <span className="flex items-center gap-2">
+              <Play className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
+              <span>Coba Mode Demo</span>
             </span>
-            <ArrowRight className="w-3 h-3 text-muted" />
           </Link>
 
           {/* Theme & Logout Button */}
-          <div className="flex items-center justify-between pt-1">
+          <div className="flex items-center justify-between gap-2 pt-1">
             <button
-              onClick={() => setIsDarkMode(!isDarkMode)}
-              className="p-2 border border-line rounded-[6px] text-muted hover:text-ink hover:bg-surface-2 transition-colors flex items-center gap-1.5 text-[12px] cursor-pointer"
+              type="button"
+              onClick={toggleTheme}
+              className="flex-1 min-h-[40px] px-2.5 py-2 border border-line rounded-lg text-muted hover:text-ink hover:bg-surface-2 transition-colors flex items-center justify-center gap-1.5 text-[12px] cursor-pointer"
               aria-label="Toggle tema gelap/terang"
             >
-              {isDarkMode ? <Sun className="w-3.5 h-3.5 text-[#F2C46B]" /> : <Moon className="w-3.5 h-3.5" />}
+              {isDarkMode ? <Sun className="w-3.5 h-3.5 text-[#F2C46B]" aria-hidden="true" /> : <Moon className="w-3.5 h-3.5" aria-hidden="true" />}
               <span>{isDarkMode ? "Terang" : "Gelap"}</span>
             </button>
 
             <button
+              type="button"
               onClick={handleLogout}
-              className="p-2 border border-line rounded-[6px] text-muted hover:text-bahaya hover:bg-bahaya/10 transition-colors flex items-center gap-1.5 text-[12px] cursor-pointer"
+              className="flex-1 min-h-[40px] px-2.5 py-2 border border-line rounded-lg text-muted hover:text-bahaya-text hover:bg-bahaya-bg transition-colors flex items-center justify-center gap-1.5 text-[12px] cursor-pointer"
               title="Keluar dari sesi akun"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Keluar</span>
             </button>
           </div>
@@ -1025,11 +1054,11 @@ export default function Dashboard({
 
             <button
               type="button"
-              onClick={() => setIsDarkMode(!isDarkMode)}
-              className="min-h-[44px] min-w-[44px] rounded-[6px] border border-line text-muted hover:text-ink inline-flex items-center justify-center cursor-pointer"
+              onClick={toggleTheme}
+              className="min-h-[44px] min-w-[44px] rounded-lg border border-line text-muted hover:text-ink inline-flex items-center justify-center cursor-pointer"
               aria-label="Toggle tema gelap/terang"
             >
-              {isDarkMode ? <Sun className="w-4 h-4 text-[#F2C46B]" /> : <Moon className="w-4 h-4" />}
+              {isDarkMode ? <Sun className="w-4 h-4 text-[#F2C46B]" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
             </button>
 
             <button
@@ -1037,13 +1066,13 @@ export default function Dashboard({
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-expanded={isMobileMenuOpen}
               aria-controls="dashboard-mobile-drawer"
-              className={`min-h-[44px] px-2.5 rounded-[6px] border text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+              className={`min-h-[44px] px-3 rounded-lg border text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                 isMobileMenuOpen
                   ? "bg-brand text-brand-ink border-brand"
                   : "bg-surface-2 text-ink border-line"
               }`}
             >
-              {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {isMobileMenuOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <Menu className="w-4 h-4" aria-hidden="true" />}
               <span>{isMobileMenuOpen ? "Tutup" : "Menu"}</span>
             </button>
           </div>
@@ -1054,143 +1083,154 @@ export default function Dashboard({
           <>
             <div
               onClick={() => setIsMobileMenuOpen(false)}
-              className="md:hidden fixed inset-0 top-14 z-30 bg-black/55 backdrop-blur-xs"
+              className="md:hidden fixed inset-0 top-14 z-30 bg-black/55"
               aria-hidden="true"
             />
             <div
               id="dashboard-mobile-drawer"
-              className="md:hidden fixed top-14 left-0 right-0 z-40 max-h-[calc(100dvh-7.5rem)] overflow-y-auto bg-surface border-b border-line p-4 space-y-4 shadow-2xl"
+              className="md:hidden fixed top-14 left-0 right-0 z-40 max-h-[calc(100dvh-7.5rem)] overflow-y-auto overscroll-contain bg-surface border-b border-line rounded-b-2xl p-4 space-y-4 shadow-2xl"
             >
-              {/* Monitoring & Operasional */}
+              {/* Monitoring & Lapangan */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-muted px-1">
-                  Monitoring &amp; Lapangan
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted px-1">
+                  Menu Utama
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {hasPerm("view_summary") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("ringkasan")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "ringkasan" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <LayoutDashboard className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Ringkasan</span>
+                      <LayoutDashboard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{isAdmin ? "Ringkasan" : "Pantau Kolam"}</span>
                     </button>
                   )}
                   {hasPerm("view_charts") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("grafik")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "grafik" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <LineChart className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Grafik Riwayat</span>
+                      <LineChart className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{isAdmin ? "Grafik Riwayat" : "Grafik Air"}</span>
                     </button>
                   )}
                   {hasPerm("view_alerts") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("peringatan")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center justify-between gap-1 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center justify-between gap-1 border text-left ${
                         activeTab === "peringatan" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
                       <span className="flex items-center gap-2 truncate">
-                        <Bell className="w-4 h-4 shrink-0" />
+                        <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span className="truncate">Peringatan</span>
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-brand-ink/20 font-bold shrink-0">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-brand-ink/15 font-bold tnum shrink-0">
                         {alerts.length}
                       </span>
                     </button>
                   )}
                   {hasPerm("control_aerator") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("aerator")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "aerator" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <Power className="w-4 h-4 shrink-0" />
+                      <Power className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span className="truncate">Aerator</span>
                     </button>
                   )}
                   {hasPerm("view_predictions") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("prediksi")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "prediksi" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <Cpu className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Prediksi ML</span>
+                      <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{isAdmin ? "Prediksi ML" : "Perkiraan Air"}</span>
                     </button>
                   )}
                   {hasPerm("export_csv") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("ekspor")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "ekspor" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Ekspor CSV</span>
+                      <FileSpreadsheet className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{isAdmin ? "Ekspor CSV" : "Unduh Data"}</span>
                     </button>
                   )}
                   {hasPerm("view_tutorial") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("tutorial")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "tutorial" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <Wrench className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Tutorial SOP</span>
+                      <Wrench className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{isAdmin ? "Tutorial SOP" : "Panduan Kolam"}</span>
                     </button>
                   )}
                   {hasPerm("view_analis_data") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("analisis-lengkap")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "analisis-lengkap" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <BarChart3 className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Data Analis</span>
+                      <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{isAdmin ? "Data Analis" : "Analisis Air"}</span>
                     </button>
                   )}
                   {hasPerm("view_owner_report") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("laporan-pemilik")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "laporan-pemilik" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <Fish className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Laporan Kolam</span>
+                      <Fish className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">Ringkasan Pemilik</span>
                     </button>
                   )}
                   {hasPerm("view_summary") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("evaluasi-panen")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "evaluasi-panen" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <Scale className="w-4 h-4 shrink-0" />
+                      <Scale className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span className="truncate">Bibit &amp; Panen</span>
                     </button>
                   )}
                   {hasPerm("update_device_firmware") && !hasPerm("manage_users") && (
                     <button
+                      type="button"
                       onClick={() => selectMobileTab("ota-mandiri")}
-                      className={`min-h-[44px] px-3 rounded-[6px] text-[12.5px] font-medium flex items-center gap-2 border text-left ${
+                      className={`min-h-[44px] px-3 rounded-lg text-[12.5px] font-medium flex items-center gap-2 border text-left ${
                         activeTab === "ota-mandiri" ? "bg-brand text-brand-ink border-brand font-semibold" : "bg-surface-2 text-ink border-line"
                       }`}
                     >
-                      <Cpu className="w-4 h-4 shrink-0" />
-                      <span className="truncate">Kelola Alat IoT</span>
+                      <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{isAdmin ? "Kelola Alat IoT" : "Alat Kolam"}</span>
                     </button>
                   )}
                 </div>
@@ -1309,27 +1349,29 @@ export default function Dashboard({
               {/* Akun & Keluar */}
               <div className="pt-2 border-t border-line grid grid-cols-3 gap-2">
                 <button
+                  type="button"
                   onClick={() => selectMobileTab("profil")}
-                  className={`min-h-[44px] px-2.5 rounded-[6px] text-[12px] font-semibold flex items-center justify-center gap-1.5 border ${
+                  className={`min-h-[44px] px-2.5 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 border ${
                     activeTab === "profil" ? "bg-brand text-brand-ink border-brand" : "bg-surface-2 text-ink border-line"
                   }`}
                 >
-                  <UserCog className="w-3.5 h-3.5 shrink-0" />
-                  <span>Profil &amp; 2FA</span>
+                  <UserCog className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Profil</span>
                 </button>
                 <Link
                   href="/demo"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="min-h-[44px] px-2.5 rounded-[6px] text-[12px] font-semibold flex items-center justify-center gap-1.5 border border-line bg-surface-2 text-ink"
+                  className="min-h-[44px] px-2.5 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 border border-line bg-surface-2 text-ink"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-brand shrink-0" />
+                  <Play className="w-3.5 h-3.5 text-brand shrink-0" aria-hidden="true" />
                   <span>Demo</span>
                 </Link>
                 <button
+                  type="button"
                   onClick={handleLogout}
-                  className="min-h-[44px] px-2.5 rounded-[6px] text-[12px] font-semibold flex items-center justify-center gap-1.5 border border-bahaya/30 bg-bahaya/10 text-bahaya"
+                  className="min-h-[44px] px-2.5 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 border border-bahaya/30 bg-bahaya-bg text-bahaya-text"
                 >
-                  <LogOut className="w-3.5 h-3.5 shrink-0" />
+                  <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Keluar</span>
                 </button>
               </div>
@@ -1337,300 +1379,71 @@ export default function Dashboard({
           </>
         )}
 
-        {/* Mobile Navigation Sub-Bar (Horizontal Scrollable) */}
-        <div className="md:hidden flex items-center overflow-x-auto no-scrollbar border-b border-line bg-surface px-3 py-1.5 gap-1.5 text-[12px] font-medium [&_button]:min-h-[44px] [&_button]:inline-flex [&_button]:items-center">
-          <button
-            onClick={() => setActiveTab("profil")}
-            className={`min-h-[38px] px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1 shrink-0 ${
-              activeTab === "profil"
-                ? "bg-brand text-brand-ink font-semibold"
-                : "bg-surface-2 text-ink"
-            }`}
-          >
-            <UserCog className="w-3.5 h-3.5" />
-            <span>Profil & 2FA</span>
-          </button>
-          {hasPerm("view_owner_report") && (
-            <button
-              onClick={() => setActiveTab("laporan-pemilik")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "laporan-pemilik"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Laporan Eksekutif
-            </button>
-          )}
-
-          {hasPerm("view_summary") && (
-            <button
-              onClick={() => setActiveTab("ringkasan")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "ringkasan"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Ringkasan
-            </button>
-          )}
-
-          {hasPerm("view_charts") && (
-            <button
-              onClick={() => setActiveTab("grafik")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "grafik"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Grafik
-            </button>
-          )}
-
-          {hasPerm("view_alerts") && (
-            <button
-              onClick={() => setActiveTab("peringatan")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "peringatan"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Peringatan ({alerts.length})
-            </button>
-          )}
-
-          {hasPerm("control_aerator") && (
-            <button
-              onClick={() => setActiveTab("aerator")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "aerator"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Aerator
-            </button>
-          )}
-
-          {hasPerm("view_predictions") && (
-            <button
-              onClick={() => setActiveTab("prediksi")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "prediksi"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Prediksi ML
-            </button>
-          )}
-
-          {hasPerm("export_csv") && (
-            <button
-              onClick={() => setActiveTab("ekspor")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "ekspor"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Ekspor CSV
-            </button>
-          )}
-
-          {hasPerm("update_device_firmware") && !hasPerm("manage_users") && (
-            <button
-              onClick={() => setActiveTab("ota-mandiri")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                activeTab === "ota-mandiri"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Kelola Alat IoT
-            </button>
-          )}
-
-          {hasPerm("view_docs_api") && (
-            <button
-              onClick={() => setActiveTab("dokumentasi")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "dokumentasi"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Dokumentasi
-            </button>
-          )}
-
-          {hasPerm("manage_users") && (
-            <>
-              <button
-                onClick={() => {
-                  setTenantSubTab("tenants");
-                  setTenantDeviceSection("crud");
-                  setActiveTab("manajemen-tenant");
-                }}
-                className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                  activeTab === "manajemen-tenant" && tenantSubTab === "tenants"
-                    ? "bg-brand text-brand-ink font-semibold"
-                    : "bg-surface-2 text-ink"
-                }`}
-              >
-                Mitra Tenant ({tenants.length})
-              </button>
-              <button
-                onClick={() => {
-                  setTenantSubTab("devices");
-                  setTenantDeviceSection("crud");
-                  setActiveTab("manajemen-tenant");
-                }}
-                className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                  activeTab === "manajemen-tenant" && tenantSubTab === "devices"
-                    ? "bg-brand text-brand-ink font-semibold"
-                    : "bg-surface-2 text-ink"
-                }`}
-              >
-                Alat IoT ({scopedTenantDevices.length})
-              </button>
-            </>
-          )}
-
-          {hasPerm("manage_users") && (
-            <button
-              onClick={() => setActiveTab("manajemen-akun")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "manajemen-akun"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Kelola Akun
-            </button>
-          )}
-
-          {hasPerm("manage_landing") && (
-            <button
-              onClick={() => setActiveTab("manajemen-konten")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "manajemen-konten"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Konten Landing
-            </button>
-          )}
-
-          {hasPerm("manage_notifications") && (
-            <button
-              onClick={() => setActiveTab("konfigurasi-bot")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "konfigurasi-bot"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Konfigurasi Bot
-            </button>
-          )}
-
-          {canSeeBackups && (
-            <button
-              onClick={() => setActiveTab("keamanan-backup")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "keamanan-backup"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Keamanan & Backup
-            </button>
-          )}
-
-          {hasPerm("view_tutorial") && (
-            <button
-              onClick={() => setActiveTab("tutorial")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "tutorial"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Tutorial Alat
-            </button>
-          )}
-
-          {hasPerm("view_analis_data") && (
-            <button
-              onClick={() => setActiveTab("analisis-lengkap")}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === "analisis-lengkap"
-                  ? "bg-brand text-brand-ink font-semibold"
-                  : "bg-surface-2 text-ink"
-              }`}
-            >
-              Data Lengkap
-            </button>
-          )}
-        </div>
-
         {/* Content Body */}
         <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-[1280px] w-full mx-auto">
-          {/* Status Bar Operasional Kolam (2-Tier Scope: Tenant -> Alat IoT) */}
-          <div className="mb-5 sm:mb-6 p-3 sm:px-4 sm:py-3 bg-surface border border-line rounded-[6px] flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 sm:gap-3 text-[11.5px] sm:text-[12px] shadow-2xs">
+          {/* Status Bar Operasional Kolam */}
+          <div className="mb-5 sm:mb-6 p-3 sm:px-4 sm:py-3 bg-surface border border-line rounded-xl flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 sm:gap-3 text-[12px]">
             <div className="flex flex-wrap items-center gap-2 shrink-0 min-w-0">
-              <span className="relative flex h-2.5 w-2.5 shrink-0">
-                {device.status === "ONLINE" && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-aman opacity-75" />
-                )}
-                <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${device.status === "ONLINE" ? "bg-aman" : "bg-muted"}`} />
-              </span>
-              <span className="font-semibold text-ink whitespace-nowrap">
-                {device.status === "ONLINE"
-                  ? activeDeviceCode === "ALL"
-                    ? "Armada Terhubung:"
-                    : "ESP32 Terhubung:"
-                  : "Status ESP32:"}
-              </span>
-              <span className="text-muted whitespace-nowrap">
-                {device.status === "ONLINE"
-                  ? `${device.transport_protocol || "HTTP"} · Realtime`
-                  : "Standby"}
-              </span>
               <span
-                className={`px-2 py-0.5 rounded-[4px] font-mono text-[10px] font-semibold whitespace-nowrap ${
-                  realtimeMode === "WEBSOCKET"
-                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                    : realtimeMode === "HTTP_FALLBACK"
-                    ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                    : "bg-surface-2 text-muted"
+                className={`inline-block rounded-full h-2.5 w-2.5 shrink-0 ${
+                  device.status === "ONLINE" ? "bg-aman" : "bg-muted"
                 }`}
-                title={transportReason || "Status kanal realtime dashboard"}
-              >
-                {realtimeMode === "WEBSOCKET"
-                  ? "WS Aktif"
-                  : realtimeMode === "HTTP_FALLBACK"
-                  ? "HTTP Fallback"
-                  : "Menghubungkan WS..."}
-              </span>
+                aria-hidden="true"
+              />
+              {isAdmin ? (
+                <>
+                  <span className="font-semibold text-ink whitespace-nowrap">
+                    {device.status === "ONLINE"
+                      ? activeDeviceCode === "ALL"
+                        ? "Armada Terhubung:"
+                        : "ESP32 Terhubung:"
+                      : "Status ESP32:"}
+                  </span>
+                  <span className="text-muted whitespace-nowrap">
+                    {device.status === "ONLINE"
+                      ? `${device.transport_protocol || "HTTP"} · Realtime`
+                      : "Standby"}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold whitespace-nowrap ${
+                      realtimeMode === "WEBSOCKET"
+                        ? "bg-aman-bg text-aman-text"
+                        : realtimeMode === "HTTP_FALLBACK"
+                        ? "bg-waspada-bg text-waspada-text"
+                        : "bg-surface-2 text-muted"
+                    }`}
+                    title={transportReason || "Status kanal realtime dashboard"}
+                  >
+                    {realtimeMode === "WEBSOCKET"
+                      ? "WS Aktif"
+                      : realtimeMode === "HTTP_FALLBACK"
+                      ? "HTTP Fallback"
+                      : "Menghubungkan WS..."}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold text-ink whitespace-nowrap">
+                    {device.status === "ONLINE" ? "Alat Terhubung" : "Alat Siaga"}
+                  </span>
+                  <span className="text-muted truncate">
+                    {device.pond_name || user.pond_name}
+                  </span>
+                </>
+              )}
             </div>
 
             <div
               className={`grid grid-cols-1 ${
-                activeTenantCode !== "ALL"
+                isAdmin && activeTenantCode !== "ALL"
                   ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                   : "sm:grid-cols-[minmax(0,1fr)_auto]"
               } xl:flex xl:items-center gap-2 w-full xl:w-auto min-w-0 text-muted`}
             >
-              {user.role === "ADMIN" || tenants.length > 1 || hasPerm("manage_users") ? (
-                <div className="flex items-center min-h-[44px] sm:min-h-[38px] bg-surface-2 border border-line hover:border-brand/50 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 rounded-[6px] pl-2.5 pr-2 transition-colors min-w-0 w-full xl:w-[250px] 2xl:w-[275px]">
+              {isAdmin && (
+                <div className="flex items-center min-h-[44px] sm:min-h-[38px] bg-surface-2 border border-line hover:border-brand/50 focus-within:border-brand rounded-lg pl-2.5 pr-2 transition-colors min-w-0 w-full xl:w-[250px] 2xl:w-[275px]">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted shrink-0 min-w-[52px] sm:min-w-0">
-                    <Building2 className="w-3.5 h-3.5 text-brand shrink-0" />
+                    <Building2 className="w-3.5 h-3.5 text-brand shrink-0" aria-hidden="true" />
                     <span>Tenant:</span>
                   </span>
                   <select
@@ -1648,38 +1461,33 @@ export default function Dashboard({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0 pointer-events-none -ml-4" />
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-1.5 px-2.5 min-h-[44px] sm:min-h-[38px] rounded-[6px] bg-brand/10 border border-brand/25 font-mono text-[11px] text-brand font-semibold">
-                  <Building2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{user.tenant_code || "TENANT-UTAMA"}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0 pointer-events-none -ml-4" aria-hidden="true" />
                 </div>
               )}
 
-              {activeTenantCode !== "ALL" && (
+              {(isAdmin ? activeTenantCode !== "ALL" : scopedTenantDevices.length > 1) && (
                 scopedTenantDevices.length > 0 ? (
-                  <div className="flex items-center min-h-[44px] sm:min-h-[38px] bg-surface-2 border border-line hover:border-brand/50 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 rounded-[6px] pl-2.5 pr-2 transition-colors min-w-0 w-full xl:w-[220px] 2xl:w-[245px]">
+                  <div className="flex items-center min-h-[44px] sm:min-h-[38px] bg-surface-2 border border-line hover:border-brand/50 focus-within:border-brand rounded-lg pl-2.5 pr-2 transition-colors min-w-0 w-full xl:w-[220px] 2xl:w-[245px]">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted shrink-0 min-w-[52px] sm:min-w-0">
-                      <Cpu className="w-3.5 h-3.5 text-brand shrink-0" />
-                      <span>Alat:</span>
+                      <Cpu className="w-3.5 h-3.5 text-brand shrink-0" aria-hidden="true" />
+                      <span>{isAdmin ? "Alat:" : "Kolam:"}</span>
                     </span>
                     <select
                       value={activeDeviceCode}
                       onChange={(e) => handleSelectScope(activeTenantCode, e.target.value)}
-                      className="appearance-none bg-transparent border-0 py-1 pl-1.5 pr-6 w-full min-w-0 truncate font-mono text-[11.5px] font-semibold text-ink cursor-pointer focus:outline-hidden"
-                      aria-label="Pilih Alat IoT Tenant Ini"
+                      className="appearance-none bg-transparent border-0 py-1 pl-1.5 pr-6 w-full min-w-0 truncate text-[12px] font-semibold text-ink cursor-pointer focus:outline-hidden"
+                      aria-label={isAdmin ? "Pilih Alat IoT Tenant Ini" : "Pilih Kolam"}
                     >
                       <option value="ALL" className="bg-surface text-ink">
-                        Semua Alat Tenant ({scopedTenantDevices.length})
+                        {isAdmin ? `Semua Alat Tenant (${scopedTenantDevices.length})` : `Semua Kolam (${scopedTenantDevices.length})`}
                       </option>
                       {scopedTenantDevices.map((td) => (
                         <option key={td.id} value={td.device_code} className="bg-surface text-ink">
-                          {td.device_code} · {td.pond_name} [{td.status}]
+                          {isAdmin ? `${td.device_code} · ${td.pond_name} [${td.status}]` : td.pond_name}
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0 pointer-events-none -ml-4" />
+                    <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0 pointer-events-none -ml-4" aria-hidden="true" />
                   </div>
                 ) : (
                   hasPerm("manage_users") && (
@@ -1688,7 +1496,7 @@ export default function Dashboard({
                       onClick={() =>
                         handleSelectScope(activeTenantCode, "ALL", "manajemen-tenant", "devices")
                       }
-                      className="min-h-[44px] sm:min-h-[38px] px-3 rounded-[6px] border border-dashed border-brand/40 bg-brand/5 hover:bg-brand/10 text-brand text-[11.5px] font-semibold cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0"
+                      className="min-h-[44px] sm:min-h-[38px] px-3 rounded-lg border border-dashed border-brand/40 bg-brand/5 hover:bg-brand/10 text-brand text-[11.5px] font-semibold cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0"
                     >
                       + Alokasikan Alat ke Tenant Ini
                     </button>
@@ -1712,10 +1520,10 @@ export default function Dashboard({
                     ],
                   })
                 }
-                className="min-h-[44px] sm:min-h-[38px] px-3 rounded-[6px] border border-line bg-surface-2 hover:border-brand/50 text-ink text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
-                title="Muat ulang data telemetry terkini"
+                className="min-h-[44px] sm:min-h-[38px] px-3 rounded-lg border border-line bg-surface-2 hover:border-brand/50 text-ink text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                title={isAdmin ? "Muat ulang data telemetry terkini" : "Perbarui data kolam"}
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Segarkan</span>
               </button>
             </div>
@@ -1748,7 +1556,7 @@ export default function Dashboard({
             />
           )}
 
-          {/* TAB: BIBIT MASUK & EVALUASI PANEN AI */}
+          {/* TAB: BIBIT MASUK & EVALUASI PANEN */}
           {activeTab === "evaluasi-panen" && hasPerm("view_summary") && (
             <HarvestEvaluationPanel
               initialCycles={harvestCycles}
@@ -1756,10 +1564,11 @@ export default function Dashboard({
               activeTenantCode={activeTenantCode}
               activeDeviceCode={activeDeviceCode}
               defaultPondName={device?.pond_name || user.pond_name || "Kolam Utama"}
+              isAdmin={isAdmin}
             />
           )}
 
-          {/* TAB: DOKUMENTASI LENGKAP (Termasuk RBAC Granular, OTA ESP32, RF MLOps, Swagger/AsyncAPI & Token Alat) */}
+          {/* TAB: DOKUMENTASI LENGKAP */}
           {activeTab === "dokumentasi" && hasPerm("view_docs_api") && (
             <SuperAdminDocs
               users={users}
@@ -1772,7 +1581,7 @@ export default function Dashboard({
             />
           )}
 
-          {/* TAB: MANAJEMEN TENANT (Multi-Tenant Tambak, Kelola Alat IoT & OTA Firmware) */}
+          {/* TAB: MANAJEMEN TENANT */}
           {activeTab === "manajemen-tenant" && hasPerm("manage_users") && (
             <SuperAdminTenantManagement
               tenants={tenants}
@@ -1838,47 +1647,55 @@ export default function Dashboard({
             <AnalisDetailedData allReadings={allReadings} />
           )}
 
-          {/* TAB: RINGKASAN REALTIME */}
+          {/* TAB: RINGKASAN / PANTAU KOLAM */}
           {activeTab === "ringkasan" && (
             <div className="space-y-6">
               {/* Header Page */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h1 className="text-[24px] leading-[30px] font-display">
-                  Ringkasan Kualitas Air Kolam
+                <h1 className="text-[22px] sm:text-[26px] leading-tight font-display font-semibold text-ink">
+                  {isAdmin ? "Ringkasan Kualitas Air Kolam" : "Kondisi Kolam Saat Ini"}
                 </h1>
-                <div className="text-[12px] text-muted flex items-center gap-1.5">
-                  <span className={`w-2 h-2 rounded-full ${currentReading ? "bg-aman animate-pulse" : "bg-muted"}`} />
+                <div className="text-[12px] text-muted flex items-center gap-2">
+                  <span
+                    className={`w-2 h-2 rounded-full ${currentReading ? "bg-aman" : "bg-muted"}`}
+                    aria-hidden="true"
+                  />
                   <span>
                     {currentReading
-                      ? `Data realtime diperbarui ${formatRelativeTime(currentReading.ts)}`
-                      : "Menunggu Pengiriman Data Telemetri Pertama dari Node ESP32"}
+                      ? `Diperbarui ${formatRelativeTime(currentReading.ts)}`
+                      : isAdmin
+                      ? "Menunggu Pengiriman Data Telemetri Pertama dari Node ESP32"
+                      : "Alat belum mengirim data"}
                   </span>
                 </div>
               </div>
 
               {/* Standby Banner Jika Belum Ada Data Sensor */}
               {!currentReading && (
-                <div className="p-4 md:p-5 rounded-[8px] bg-brand/5 border border-brand/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="p-4 md:p-5 rounded-2xl bg-surface border border-line flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
-                    <div className="w-10 h-10 rounded-full bg-brand/10 text-brand flex items-center justify-center shrink-0 mt-0.5">
-                      <Cpu className="w-5 h-5 animate-pulse" />
+                    <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0 mt-0.5">
+                      <Cpu className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <div>
                       <h3 className="text-[15px] font-semibold text-ink">
-                        Node Sensor ESP32 Dalam Status Standby
+                        {isAdmin
+                          ? "Node Sensor ESP32 Dalam Status Standby"
+                          : "Alat kolam belum mengirim data"}
                       </h3>
-                      <p className="text-[13px] text-muted mt-0.5 leading-relaxed">
-                        Dashboard operasional utama saat ini belum memiliki data telemetri. Data fisik kolam dan prediksi AI akan langsung masuk dan ditampilkan secara realtime begitu node sensor ESP32 diaktifkan dan terhubung.
+                      <p className="text-[13px] text-muted mt-0.5 leading-relaxed max-w-2xl">
+                        {isAdmin
+                          ? "Dashboard operasional utama saat ini belum memiliki data telemetri. Data fisik kolam dan prediksi AI akan langsung masuk dan ditampilkan secara realtime begitu node sensor ESP32 diaktifkan dan terhubung."
+                          : "Data air akan tampil otomatis setelah alat dinyalakan dan tersambung ke WiFi kolam."}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
                     <Link
                       href="/demo"
-                      className="px-3.5 py-1.5 rounded-[6px] bg-surface border border-line text-[12px] font-medium text-ink hover:border-brand/50 transition-colors inline-flex items-center gap-1.5"
+                      className="min-h-[40px] px-4 py-2 rounded-lg bg-surface-2 border border-line text-[12.5px] font-semibold text-ink hover:border-brand/50 transition-colors inline-flex items-center"
                     >
-                      <span>Buka Simulasi di Mode Demo</span>
-                      <span>→</span>
+                      Coba Mode Demo
                     </Link>
                   </div>
                 </div>
@@ -1891,409 +1708,448 @@ export default function Dashboard({
                 subtitle={
                   currentReading
                     ? `Diperbarui ${formatRelativeTime(currentReading.ts)}`
-                    : "Sistem Operasional Standby · Siap Menerima Data"
+                    : isAdmin
+                    ? "Sistem Operasional Standby · Siap Menerima Data"
+                    : "Nyalakan kotak kendali di pinggir kolam agar bacaan air mulai masuk."
                 }
                 prediction={{
                   risk: prediction?.risk || "AMAN",
                   timeframe: prediction?.timeframe || "1–3 jam",
                 }}
+                isAdmin={isAdmin}
+                action={
+                  hasPerm("control_aerator") ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsControlModalOpen(true)}
+                      className="min-h-[44px] px-4 py-2 bg-brand text-brand-ink rounded-lg text-[13px] font-semibold hover:opacity-90 transition-opacity inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Power className="w-4 h-4" aria-hidden="true" />
+                      <span>Atur Aerator</span>
+                    </button>
+                  ) : undefined
+                }
               />
 
-              {/* Grid 4 Kartu Parameter + Level Air + Ringkasan Prediksi */}
+              {/* Grid 4 Kartu Ukuran Air dengan Safe-Range Gauge */}
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h2 className="text-[13px] sm:text-[14px] font-semibold text-muted uppercase tracking-wider">
+                  <h2 className="text-[13.5px] sm:text-[14px] font-semibold text-muted">
                     {activeDeviceCode === "ALL"
-                      ? "Parameter Fisik Kolam (Rata-rata)"
-                      : "Parameter Fisik Kolam"}
+                      ? isAdmin
+                        ? "Parameter Fisik Kolam (Rata-rata)"
+                        : "Ukuran Air Kolam (Rata-rata)"
+                      : isAdmin
+                      ? "Parameter Fisik Kolam"
+                      : "Ukuran Air Kolam"}
                   </h2>
                   <button
+                    type="button"
                     onClick={() => setActiveTab("grafik")}
                     className="min-h-[44px] sm:min-h-[36px] inline-flex items-center text-[13px] text-brand hover:underline font-medium cursor-pointer"
                   >
-                    Buka grafik lengkap →
+                    Lihat grafik lengkap
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
                   <ParameterCard
-                    label={activeDeviceCode === "ALL" ? "pH (Rata-rata)" : "pH"}
+                    label={activeDeviceCode === "ALL" ? "pH Air (Rata-rata)" : "pH Air"}
                     value={currentReading ? currentReading.ph : "-"}
                     unit=""
                     status={paramStatus.ph}
                     statusLabel={getStatusLabel(paramStatus.ph)}
                     sparklineData={phSparkline}
+                    gauge={{ min: 5.0, max: 9.5, safeMin: 6.5, safeMax: 8.5, idealLabel: "Ideal 6,5–8,5" }}
                   />
 
                   <ParameterCard
-                    label={activeDeviceCode === "ALL" ? "Suhu (Rata-rata)" : "Suhu"}
+                    label={activeDeviceCode === "ALL" ? "Suhu Air (Rata-rata)" : "Suhu Air"}
                     value={currentReading ? currentReading.temperature_c : "-"}
                     unit="°C"
                     status={paramStatus.temperature_c}
                     statusLabel={getStatusLabel(paramStatus.temperature_c)}
                     sparklineData={tempSparkline}
+                    gauge={{ min: 20, max: 36, safeMin: 26, safeMax: 32, idealLabel: "Ideal 26–32 °C" }}
                   />
 
                   <ParameterCard
-                    label={activeDeviceCode === "ALL" ? "TDS (Rata-rata)" : "TDS (Zat Terlarut)"}
+                    label={
+                      activeDeviceCode === "ALL"
+                        ? "Kepekatan Air / TDS (Rata-rata)"
+                        : isAdmin
+                        ? "TDS (Zat Terlarut)"
+                        : "Kepekatan Air (TDS)"
+                    }
                     value={currentReading ? currentReading.tds_ppm : "-"}
                     unit="ppm"
                     status={paramStatus.tds_ppm}
                     statusLabel={getStatusLabel(paramStatus.tds_ppm)}
                     sparklineData={tdsSparkline}
+                    gauge={{ min: 0, max: 1000, safeMin: 0, safeMax: 600, idealLabel: "Ideal < 600 ppm" }}
                   />
 
                   <ParameterCard
-                    label={activeDeviceCode === "ALL" ? "Kekeruhan (Rata-rata)" : "Kekeruhan"}
+                    label={activeDeviceCode === "ALL" ? "Kekeruhan (Rata-rata)" : "Kekeruhan Air"}
                     value={currentReading ? currentReading.turbidity_ntu : "-"}
                     unit="NTU"
                     status={paramStatus.turbidity_ntu}
                     statusLabel={getStatusLabel(paramStatus.turbidity_ntu)}
                     sparklineData={turbSparkline}
+                    gauge={{ min: 0, max: 150, safeMin: 0, safeMax: 80, idealLabel: "Ideal < 80 NTU" }}
                   />
-
-                  {/* Level Air */}
-                  <div className="bg-surface border border-line rounded-[6px] p-3.5 sm:p-4 flex flex-col justify-between h-full transition-shadow hover:shadow-xs min-w-0">
-                    <div>
-                      <div className="text-[12px] sm:text-[13px] leading-[18px] font-medium text-muted mb-1 truncate">
-                        Level Air Kolam
-                      </div>
-                      <div className="flex items-baseline gap-1.5 mb-2">
-                        <span className="text-[22px] sm:text-[32px] md:text-[38px] leading-[1.1] font-semibold tnum text-ink">
-                          {currentReading
-                            ? currentReading.water_level === "NORMAL"
-                              ? "Aman"
-                              : "Surut"
-                            : "Standby"}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between mb-3">
-                        <StatusBadge
-                          level={
-                            currentReading
-                              ? currentReading.water_level === "NORMAL"
-                                ? "aman"
-                                : "bahaya"
-                              : "netral"
-                          }
-                        >
-                          {currentReading
-                            ? currentReading.water_level === "NORMAL"
-                              ? "Pelampung Normal"
-                              : "Level Air Kritis"
-                            : "Menunggu Sensor"}
-                        </StatusBadge>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-1 pt-2.5 border-t border-line/50 text-[11px] text-muted">
-                      <span>Float Switch</span>
-                      <span className="font-semibold text-ink">GPIO 18</span>
-                    </div>
-                  </div>
-
-                  {/* Card Quick Prediction Summary */}
-                  <div className="bg-surface border border-line rounded-[6px] p-3.5 sm:p-4 flex flex-col justify-between h-full transition-shadow hover:shadow-xs min-w-0">
-                    <div>
-                      <div className="text-[12px] sm:text-[13px] leading-[18px] font-medium text-muted mb-1 truncate">
-                        Prediksi Risiko (1–3 Jam)
-                      </div>
-                      {prediction ? (
-                        <>
-                          <div className="flex items-baseline gap-1.5 mb-2">
-                            <span className="text-[22px] sm:text-[32px] md:text-[38px] leading-[1.1] font-semibold text-aman">
-                              {prediction.risk === "AMAN" ? "Aman" : prediction.risk === "WASPADA" ? "Waspada" : "Bahaya"}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between mb-3">
-                            <StatusBadge level={prediction.risk === "AMAN" ? "aman" : prediction.risk === "WASPADA" ? "waspada" : "bahaya"}>
-                              {Math.round(prediction.p_aman * 100)}% Probabilitas Aman
-                            </StatusBadge>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex items-baseline gap-1.5 mb-2">
-                            <span className="text-[22px] sm:text-[32px] md:text-[38px] leading-[1.1] font-semibold text-muted">
-                              Standby
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between mb-3">
-                            <StatusBadge level="netral">
-                              Menunggu Telemetri
-                            </StatusBadge>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-1 pt-2.5 border-t border-line/50 text-[11px] text-muted">
-                      <span>Random Forest</span>
-                      {hasPerm("view_predictions") ? (
-                        <button
-                          onClick={() => setActiveTab("prediksi")}
-                          className="min-h-[44px] sm:min-h-[36px] inline-flex items-center font-medium text-brand hover:underline cursor-pointer"
-                        >
-                          Rincian →
-                        </button>
-                      ) : (
-                        <span className="text-muted">Aktif</span>
-                      )}
-                    </div>
-                  </div>
                 </div>
               </div>
 
-              {/* Baris Status Aerator & Perangkat */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 pt-2">
-                <div className="md:col-span-2 bg-surface border border-line rounded-[6px] p-4 sm:p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-[15px] font-semibold text-ink">Aerator Kolam</h3>
-                    <div className="flex items-center gap-2">
+              {/* Baris Operasional Asimetris (Aerator 7 col + Status Pendukung 5 col) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+                <div className="lg:col-span-7 bg-surface border border-line rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-3 mb-2">
+                      <h3 className="text-[16px] font-semibold text-ink">Aerator Kolam</h3>
                       <span
-                        className={`w-2.5 h-2.5 rounded-full ${
-                          currentReading?.aerator_on ? "bg-brand animate-pulse" : "bg-muted"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-semibold ${
+                          currentReading?.aerator_on
+                            ? "bg-aman-bg text-aman-text"
+                            : "bg-surface-2 text-muted"
                         }`}
-                      />
-                      <span className="text-[14px] font-semibold text-ink">
-                        {currentReading ? (currentReading.aerator_on ? "Menyala (ON)" : "Mati (OFF)") : "Mati (Standby)"}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            currentReading?.aerator_on ? "bg-aman" : "bg-muted"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        {currentReading
+                          ? currentReading.aerator_on
+                            ? "Sedang Menyala"
+                            : "Mati"
+                          : "Siaga"}
                       </span>
                     </div>
+
+                    <p className="text-[13px] text-muted leading-relaxed">
+                      Mode:{" "}
+                      <strong className="text-ink">
+                        {currentReading
+                          ? currentReading.mode === "AUTO"
+                            ? isAdmin
+                              ? "Otomatis (Cloud & Aturan)"
+                              : "Otomatis oleh alat"
+                            : currentReading.mode === "MANUAL"
+                            ? isAdmin
+                              ? "Kendali Manual Operator"
+                              : "Manual"
+                            : isAdmin
+                            ? "Pengaman Perangkat (Failsafe ESP32)"
+                            : "Mode Darurat Alat"
+                          : "Otomatis (Siaga)"}
+                      </strong>
+                      {" · "}
+                      Lama menyala hari ini: <strong className="text-ink tnum">{aeratorState.dailyDuration}</strong>
+                    </p>
                   </div>
 
-                  <p className="text-[13px] text-muted mb-4">
-                    Mode:{" "}
-                    <strong>
-                      {currentReading
-                        ? currentReading.mode === "AUTO"
-                          ? "Otomatis (Cloud & Aturan)"
-                          : currentReading.mode === "MANUAL"
-                          ? "Kendali Manual Operator"
-                          : "Pengaman Perangkat (Failsafe ESP32)"
-                        : "Otomatis (Standby)"}
-                    </strong>
-                    {" · "}
-                    Total menyala: {aeratorState.dailyDuration} hari ini
-                  </p>
-
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 pt-2 border-t border-line/60">
                     {!hasPerm("control_aerator") ? (
-                      <span className="text-[12px] text-muted italic">
-                        Mode pantau saja (Read-only). Hak akses kendali aerator tidak aktif untuk akun ini.
+                      <span className="text-[12px] text-muted">
+                        Mode pantau saja. Pengaturan aerator dikelola oleh operator kolam.
                       </span>
                     ) : (
                       <button
+                        type="button"
                         onClick={() => setIsControlModalOpen(true)}
-                        className="min-h-[44px] px-4 bg-brand text-brand-ink rounded-[6px] text-[13px] font-semibold hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
+                        className="min-h-[44px] px-4 bg-brand text-brand-ink rounded-lg text-[13px] font-semibold hover:opacity-90 transition-opacity inline-flex items-center gap-2 cursor-pointer"
                       >
-                        <Power className="w-3.5 h-3.5" />
+                        <Power className="w-4 h-4" aria-hidden="true" />
                         <span>Atur Aerator</span>
                       </button>
                     )}
                   </div>
                 </div>
 
-                {/* Kartu Perangkat */}
-                <div className="bg-surface border border-line rounded-[6px] p-4 sm:p-5">
-                  <h3 className="text-[15px] font-semibold text-ink mb-3">
-                    {activeDeviceCode === "ALL" ? "Ringkasan Armada Scope" : "Status Node ESP32"}
-                  </h3>
-                  <div className="mb-2">
-                    <StatusBadge level={device.status === "ONLINE" ? "aman" : "netral"}>
-                      {device.status === "ONLINE" ? "Online · Terhubung" : "Standby · Siap Menerima Data"}
+                {/* Status Pendukung (Unified Hairline Ledger) */}
+                <div className="lg:col-span-5 bg-surface border border-line rounded-2xl divide-y divide-line flex flex-col justify-center">
+                  <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-muted">Ketinggian Air</div>
+                      <div className="text-[18px] font-semibold text-ink mt-0.5">
+                        {currentReading
+                          ? currentReading.water_level === "NORMAL"
+                            ? "Aman"
+                            : "Surut"
+                          : "Menunggu"}
+                      </div>
+                      <div className="text-[11px] text-muted mt-0.5">
+                        {isAdmin ? "Float Switch · GPIO 18" : "Sensor pelampung kolam"}
+                      </div>
+                    </div>
+                    <StatusBadge
+                      level={
+                        currentReading
+                          ? currentReading.water_level === "NORMAL"
+                            ? "aman"
+                            : "bahaya"
+                          : "netral"
+                      }
+                    >
+                      {currentReading
+                        ? currentReading.water_level === "NORMAL"
+                          ? "Tinggi Normal"
+                          : "Air Surut"
+                        : "Belum Ada Data"}
                     </StatusBadge>
                   </div>
-                  <p className="text-[12px] text-muted leading-[18px]">
-                    Firmware: <strong>{device.firmware_version || "v1.4.2-failsafe"}</strong>
-                    <br />
-                    Scope: <strong>{device.device_code || "BANYUWENING-01"}</strong>
-                    <br />
-                    Protokol: <strong>{device.transport_protocol || "MQTT / HTTP"}</strong>
-                  </p>
+
+                  <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-muted">Perkiraan 1–3 Jam</div>
+                      <div className="text-[18px] font-semibold text-ink mt-0.5">
+                        {prediction
+                          ? prediction.risk === "AMAN"
+                            ? `Aman (${Math.round(prediction.p_aman * 100)}%)`
+                            : prediction.risk === "WASPADA"
+                            ? "Waspada"
+                            : "Bahaya"
+                          : "Belum tersedia"}
+                      </div>
+                      <div className="text-[11px] text-muted mt-0.5">
+                        {isAdmin ? "Model Random Forest" : "Berdasarkan pola air kolam"}
+                      </div>
+                    </div>
+                    {hasPerm("view_predictions") ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("prediksi")}
+                        className="min-h-[40px] px-3 rounded-lg border border-line bg-surface-2 hover:border-brand/50 text-[12.5px] font-semibold text-ink cursor-pointer shrink-0"
+                      >
+                        Lihat rincian
+                      </button>
+                    ) : (
+                      <StatusBadge level="aman">Aktif</StatusBadge>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Log Telemetri Armada Node IoT dalam Scope */}
-              <div className="bg-surface border border-line rounded-[6px] overflow-hidden">
-                <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2 bg-surface-2/60">
+              {/* Kartu Perangkat Teknis (Khusus Super Admin) */}
+              {isAdmin && (
+                <div className="bg-surface border border-line rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="text-[14px] font-semibold text-ink">
-                      Log Telemetri Armada Node ({scopedTenantDevices.length} Alat)
+                      {activeDeviceCode === "ALL" ? "Ringkasan Armada Scope" : "Status Node ESP32"}
                     </h3>
-                    <p className="text-[11.5px] text-muted">
-                      Scope aktif:{" "}
-                      <strong className="text-ink">
-                        {activeTenantCode === "ALL" ? "Semua Tenant" : activeTenantCode}
-                      </strong>
+                    <p className="text-[12px] text-muted mt-0.5">
+                      Firmware: <strong>{device.firmware_version || "v1.4.2-failsafe"}</strong> · Scope:{" "}
+                      <strong>{device.device_code || "BANYUWENING-01"}</strong> · Protokol:{" "}
+                      <strong>{device.transport_protocol || "MQTT / HTTP"}</strong>
                     </p>
                   </div>
-                  {user.role === "ADMIN" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleSelectScope(
-                          activeTenantCode,
-                          "ALL",
-                          "manajemen-tenant",
-                          "devices"
-                        )
-                      }
-                      className="min-h-[44px] sm:min-h-[38px] px-3 rounded-[6px] border border-brand/30 bg-brand/10 hover:bg-brand/15 text-brand text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Cpu className="w-3.5 h-3.5" />
-                      <span>Kelola Alat →</span>
-                    </button>
+                  <StatusBadge level={device.status === "ONLINE" ? "aman" : "netral"}>
+                    {device.status === "ONLINE" ? "Online · Terhubung" : "Standby · Siap Menerima Data"}
+                  </StatusBadge>
+                </div>
+              )}
+
+              {/* Daftar Kolam / Log Telemetri Armada */}
+              {(isAdmin || scopedTenantDevices.length > 1) && (
+                <div className="bg-surface border border-line rounded-2xl overflow-hidden">
+                  <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2 bg-surface-2/50">
+                    <div>
+                      <h3 className="text-[14px] font-semibold text-ink">
+                        {isAdmin
+                          ? `Log Telemetri Armada Node (${scopedTenantDevices.length} Alat)`
+                          : `Daftar Kolam Anda (${scopedTenantDevices.length} Kolam)`}
+                      </h3>
+                      {isAdmin && (
+                        <p className="text-[11.5px] text-muted">
+                          Scope aktif:{" "}
+                          <strong className="text-ink">
+                            {activeTenantCode === "ALL" ? "Semua Tenant" : activeTenantCode}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSelectScope(
+                            activeTenantCode,
+                            "ALL",
+                            "manajemen-tenant",
+                            "devices"
+                          )
+                        }
+                        className="min-h-[40px] px-3 rounded-lg border border-brand/30 bg-brand/10 hover:bg-brand/15 text-brand text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Cpu className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Kelola Alat</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {scopedTenantDevices.length === 0 ? (
+                    <div className="p-6 text-center text-[13px] text-muted">
+                      Belum ada node sensor ESP32 yang dialokasikan pada scope ini.
+                    </div>
+                  ) : (
+                    <>
+                      {/* Desktop Table (>= lg) */}
+                      <div className="hidden lg:block overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-[12.5px]">
+                          <thead>
+                            <tr className="border-b border-line bg-surface-2/40 text-muted text-[11px] uppercase tracking-wider">
+                              <th className="py-2.5 px-4 font-semibold">{isAdmin ? "Node / Kolam" : "Kolam"}</th>
+                              {isAdmin && <th className="py-2.5 px-3 font-semibold">Tenant</th>}
+                              <th className="py-2.5 px-3 font-semibold">Status</th>
+                              <th className="py-2.5 px-3 font-semibold">pH</th>
+                              <th className="py-2.5 px-3 font-semibold">Suhu</th>
+                              <th className="py-2.5 px-3 font-semibold">TDS</th>
+                              <th className="py-2.5 px-3 font-semibold">Kekeruhan</th>
+                              <th className="py-2.5 px-3 font-semibold">Aerator</th>
+                              <th className="py-2.5 px-4 font-semibold text-right">Pilih</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-line">
+                            {scopedTenantDevices.map((td) => {
+                              const lr = td.latest_reading;
+                              const isSelected = activeDeviceCode === td.device_code;
+                              return (
+                                <tr
+                                  key={td.id}
+                                  className={`hover:bg-surface-2/50 transition-colors ${
+                                    isSelected ? "bg-brand/5" : ""
+                                  }`}
+                                >
+                                  <td className="py-2.5 px-4">
+                                    {isAdmin ? (
+                                      <>
+                                        <div className="font-mono font-semibold text-ink">{td.device_code}</div>
+                                        <div className="text-[11px] text-muted">{td.pond_name}</div>
+                                      </>
+                                    ) : (
+                                      <div className="font-semibold text-ink">{td.pond_name}</div>
+                                    )}
+                                  </td>
+                                  {isAdmin && (
+                                    <td className="py-2.5 px-3 font-mono text-[11px] text-muted">
+                                      {td.tenant_code || "TENANT-UTAMA"}
+                                    </td>
+                                  )}
+                                  <td className="py-2.5 px-3">
+                                    <StatusBadge level={td.status === "ONLINE" ? "aman" : "netral"}>
+                                      {isAdmin ? td.status : td.status === "ONLINE" ? "Terhubung" : "Siaga"}
+                                    </StatusBadge>
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono tnum">
+                                    {lr ? lr.ph ?? "-" : "-"}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono tnum">
+                                    {lr ? (lr.temperature_c != null ? `${lr.temperature_c}°C` : "-") : "-"}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono tnum">
+                                    {lr ? (lr.tds_ppm != null ? `${lr.tds_ppm} ppm` : "-") : "-"}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono tnum">
+                                    {lr ? (lr.turbidity_ntu != null ? `${lr.turbidity_ntu} NTU` : "-") : "-"}
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <span
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                                        td.aerator_on
+                                          ? "bg-aman-bg text-aman-text"
+                                          : "bg-surface-2 text-muted"
+                                      }`}
+                                    >
+                                      {td.aerator_on ? "Menyala" : "Mati"}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-4 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleSelectScope(
+                                          td.tenant_code || activeTenantCode,
+                                          td.device_code,
+                                          "ringkasan"
+                                        )
+                                      }
+                                      className="px-3 py-1.5 rounded-lg border border-brand/30 text-brand hover:bg-brand/10 text-[12px] font-semibold cursor-pointer"
+                                    >
+                                      {isSelected ? "Aktif" : isAdmin ? "Pantau" : "Pilih"}
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Mobile & Tablet Cards (< lg) */}
+                      <div className="lg:hidden divide-y divide-line">
+                        {scopedTenantDevices.map((td) => {
+                          const lr = td.latest_reading;
+                          const isSelected = activeDeviceCode === td.device_code;
+                          return (
+                            <div key={td.id} className="p-4 space-y-3">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-[13.5px] font-semibold text-ink truncate">
+                                    {isAdmin ? td.device_code : td.pond_name}
+                                  </div>
+                                  {isAdmin && (
+                                    <div className="text-[12px] text-muted truncate">
+                                      {td.pond_name} · {td.tenant_code || "TENANT-UTAMA"}
+                                    </div>
+                                  )}
+                                </div>
+                                <StatusBadge level={td.status === "ONLINE" ? "aman" : "netral"}>
+                                  {isAdmin ? td.status : td.status === "ONLINE" ? "Terhubung" : "Siaga"}
+                                </StatusBadge>
+                              </div>
+                              <div className="grid grid-cols-4 gap-1.5 text-center bg-surface-2 rounded-lg p-2 text-[11px]">
+                                <div>
+                                  <div className="text-muted text-[10px]">pH</div>
+                                  <div className="font-mono font-semibold tnum">{lr?.ph ?? "-"}</div>
+                                </div>
+                                <div>
+                                  <div className="text-muted text-[10px]">Suhu</div>
+                                  <div className="font-mono font-semibold tnum">
+                                    {lr?.temperature_c != null ? `${lr.temperature_c}°` : "-"}
+                                  </div>
+                                </div>
+                                <div>
+                                  <div className="text-muted text-[10px]">TDS</div>
+                                  <div className="font-mono font-semibold tnum">{lr?.tds_ppm ?? "-"}</div>
+                                </div>
+                                <div>
+                                  <div className="text-muted text-[10px]">NTU</div>
+                                  <div className="font-mono font-semibold tnum">{lr?.turbidity_ntu ?? "-"}</div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSelectScope(
+                                    td.tenant_code || activeTenantCode,
+                                    td.device_code,
+                                    "ringkasan"
+                                  )
+                                }
+                                className="w-full min-h-[44px] rounded-lg border border-brand/30 bg-brand/10 text-brand text-[12.5px] font-semibold flex items-center justify-center cursor-pointer"
+                              >
+                                {isSelected ? "Sedang Dipantau" : isAdmin ? "Pantau Node Ini" : "Lihat Kolam Ini"}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
                 </div>
-
-                {scopedTenantDevices.length === 0 ? (
-                  <div className="p-6 text-center text-[13px] text-muted">
-                    Belum ada node sensor ESP32 yang dialokasikan pada scope ini.
-                  </div>
-                ) : (
-                  <>
-                    {/* Desktop Table (>= lg) */}
-                    <div className="hidden lg:block overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-[12.5px]">
-                        <thead>
-                          <tr className="border-b border-line bg-surface-2/40 text-muted text-[11px] uppercase tracking-wider">
-                            <th className="py-2.5 px-4 font-semibold">Node / Kolam</th>
-                            <th className="py-2.5 px-3 font-semibold">Tenant</th>
-                            <th className="py-2.5 px-3 font-semibold">Status</th>
-                            <th className="py-2.5 px-3 font-semibold">pH</th>
-                            <th className="py-2.5 px-3 font-semibold">Suhu</th>
-                            <th className="py-2.5 px-3 font-semibold">TDS</th>
-                            <th className="py-2.5 px-3 font-semibold">Kekeruhan</th>
-                            <th className="py-2.5 px-3 font-semibold">Aerator</th>
-                            <th className="py-2.5 px-4 font-semibold text-right">Aksi</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line">
-                          {scopedTenantDevices.map((td) => {
-                            const lr = td.latest_reading;
-                            const isSelected = activeDeviceCode === td.device_code;
-                            return (
-                              <tr
-                                key={td.id}
-                                className={`hover:bg-surface-2/50 transition-colors ${
-                                  isSelected ? "bg-brand/5" : ""
-                                }`}
-                              >
-                                <td className="py-2.5 px-4">
-                                  <div className="font-mono font-semibold text-ink">{td.device_code}</div>
-                                  <div className="text-[11px] text-muted">{td.pond_name}</div>
-                                </td>
-                                <td className="py-2.5 px-3 font-mono text-[11px] text-muted">
-                                  {td.tenant_code || "TENANT-UTAMA"}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <StatusBadge level={td.status === "ONLINE" ? "aman" : "netral"}>
-                                    {td.status}
-                                  </StatusBadge>
-                                </td>
-                                <td className="py-2.5 px-3 font-mono tnum">
-                                  {lr ? lr.ph ?? "-" : "-"}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono tnum">
-                                  {lr ? (lr.temperature_c != null ? `${lr.temperature_c}°C` : "-") : "-"}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono tnum">
-                                  {lr ? (lr.tds_ppm != null ? `${lr.tds_ppm} ppm` : "-") : "-"}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono tnum">
-                                  {lr ? (lr.turbidity_ntu != null ? `${lr.turbidity_ntu} NTU` : "-") : "-"}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <span
-                                    className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
-                                      td.aerator_on
-                                        ? "bg-brand/15 text-brand"
-                                        : "bg-surface-2 text-muted"
-                                    }`}
-                                  >
-                                    {td.aerator_on ? "ON" : "OFF"} · {td.mode || "AUTO"}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-4 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleSelectScope(
-                                        td.tenant_code || activeTenantCode,
-                                        td.device_code,
-                                        "ringkasan"
-                                      )
-                                    }
-                                    className="px-2.5 py-1 rounded-[5px] border border-brand/30 text-brand hover:bg-brand/10 text-[11.5px] font-semibold cursor-pointer"
-                                  >
-                                    {isSelected ? "Aktif ✓" : "Pantau →"}
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Mobile & Tablet Cards (< lg) */}
-                    <div className="lg:hidden divide-y divide-line">
-                      {scopedTenantDevices.map((td) => {
-                        const lr = td.latest_reading;
-                        const isSelected = activeDeviceCode === td.device_code;
-                        return (
-                          <div key={td.id} className="p-3.5 space-y-2.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="font-mono text-[13px] font-bold text-ink truncate">
-                                  {td.device_code}
-                                </div>
-                                <div className="text-[12px] text-muted truncate">
-                                  {td.pond_name} · {td.tenant_code || "TENANT-UTAMA"}
-                                </div>
-                              </div>
-                              <StatusBadge level={td.status === "ONLINE" ? "aman" : "netral"}>
-                                {td.status}
-                              </StatusBadge>
-                            </div>
-                            <div className="grid grid-cols-4 gap-1.5 text-center bg-surface-2 rounded-[5px] p-2 text-[11px]">
-                              <div>
-                                <div className="text-muted text-[10px]">pH</div>
-                                <div className="font-mono font-semibold tnum">{lr?.ph ?? "-"}</div>
-                              </div>
-                              <div>
-                                <div className="text-muted text-[10px]">Suhu</div>
-                                <div className="font-mono font-semibold tnum">
-                                  {lr?.temperature_c != null ? `${lr.temperature_c}°` : "-"}
-                                </div>
-                              </div>
-                              <div>
-                                <div className="text-muted text-[10px]">TDS</div>
-                                <div className="font-mono font-semibold tnum">{lr?.tds_ppm ?? "-"}</div>
-                              </div>
-                              <div>
-                                <div className="text-muted text-[10px]">NTU</div>
-                                <div className="font-mono font-semibold tnum">{lr?.turbidity_ntu ?? "-"}</div>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleSelectScope(
-                                  td.tenant_code || activeTenantCode,
-                                  td.device_code,
-                                  "ringkasan"
-                                )
-                              }
-                              className="w-full min-h-[44px] rounded-[6px] border border-brand/30 bg-brand/10 text-brand text-[12.5px] font-semibold flex items-center justify-center cursor-pointer"
-                            >
-                              {isSelected ? "Sedang Dipantau ✓" : "Pantau Node Ini →"}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
+              )}
             </div>
           )}
 
@@ -2301,11 +2157,13 @@ export default function Dashboard({
           {activeTab === "grafik" && (
             <div className="space-y-6">
               <div>
-                <h1 className="text-[24px] leading-[30px] font-display mb-1">
-                  Grafik Riwayat Kualitas Air
+                <h1 className="text-[22px] sm:text-[26px] leading-tight font-display font-semibold text-ink mb-1">
+                  {isAdmin ? "Grafik Riwayat Kualitas Air" : "Grafik Air Kolam"}
                 </h1>
-                <p className="text-[13px] text-muted">
-                  Empat parameter air tersinkronisasi pada sumbu waktu yang sama dengan pita batas aman SNI lele.
+                <p className="text-[13.5px] text-muted">
+                  {isAdmin
+                    ? "Empat parameter air tersinkronisasi pada sumbu waktu yang sama dengan pita batas aman SNI lele."
+                    : "Perubahan pH, suhu, kepekatan air, dan kekeruhan kolam dari waktu ke waktu."}
                 </p>
               </div>
 
@@ -2317,26 +2175,28 @@ export default function Dashboard({
           {activeTab === "peringatan" && (
             <div className="space-y-6">
               <div>
-                <h1 className="text-[24px] leading-[30px] font-display mb-1">
-                  Daftar Peringatan & Notifikasi
+                <h1 className="text-[22px] sm:text-[26px] leading-tight font-display font-semibold text-ink mb-1">
+                  {isAdmin ? "Daftar Peringatan & Notifikasi" : "Peringatan Kolam"}
                 </h1>
-                <p className="text-[13px] text-muted">
-                  Log anomali kualitas air, trigger aturan deterministik, dan riwayat notifikasi bot Telegram.
+                <p className="text-[13.5px] text-muted">
+                  {isAdmin
+                    ? "Log anomali kualitas air, trigger aturan deterministik, dan riwayat notifikasi bot Telegram."
+                    : "Catatan saat air mendekati batas bahaya dan pemberitahuan yang terkirim ke HP Anda."}
                 </p>
               </div>
 
               {hasPerm("manage_notifications") && (
-                <div className="p-3 bg-surface border border-line rounded-[6px] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+                <div className="p-3.5 bg-surface border border-line rounded-xl flex flex-wrap items-center justify-between gap-3 text-[13px]">
                   <div className="flex items-center gap-2 text-ink">
-                    <Bot className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <Bot className="w-4 h-4 text-aman shrink-0" aria-hidden="true" />
                     <span>Konfigurasi bot pengirim notifikasi (Telegram, WhatsApp, Email) dapat disesuaikan di menu Konfigurasi Bot.</span>
                   </div>
                   <button
+                    type="button"
                     onClick={() => setActiveTab("konfigurasi-bot")}
-                    className="h-8 px-3 bg-brand/10 hover:bg-brand/20 text-brand rounded-[6px] text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="min-h-[36px] px-3 bg-brand/10 hover:bg-brand/20 text-brand rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     <span>Buka Konfigurasi Bot</span>
-                    <ArrowRight className="w-3 h-3" />
                   </button>
                 </div>
               )}
@@ -2353,30 +2213,34 @@ export default function Dashboard({
           {activeTab === "aerator" && hasPerm("control_aerator") && (
             <div className="space-y-6">
               <div>
-                <h1 className="text-[24px] leading-[30px] font-display mb-1">
-                  Kendali & Riwayat Aerator
+                <h1 className="text-[22px] sm:text-[26px] leading-tight font-display font-semibold text-ink mb-1">
+                  Kendali &amp; Riwayat Aerator
                 </h1>
-                <p className="text-[13px] text-muted">
-                  Pengoperasian relay aerator DC 12V dan catatan durasi nyala harian.
+                <p className="text-[13.5px] text-muted">
+                  {isAdmin
+                    ? "Pengoperasian relay aerator DC 12V dan catatan durasi nyala harian."
+                    : "Nyalakan, matikan, atau kembalikan aerator ke mode otomatis sesuai kebutuhan kolam."}
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-surface border border-line rounded-[6px] p-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6">
                   <h3 className="text-[16px] font-semibold text-ink mb-2">
-                    Kendali Cepat Aerator
+                    Atur Aerator Sekarang
                   </h3>
                   <p className="text-[13px] text-muted mb-4">
                     Status saat ini:{" "}
-                    <strong>{currentReading?.aerator_on ? "MENYALA" : "MATI"}</strong> dalam mode{" "}
-                    <strong>
+                    <strong className="text-ink">{currentReading?.aerator_on ? "MENYALA" : "MATI"}</strong> dalam mode{" "}
+                    <strong className="text-ink">
                       {currentReading
                         ? currentReading.mode === "AUTO"
                           ? "Otomatis"
                           : currentReading.mode === "MANUAL"
                           ? "Manual"
-                          : "Pengaman (Failsafe)"
-                        : "Otomatis (Standby)"}
+                          : isAdmin
+                          ? "Pengaman (Failsafe)"
+                          : "Mode Darurat Alat"
+                        : "Otomatis (Siaga)"}
                     </strong>
                     .
                   </p>
@@ -2384,16 +2248,16 @@ export default function Dashboard({
                   {activeDeviceCode === "ALL" && scopedTenantDevices.length > 0 && (
                     <div className="mb-4 space-y-1.5">
                       <label className="block text-[11.5px] font-semibold text-muted uppercase tracking-wider">
-                        Target Node Kendali Aerator
+                        {isAdmin ? "Target Node Kendali Aerator" : "Pilih Kolam"}
                       </label>
                       <select
                         value={aeratorTargetCode}
                         onChange={(e) => setAeratorTargetCode(e.target.value)}
-                        className="w-full min-h-[44px] px-3 rounded-[6px] border border-line bg-surface-2 text-[12.5px] font-mono font-semibold text-ink"
+                        className="w-full min-h-[44px] px-3 rounded-lg border border-line bg-surface-2 text-[12.5px] font-semibold text-ink"
                       >
                         {scopedTenantDevices.map((td) => (
                           <option key={td.id} value={td.device_code}>
-                            {td.device_code} · {td.pond_name}
+                            {isAdmin ? `${td.device_code} · ${td.pond_name}` : td.pond_name}
                           </option>
                         ))}
                       </select>
@@ -2401,30 +2265,45 @@ export default function Dashboard({
                   )}
 
                   <button
+                    type="button"
                     onClick={() => setIsControlModalOpen(true)}
-                    className="min-h-[44px] px-6 bg-brand text-brand-ink rounded-[6px] text-[14px] font-semibold hover:opacity-90 transition-opacity inline-flex items-center gap-2 cursor-pointer"
+                    className="min-h-[44px] px-5 bg-brand text-brand-ink rounded-lg text-[14px] font-semibold hover:opacity-90 transition-opacity inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <Power className="w-4 h-4" />
-                    <span>Buka Dialog Kendali Aerator</span>
+                    <Power className="w-4 h-4" aria-hidden="true" />
+                    <span>Atur Aerator</span>
                   </button>
                 </div>
 
-                <div className="bg-surface border border-line rounded-[6px] p-6">
+                <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6">
                   <h3 className="text-[16px] font-semibold text-ink mb-2">
-                    Prinsip Prioritas Keselamatan
+                    Aturan Keselamatan Ikan
                   </h3>
-                  <div className="space-y-2 text-[13px] text-muted leading-[19px]">
-                    <p>
-                      <strong>1. Failsafe Lokal ESP32</strong> memiliki wewenang tertinggi.
-                      Bila pH &lt; 6,0 atau suhu &gt; 33 °C, aerator dinyalakan langsung oleh mikrokontroler.
-                    </p>
-                    <p>
-                      <strong>2. Perintah Cloud Ditolak</strong> bila operator mencoba mematikan
-                      aerator saat aturan darurat lokal sedang aktif.
-                    </p>
-                    <p>
-                      <strong>3. Batas Waktu Otomatis (TTL)</strong> memastikan aerator tidak menyala tanpa henti jika koneksi putus.
-                    </p>
+                  <div className="space-y-2 text-[13px] text-muted leading-[20px]">
+                    {isAdmin ? (
+                      <>
+                        <p>
+                          <strong>1. Failsafe Lokal ESP32</strong> memiliki wewenang tertinggi. Bila pH &lt; 6,0 atau suhu &gt; 33 °C, aerator dinyalakan langsung oleh mikrokontroler.
+                        </p>
+                        <p>
+                          <strong>2. Perintah Cloud Ditolak</strong> bila operator mencoba mematikan aerator saat aturan darurat lokal sedang aktif.
+                        </p>
+                        <p>
+                          <strong>3. Batas Waktu Otomatis (TTL)</strong> memastikan aerator tidak menyala tanpa henti jika koneksi putus.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p>
+                          <strong>1. Pengaman Otomatis:</strong> Bila pH turun di bawah 6,0 atau suhu di atas 33 °C, alat langsung menyalakan aerator tanpa menunggu perintah.
+                        </p>
+                        <p>
+                          <strong>2. Anti Salah Matikan:</strong> Saat kondisi air berbahaya, aerator tidak bisa dimatikan paksa agar ikan tetap selamat.
+                        </p>
+                        <p>
+                          <strong>3. Kembali Otomatis:</strong> Setelah waktu kendali manual habis, alat otomatis kembali menjaga kolam.
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2435,16 +2314,18 @@ export default function Dashboard({
           {activeTab === "prediksi" && hasPerm("view_predictions") && (
             <div className="space-y-6">
               <div>
-                <h1 className="text-[24px] leading-[30px] font-display mb-1">
-                  Model Prediksi Risiko Kualitas Air
+                <h1 className="text-[22px] sm:text-[26px] leading-tight font-display font-semibold text-ink mb-1">
+                  {isAdmin ? "Model Prediksi Risiko Kualitas Air" : "Perkiraan Kondisi Air"}
                 </h1>
-                <p className="text-[13px] text-muted">
-                  Model klasifikasi Random Forest yang memprediksi tren penurunan kualitas air 1–3 jam sebelum ikan mengalami stres.
+                <p className="text-[13.5px] text-muted">
+                  {isAdmin
+                    ? "Model klasifikasi Random Forest yang memprediksi tren penurunan kualitas air 1–3 jam sebelum ikan mengalami stres."
+                    : "Perkiraan kondisi air 1–3 jam ke depan agar Anda bisa bertindak sebelum ikan stres."}
                 </p>
               </div>
 
               <div className="max-w-2xl">
-                <PredictionPanel prediction={prediction} isDetailed={true} />
+                <PredictionPanel prediction={prediction} isDetailed={true} isAdmin={isAdmin} />
               </div>
             </div>
           )}
@@ -2453,11 +2334,13 @@ export default function Dashboard({
           {activeTab === "ekspor" && hasPerm("export_csv") && (
             <div className="space-y-6">
               <div>
-                <h1 className="text-[24px] leading-[30px] font-display mb-1">
-                  Ekspor Data Sensor Historis
+                <h1 className="text-[22px] sm:text-[26px] leading-tight font-display font-semibold text-ink mb-1">
+                  {isAdmin ? "Ekspor Data Sensor Historis" : "Unduh Data Kolam"}
                 </h1>
-                <p className="text-[13px] text-muted">
-                  Unduh data pembacaan sensor dalam format CSV dengan separator titik koma (;) untuk Microsoft Excel Indonesia.
+                <p className="text-[13.5px] text-muted">
+                  {isAdmin
+                    ? "Unduh data pembacaan sensor dalam format CSV dengan separator titik koma (;) untuk Microsoft Excel Indonesia."
+                    : "Simpan catatan pembacaan air kolam dalam format file yang bisa langsung dibuka di Microsoft Excel."}
                 </p>
               </div>
 
@@ -2470,7 +2353,7 @@ export default function Dashboard({
       {/* Mobile Fixed Bottom Thumb-Zone Navigation Bar */}
       <nav
         aria-label="Navigasi Cepat Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line px-1.5 pt-1.5 safe-bottom grid grid-cols-5 gap-1"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-line px-1.5 pt-1.5 safe-bottom grid grid-cols-5 gap-1"
       >
         <button
           type="button"
@@ -2483,13 +2366,13 @@ export default function Dashboard({
                 : "profil"
             )
           }
-          className={`min-h-[48px] rounded-[6px] flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
+          className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
             activeTab === "ringkasan" || activeTab === "laporan-pemilik"
               ? "bg-brand text-brand-ink font-semibold"
               : "text-muted hover:text-ink"
           }`}
         >
-          <LayoutDashboard className="w-4 h-4 mb-0.5" />
+          <LayoutDashboard className="w-4 h-4 mb-0.5" aria-hidden="true" />
           <span className="truncate max-w-full px-0.5">
             {hasPerm("view_summary") ? "Ringkasan" : "Laporan"}
           </span>
@@ -2506,33 +2389,33 @@ export default function Dashboard({
                 : "profil"
             )
           }
-          className={`min-h-[48px] rounded-[6px] flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
+          className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
             activeTab === "grafik" || activeTab === "dokumentasi"
               ? "bg-brand text-brand-ink font-semibold"
               : "text-muted hover:text-ink"
           }`}
         >
           {hasPerm("view_charts") ? (
-            <LineChart className="w-4 h-4 mb-0.5" />
+            <LineChart className="w-4 h-4 mb-0.5" aria-hidden="true" />
           ) : (
-            <BookOpen className="w-4 h-4 mb-0.5" />
+            <BookOpen className="w-4 h-4 mb-0.5" aria-hidden="true" />
           )}
-          <span>{hasPerm("view_charts") ? "Grafik" : "Docs"}</span>
+          <span>{hasPerm("view_charts") ? "Grafik" : "Panduan"}</span>
         </button>
 
         <button
           type="button"
           onClick={() => selectMobileTab(hasPerm("view_alerts") ? "peringatan" : "profil")}
-          className={`relative min-h-[48px] rounded-[6px] flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
+          className={`relative min-h-[48px] rounded-lg flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
             activeTab === "peringatan"
               ? "bg-brand text-brand-ink font-semibold"
               : "text-muted hover:text-ink"
           }`}
         >
-          <Bell className="w-4 h-4 mb-0.5" />
-          <span>Alert</span>
+          <Bell className="w-4 h-4 mb-0.5" aria-hidden="true" />
+          <span>Peringatan</span>
           {alerts.length > 0 && (
-            <span className="absolute top-1 right-2 px-1 rounded-full bg-bahaya text-white text-[9px] font-bold leading-tight">
+            <span className="absolute top-1 right-2 px-1 rounded-full bg-bahaya text-white text-[9px] font-bold leading-tight tnum">
               {alerts.length > 99 ? "99+" : alerts.length}
             </span>
           )}
@@ -2551,18 +2434,18 @@ export default function Dashboard({
                 : "profil"
             )
           }
-          className={`min-h-[48px] rounded-[6px] flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
+          className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
             activeTab === "manajemen-tenant" || activeTab === "aerator" || activeTab === "prediksi"
               ? "bg-brand text-brand-ink font-semibold"
               : "text-muted hover:text-ink"
           }`}
         >
           {hasPerm("manage_users") ? (
-            <Building2 className="w-4 h-4 mb-0.5" />
+            <Building2 className="w-4 h-4 mb-0.5" aria-hidden="true" />
           ) : hasPerm("control_aerator") ? (
-            <Power className="w-4 h-4 mb-0.5" />
+            <Power className="w-4 h-4 mb-0.5" aria-hidden="true" />
           ) : (
-            <Cpu className="w-4 h-4 mb-0.5" />
+            <Cpu className="w-4 h-4 mb-0.5" aria-hidden="true" />
           )}
           <span>
             {hasPerm("manage_users")
@@ -2570,7 +2453,9 @@ export default function Dashboard({
               : hasPerm("control_aerator")
               ? "Aerator"
               : hasPerm("view_predictions")
-              ? "Prediksi"
+              ? isAdmin
+                ? "Prediksi"
+                : "Perkiraan"
               : "Profil"}
           </span>
         </button>
@@ -2578,16 +2463,16 @@ export default function Dashboard({
         <button
           type="button"
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          className={`min-h-[48px] rounded-[6px] flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
+          className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center text-[10.5px] font-medium cursor-pointer ${
             isMobileMenuOpen
               ? "bg-brand text-brand-ink font-semibold"
               : "text-muted hover:text-ink"
           }`}
         >
           {isMobileMenuOpen ? (
-            <X className="w-4 h-4 mb-0.5" />
+            <X className="w-4 h-4 mb-0.5" aria-hidden="true" />
           ) : (
-            <Menu className="w-4 h-4 mb-0.5" />
+            <Menu className="w-4 h-4 mb-0.5" aria-hidden="true" />
           )}
           <span>Menu</span>
         </button>
@@ -2606,18 +2491,24 @@ export default function Dashboard({
         }
         targetDeviceLabel={
           activeDeviceCode !== "ALL"
-            ? `${activeDeviceCode} (${device.pond_name})`
+            ? isAdmin
+              ? `${activeDeviceCode} (${device.pond_name})`
+              : device.pond_name
             : aeratorTargetCode
-            ? `${aeratorTargetCode} (${
-                scopedTenantDevices.find((d) => d.device_code === aeratorTargetCode)?.pond_name ||
+            ? isAdmin
+              ? `${aeratorTargetCode} (${
+                  scopedTenantDevices.find((d) => d.device_code === aeratorTargetCode)?.pond_name ||
+                  ""
+                })`
+              : scopedTenantDevices.find((d) => d.device_code === aeratorTargetCode)?.pond_name ||
                 ""
-              })`
             : undefined
         }
         scopedDevices={scopedTenantDevices}
         selectedTargetCode={activeDeviceCode !== "ALL" ? activeDeviceCode : aeratorTargetCode}
         onChangeTargetCode={setAeratorTargetCode}
         onApplyControl={handleApplyControl}
+        isAdmin={isAdmin}
       />
     </div>
   );

@@ -30,9 +30,9 @@ interface PackageSpec {
 const PACKAGES: Record<PackageId, PackageSpec> = {
   entry: {
     id: "entry",
-    name: "Paket Entry (1H + 1M)",
-    shortLabel: "Entry 1K",
-    composition: "1 Core Hub + 1 Modul Sensor Kolam",
+    name: "Paket Entry 1 Kolam",
+    shortLabel: "Entry 1 Kolam",
+    composition: "1 kotak kendali + 1 Kolam",
     ponds: 1,
     hwPrice: 1650000,
     saasCyclePrice: 150000,
@@ -42,13 +42,13 @@ const PACKAGES: Record<PackageId, PackageSpec> = {
     paybackMonthsMin: "6,2",
     paybackMonthsMax: "7,2",
     hardwareDetail:
-      "2x ADS1115 (8-Ch ADC), Relay 4-Ch, LittleFS + RTC DS3231, kabel shielded maks 3-5 m",
+      "Sensor pH, suhu, kepekatan air, kekeruhan, saklar 4 jalur, simpan data 3 hari, kabel 3–5 m",
   },
   starter: {
     id: "starter",
-    name: "Paket Starter 2K (1H + 2M)",
-    shortLabel: "Starter 2K",
-    composition: "1 Core Hub + 2 Modul Sensor Kolam",
+    name: "Paket Starter 2 Kolam",
+    shortLabel: "Starter 2 Kolam",
+    composition: "1 kotak kendali + 2 Kolam",
     ponds: 2,
     hwPrice: 2450000,
     saasCyclePrice: 150000,
@@ -58,13 +58,13 @@ const PACKAGES: Record<PackageId, PackageSpec> = {
     paybackMonthsMin: "4,5",
     paybackMonthsMax: "5,2",
     hardwareDetail:
-      "2x ADS1115 + MCP23017, Relay 4-Ch (2 aktuator/kolam), LittleFS Buffer, GX16",
+      "Pantau 2 Kolam, saklar 4 jalur, simpan data 3 hari, colokan kedap air",
   },
   juragan: {
     id: "juragan",
-    name: "Paket Juragan 4K (1H + 4M + Exp)",
-    shortLabel: "Juragan 4K",
-    composition: "1 Core Hub + 4 Modul Sensor + Expansion Kit",
+    name: "Paket Juragan 4 Kolam",
+    shortLabel: "Juragan 4 Kolam",
+    composition: "1 kotak kendali + 4 Kolam",
     ponds: 4,
     hwPrice: 4150000,
     saasCyclePrice: 225000,
@@ -74,7 +74,7 @@ const PACKAGES: Record<PackageId, PackageSpec> = {
     paybackMonthsMin: "3,8",
     paybackMonthsMax: "4,4",
     hardwareDetail:
-      "3x ADS1115 (12-Ch ADC) + MCP23017, Relay 8-Ch (aerator + pompa/kolam), Edge Watchdog",
+      "Pantau 4 Kolam, saklar 8 jalur (aerator + pompa), cek sensor otomatis",
   },
 };
 
@@ -149,13 +149,13 @@ function SimulatorSectionInner() {
           <div className="max-w-4xl">
             <div className="inline-flex items-center gap-2 text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.14em] text-[#8CC2BA] mb-3 sm:mb-4">
               <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Kalkulator Paket &amp; ROI</span>
+              <span>Kalkulator Biaya &amp; Balik Modal</span>
             </div>
             <h2 className="font-display text-[clamp(28px,5.2vw,64px)] leading-[1.06] tracking-[-0.035em] font-semibold text-[#E8ECE9] mb-3 sm:mb-4 text-balance">
-              Kalkulator Paket &amp; ROI Petambak
+              Hitung Biaya &amp; Balik Modal
             </h2>
             <p className="text-[15px] sm:text-[17px] md:text-[19px] leading-[1.6] max-w-[62ch] text-[#B5C4C0]">
-              Hitung estimasi investasi perangkat Tahun-1, pilihan skema siklus panen, dan proyeksi pengembalian modal (ROI) kolam lele Anda.
+              Hitung perkiraan biaya tahun pertama, pilihan layanan per 3 bulan, dan perkiraan kapan modal kolam lele Anda kembali.
             </p>
           </div>
         </motion.div>
@@ -173,7 +173,7 @@ function SimulatorSectionInner() {
             <div className="lg:col-span-5 flex flex-col justify-between space-y-4 sm:space-y-6 lg:space-y-8">
               <div>
                 <div className="text-[13.5px] sm:text-[16px] font-semibold text-[#E8ECE9] mb-2.5 sm:mb-4">
-                  1. Pilih Paket Hardware Multi-Kolam
+                  1. Pilih Paket Alat
                 </div>
                 <div className="space-y-2.5 sm:space-y-4">
                   {(Object.values(PACKAGES) as PackageSpec[]).map((item) => {
@@ -212,7 +212,7 @@ function SimulatorSectionInner() {
 
               <div>
                 <div className="text-[13.5px] sm:text-[16px] font-semibold text-[#E8ECE9] mb-2.5 sm:mb-4">
-                  2. Pilih Skema SaaS Siklus Panen (3 Bulanan)
+                  2. Pilih Layanan Tambahan (Per 3 Bulan)
                 </div>
                 <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
                   <button
@@ -226,13 +226,13 @@ function SimulatorSectionInner() {
                     }`}
                   >
                     <div>
-                      <div className="text-[13.5px] sm:text-[17px] font-semibold">Smart Guard</div>
+                      <div className="text-[13.5px] sm:text-[17px] font-semibold">Pantau WhatsApp</div>
                       <div className="text-[14px] sm:text-[20px] text-[#8CC2BA] font-bold tnum mt-0.5 sm:mt-1">
-                        {formatIdr(pkg.saasCyclePrice)} / siklus
+                        {formatIdr(pkg.saasCyclePrice)} / 3 bulan
                       </div>
                     </div>
                     <div className="text-[11px] sm:text-[14px] leading-[1.4] text-[#9DB0AB] mt-1.5 sm:mt-3">
-                      RF 1-3 jam, WA AI, auto-backfill, OTA
+                      Perkiraan air 1–3 jam, kabar WhatsApp, simpan data otomatis
                     </div>
                   </button>
 
@@ -247,13 +247,13 @@ function SimulatorSectionInner() {
                     }`}
                   >
                     <div>
-                      <div className="text-[13.5px] sm:text-[17px] font-semibold">Offline-Plus</div>
+                      <div className="text-[13.5px] sm:text-[17px] font-semibold">Tanpa Langganan</div>
                       <div className="text-[14px] sm:text-[20px] text-[#7FD3A0] font-bold tnum mt-0.5 sm:mt-1">
                         Rp0 permanen
                       </div>
                     </div>
                     <div className="text-[11px] sm:text-[14px] leading-[1.4] text-[#9DB0AB] mt-1.5 sm:mt-3">
-                      Anti-Bricking: Edge Fuzzy &amp; LCD tetap aktif
+                      Alat tidak terkunci: kendali otomatis &amp; layar alat tetap jalan
                     </div>
                   </button>
                 </div>
@@ -268,14 +268,14 @@ function SimulatorSectionInner() {
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-4">
                 <div>
                   <div className="text-[16px] sm:text-[20px] md:text-[24px] font-semibold text-[#E8ECE9]">
-                    Rincian Ekonomi Petambak Tahun-1 ({pkg.shortLabel})
+                    Rincian Biaya Tahun Pertama ({pkg.shortLabel})
                   </div>
                   <p className="text-[12px] sm:text-[14px] md:text-[15px] text-[#9DB0AB] mt-0.5 sm:mt-1">
-                    Sudah memasukkan biaya ganti probe kaca pH consumable per 6 bulan
+                    Sudah termasuk perkiraan biaya ganti batang sensor pH tiap 6 bulan
                   </p>
                 </div>
                 <span className="px-2.5 py-1 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-[13px] font-semibold bg-[#16302D] text-[#8CC2BA] shrink-0 self-start">
-                  Skema PO: DP 50% + Lunas 50%
+                  Pembayaran: DP 50% + Lunas 50%
                 </span>
               </div>
 
@@ -284,7 +284,7 @@ function SimulatorSectionInner() {
                 <div className="divide-y divide-white/10 border-t border-b border-white/10 text-[12.5px] sm:text-[15px] md:text-[16px]">
                   <div className="py-2.5 sm:py-4 flex flex-row items-baseline justify-between gap-3">
                     <span className="text-[#B5C4C0]">
-                      Hardware {pkg.shortLabel} (DP 50% {formatIdr(dp50)} + Pelunasan{" "}
+                      Alat {pkg.shortLabel} (DP 50% {formatIdr(dp50)} + Pelunasan{" "}
                       {formatIdr(pelunasan50)})
                     </span>
                     <span className="font-semibold tnum text-[#E8ECE9] shrink-0">
@@ -294,8 +294,8 @@ function SimulatorSectionInner() {
                   <div className="py-2.5 sm:py-4 flex flex-row items-baseline justify-between gap-3">
                     <span className="text-[#B5C4C0]">
                       {saasPlan === "smart_guard"
-                        ? `SaaS Smart Guard (4 siklus x ${formatIdr(pkg.saasCyclePrice)})`
-                        : "SaaS Offline-Plus (Anti-Bricking permanen)"}
+                        ? `Layanan Pantau WhatsApp (4x per 3 bulan x ${formatIdr(pkg.saasCyclePrice)})`
+                        : "Tanpa Langganan (Fungsi utama gratis selamanya)"}
                     </span>
                     <span className="font-semibold tnum text-[#E8ECE9] shrink-0">
                       {formatIdr(saasYear1)}
@@ -303,7 +303,7 @@ function SimulatorSectionInner() {
                   </div>
                   <div className="py-2.5 sm:py-4 flex flex-row items-baseline justify-between gap-3">
                     <span className="text-[#B5C4C0]">
-                      Consumable Probe pH ({pkg.probeCount} probe x{" "}
+                      Ganti Batang Sensor pH ({pkg.probeCount} buah x{" "}
                       {formatIdr(PROBE_REPLACEMENT_PRICE)} bln ke-6)
                     </span>
                     <span className="font-semibold tnum text-[#E8ECE9] shrink-0">
@@ -314,7 +314,7 @@ function SimulatorSectionInner() {
 
                 <div className="rounded-xl sm:rounded-2xl bg-[#142e2b] border border-[#8CC2BA]/25 px-3.5 sm:px-6 py-3 sm:py-5 flex flex-row items-center justify-between gap-3">
                   <span className="text-[13.5px] sm:text-[16px] md:text-[18px] font-semibold text-[#E8ECE9]">
-                    Total Biaya All-In Tahun-1
+                    Total Biaya Tahun Pertama
                   </span>
                   <span className="text-[18px] sm:text-[22px] md:text-[28px] font-bold tnum text-[#8CC2BA] shrink-0">
                     {formatIdr(totalAllInYear1)}
@@ -329,7 +329,7 @@ function SimulatorSectionInner() {
                     {formatIdr(pkg.preventedLossMinYear)} - {formatIdr(pkg.preventedLossMaxYear)}
                   </div>
                   <div className="text-[11.5px] sm:text-[13px] md:text-[14px] leading-[1.4] text-[#9DB0AB] mt-1 sm:mt-3">
-                    Kerugian SR -20% dicegah/thn (4 siklus)
+                    Potensi kerugian panen yang dicegah/thn (4 siklus)
                   </div>
                 </div>
 
@@ -338,7 +338,7 @@ function SimulatorSectionInner() {
                     {roiMinPct}% - {roiMaxPct}%
                   </div>
                   <div className="text-[11.5px] sm:text-[13px] md:text-[14px] leading-[1.4] text-[#E8ECE9] tnum mt-1 sm:mt-3">
-                    Net ROI: +{formatIdr(netBenefitMin)} s.d. +{formatIdr(netBenefitMax)}
+                    Untung bersih: +{formatIdr(netBenefitMin)} s.d. +{formatIdr(netBenefitMax)}
                   </div>
                 </div>
 
@@ -349,13 +349,13 @@ function SimulatorSectionInner() {
                       : `${paybackCyclesMin}-${paybackCyclesMax} siklus`}
                   </div>
                   <div className="text-[11.5px] sm:text-[13px] md:text-[14px] leading-[1.4] text-[#9DB0AB] mt-1 sm:mt-3">
-                    Payback ({paybackCyclesMin}-{paybackCyclesMax} siklus atas biaya masuk)
+                    Balik modal ({paybackCyclesMin}–{paybackCyclesMax} siklus panen)
                   </div>
                 </div>
               </div>
 
               <div className="p-3.5 sm:p-5 md:p-6 rounded-xl sm:rounded-2xl bg-[#142e2b]/80 border border-white/6 text-[11.5px] sm:text-[13px] md:text-[14px] leading-[1.55] text-[#9DB0AB]">
-                Basis perhitungan: 1 kolam terpal 1.000 ekor, SR dasar 85% (panen 170 kg x Rp22.000/kg = Rp3.740.000/siklus). Garansi elektronik Core Hub dan modul kering IP65 berlaku 12 bulan; probe kaca pH adalah consumable (garansi DOA 30 hari, umur pakai 4-6 bulan di kolam budidaya).
+                Basis perhitungan: 1 kolam terpal 1.000 ekor, hasil panen normal 85% (170 kg x Rp22.000/kg = Rp3.740.000/siklus). Garansi kotak kendali dan modul elektronik berlaku 12 bulan; batang sensor pH termasuk barang habis pakai (garansi 30 hari bila rusak saat diterima, umur pakai 4–6 bulan di kolam).
               </div>
             </div>
           </div>

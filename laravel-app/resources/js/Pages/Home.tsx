@@ -62,24 +62,24 @@ interface HomeProps {
 
 const DEFAULT_FAQS: LandingFaq[] = [
   {
-    q: "Mengapa tidak menyertakan sensor DO dan Amonia di paket Rp2,45 juta, serta bagaimana mengatasi organ labirin ikan lele?",
-    a: "Sensor DO optik/galvanik industri beserta probe amonia (NH3) menambah biaya di atas Rp2-4 juta dan menuntut perawatan membran rumit bagi UMKM. Untuk keterjangkauan, kami memakai proxy multivariat (suhu, turbiditas, TDS, pH, siklus diurnal) dengan Sensor Health Watchdog dan menyediakan slot ekspansi I2C/GX16 untuk add-on Modul DO Pro. Khusus bias perilaku naik ke permukaan akibat organ labirin lele, kalibrasi dilakukan memakai DO Meter Portabel dan Test Kit Amonia/Nitrit.",
+    q: "Kenapa paket Rp2,45 juta tidak memakai sensor oksigen dan amonia?",
+    a: "Sensor oksigen dan amonia kelas industri harganya bisa Rp2–4 juta sendiri dan perawatannya rumit. Supaya terjangkau, alat kami membaca tanda-tanda lain yang berkaitan: suhu, kekeruhan, kepekatan air, pH, dan pola harian kolam. Bila perlu, sensor oksigen bisa ditambahkan nanti lewat colokan cadangan. Karena lele bisa mengambil napas langsung di permukaan air, hasil alat kami cocokkan dulu dengan alat ukur oksigen dan tes amonia.",
   },
   {
-    q: "Bagaimana ketahanan sistem jika WiFi kolam atau jaringan internet terputus tengah malam?",
-    a: "Core Hub menjalankan inferensi Edge Fuzzy langsung pada mikrokontroler ESP32-WROOM bersama RTC DS3231 dan penyimpanan LittleFS Store-and-Forward 72 jam. Saat WiFi terputus, log pembacaan tetap tersimpan lokal sementara relay aerator maupun pompa tetap dikendalikan dengan batas aman duty-cycle secara permanen tanpa ketergantungan cloud (Mode Offline-Plus Rp0).",
+    q: "Bagaimana kalau WiFi atau internet mati tengah malam?",
+    a: "Alat tetap bekerja. Kotak kendali mengambil keputusan sendiri tanpa internet, jadi aerator dan pompa tetap menyala sesuai batas aman. Selama internet mati, data kondisi air disimpan di alat hingga 3 hari dan dikirim otomatis begitu internet kembali. Semua ini gratis, tanpa langganan.",
   },
   {
-    q: "Bagaimana pemisahan garansi perangkat keras dan probe kaca pH di lapangan?",
-    a: "Kami memisahkan secara tegas antara garansi elektronik Core Hub dan modul kering IP65 selama 12 bulan dengan probe kaca pH (PH-4502C) dan elektroda TDS sebagai komponen habis pakai (consumable). Umur pakai riil probe di air budidaya adalah 4-6 bulan dengan garansi DOA 30 hari, sedangkan probe pengganti resmi tersedia secara transparan Rp195.000/probe.",
+    q: "Apa saja yang termasuk garansi?",
+    a: "Kotak kendali dan komponen listrik di dalamnya bergaransi 12 bulan. Batang sensor pH dan kepekatan air termasuk barang habis pakai karena terus terendam air. Umurnya sekitar 4–6 bulan, dengan garansi 30 hari bila rusak sejak diterima. Sensor pengganti resmi tersedia seharga Rp195.000 per buah.",
   },
   {
-    q: "Apa jaminan arsitektur agar perangkat petambak tidak pernah terkunci saat langganan berakhir?",
-    a: "Perangkat keras BanyuWening dibeli penuh oleh petambak dengan kebijakan Anti-Bricking: Mode Offline-Plus Rp0 permanen memastikan pembacaan sensor lokal, layar diagnostik kolam, relay keselamatan aerator, dan kontrol pompa tetap aktif walaupun langganan SaaS Smart Guard dijeda.",
+    q: "Apakah alat terkunci kalau saya berhenti berlangganan?",
+    a: "Tidak. Alat BanyuWening Anda beli dan menjadi milik Anda sepenuhnya. Walau layanan pantau WhatsApp berhenti, pembacaan sensor, layar di alat, aerator, dan pompa otomatis tetap berjalan seperti biasa.",
   },
   {
-    q: "Bagaimana efisiensi layanan cloud dan notifikasi WeningBot WhatsApp untuk banyak kolam?",
-    a: "Lebih dari 90% interaksi harian WeningBot WhatsApp memakai Rule-Based Engine lokal yang cepat dan hemat biaya tanpa pemborosan kueri AI. Broker EMQX TLS dan FastAPI hanya mengirimkan peringatan kritis serta ringkasan kondisi kualitas air langsung ke nomor WhatsApp petambak.",
+    q: "Apakah kabar WhatsApp untuk banyak kolam membuat biaya membengkak?",
+    a: "Tidak. Lebih dari 90% balasan WeningBot di WhatsApp memakai jawaban otomatis yang sudah disiapkan, jadi hemat biaya. Yang dikirim ke WhatsApp Anda hanya peringatan penting dan ringkasan kondisi air kolam.",
   },
 ];
 
@@ -87,46 +87,46 @@ const PIPELINE_STEPS = [
   {
     num: "01",
     verb: "Ukur",
-    title: "Multi-ADC 16-bit & Stilling Well",
+    title: "Sensor Air yang Terlindungi",
     detail:
-      "Sensor pH, DS18B20, TDS dengan MOSFET power-switch anti-korosi, Turbidity potting epoxy dalam stilling well PVC, serta Float Switch membaca 1-4 kolam melalui 2-3x ADS1115 dan kabel shielded maks 3-5 m.",
-    spec: "2-3x ADS1115 (8-12 kanal ADC) + MCP23017 + Filter EMI",
+      "Sensor pH, suhu, kepekatan air, kekeruhan, dan pelampung ketinggian air membaca 1–4 kolam. Sensor dipasang di dalam pipa pelindung supaya tidak tertabrak ikan dan tidak cepat rusak.",
+    spec: "Baca 1–4 kolam sekaligus · Kabel aman hingga 3–5 m",
     img: "/pics/ph-meter.jpg",
   },
   {
     num: "02",
-    verb: "Isolasi",
-    title: "Sensor Health Watchdog",
+    verb: "Periksa",
+    title: "Cek Kesehatan Sensor",
     detail:
-      "Watchdog mendeteksi nilai flatline atau lensa turbidity jenuh lumut (SATURATED/FAULT) agar tidak memicu alarm palsu, sementara LittleFS + RTC DS3231 menyimpan log lokal hingga 72 jam saat WiFi kolam terputus.",
-    spec: "Graceful degradation otomatis + LittleFS 72 Jam + Auto-Resume",
+      "Bila sensor kotor oleh lumut atau macet, alat langsung tahu dan tidak membunyikan alarm palsu. Saat WiFi mati, data disimpan di alat hingga 3 hari.",
+    spec: "Deteksi sensor kotor · Simpan data 3 hari · Lanjut otomatis",
     img: "/pics/esp32.jpg",
   },
   {
     num: "03",
     verb: "Prediksi",
-    title: "Cold-Start & Random Forest",
+    title: "Perkiraan Kondisi Air",
     detail:
-      "Dataset kalibrasi kolam budidaya memakai DO Meter Portabel dan Test Kit Amonia/Nitrit guna mengatasi bias organ labirin ikan lele sebelum model Random Forest memproyeksi risiko 1-3 jam ke depan.",
-    spec: "EMQX TLS + FastAPI Always-On + Supabase Pro per pond_id",
+      "Sistem belajar dari data kolam yang sudah dicocokkan dengan alat ukur oksigen dan tes amonia, lalu memperkirakan risiko air memburuk 1–3 jam ke depan.",
+    spec: "Perkiraan 1–3 jam ke depan · Untuk tiap kolam",
     img: "/pics/lele-1.jpg",
   },
   {
     num: "04",
-    verb: "Aktuasi",
-    title: "Edge Fuzzy & Relay Aman",
+    verb: "Bertindak",
+    title: "Aerator & Pompa Otomatis",
     detail:
-      "Relay 4-Ch/8-Ch menggerakkan aerator dan pompa AC 220V secara lokal saat WiFi terputus (Offline-Plus Rp0). Pembaruan parameter JSON AI dan Dual-OTA rollback 60 detik wajib lolos HITL Engineer Gate.",
-    spec: "Hard Safety Bounds + Duty-Cycle Clamp + Zero Autonomous Push",
+      "Saklar otomatis menyalakan aerator dan pompa listrik 220V langsung dari alat, tetap jalan walau WiFi mati. Setiap perubahan pengaturan diperiksa teknisi kami lebih dulu.",
+    spec: "Batas aman · Tidak menyala berlebihan · Diperiksa teknisi",
     img: "/pics/aerasi.jpg",
   },
   {
     num: "05",
     verb: "Kabari WA",
-    title: "WeningBot WhatsApp-First",
+    title: "Kabar Lewat WhatsApp",
     detail:
-      "Peringatan kritis kualitas air, notifikasi pemulihan Edge Watchdog, pengingat bilas probe mingguan 1-klik, dan ringkasan kondisi kolam dikirim langsung ke WhatsApp petambak.",
-    spec: ">90% Rule-Based Engine Rp0 LLM + Telegram & Dashboard Web",
+      "Peringatan saat air berbahaya, kabar saat listrik atau internet kembali normal, pengingat mingguan membersihkan sensor, dan ringkasan kondisi kolam langsung masuk ke WhatsApp Anda.",
+    spec: "WhatsApp, Telegram & Dashboard Web",
     img: "/pics/tjipanas.jpg",
   },
 ];
@@ -138,66 +138,66 @@ const ARCH_PHASES: ArchChapterSpec[] = ARCH_CHAPTERS;
 const DIURNAL_PHASES = [
   {
     time: "06:00 Pagi",
-    title: "Stabilitas Suhu & Aerasi Pagi",
-    detail: "DS18B20 mendeteksi penurunan suhu malam; Edge Fuzzy menyesuaikan durasi aerasi tanpa boros listrik.",
+    title: "Suhu Air Pagi & Aerator",
+    detail: "Setelah malam yang dingin, alat membaca suhu air dan mengatur lama aerator menyala supaya listrik tidak boros.",
   },
   {
     time: "13:00 Siang",
-    title: "Puncak Radiasi & Fluktuasi pH",
-    detail: "Fotosintesis fitoplankton menaikkan pH permukaan; ADS1115 16-bit mengawal ambang aman 6,5-8,5.",
+    title: "Terik Siang & pH Naik",
+    detail: "Saat matahari terik, plankton di kolam membuat pH air naik. Alat menjaga pH tetap di batas aman 6,5–8,5.",
   },
   {
     time: "19:00 Malam",
-    title: "Evaluasi Sisa Pakan & TDS",
-    detail: "MOSFET switch menyalakan elektroda TDS sesaat agar terhindar dari korosi sambil membaca lonjakan organik.",
+    title: "Cek Sisa Pakan",
+    detail: "Sisa pakan membuat air makin pekat. Sensor kepekatan air hanya dinyalakan sebentar saat mengecek, supaya awet dan tidak cepat berkarat.",
   },
   {
     time: "02:00 Dini Hari",
-    title: "Siaga Oksigen Terlarut Menurun",
-    detail: "Fase paling kritis kolam terpal dijaga penuh Edge Fuzzy lokal + LittleFS Store-and-Forward 72 jam.",
+    title: "Waspada Oksigen Turun",
+    detail: "Jam paling rawan bagi kolam terpal. Alat tetap berjaga dan menyalakan aerator sendiri, walau internet mati.",
   },
 ];
 
 const PACKAGES_OVERVIEW = [
   {
     num: "01",
-    badge: "Skala Uji Awal",
-    name: "Paket Entry 1K",
-    config: "1 Core Hub + 1 Modul Kolam",
+    badge: "Untuk Coba Dulu",
+    name: "Paket Entry 1 Kolam",
+    config: "1 kotak kendali + 1 Kolam",
     price: "Rp1.650.000",
-    saas: "Opsional Smart Guard Rp150rb / 3 bln",
+    saas: "Layanan Pantau WhatsApp (opsional) Rp150rb / 3 bulan",
     highlights: [
-      "2x ADS1115 (8-Ch ADC 16-bit)",
-      "Relay 4-Ch Optocoupler + Stilling Well PVC",
-      "Edge Fuzzy & Mode Offline-Plus Rp0 permanen",
+      "Sensor pH, suhu, kepekatan air & kekeruhan",
+      "Saklar otomatis 4 jalur + pipa pelindung sensor",
+      "Tetap jalan tanpa internet, gratis selamanya",
     ],
     featured: false,
   },
   {
     num: "02",
-    badge: "Paling Populer UMKM",
-    name: "Paket Starter 2K",
-    config: "1 Core Hub + 2 Modul Kolam",
+    badge: "Paling Populer",
+    name: "Paket Starter 2 Kolam",
+    config: "1 kotak kendali + 2 Kolam",
     price: "Rp2.450.000",
-    saas: "Smart Guard Rp150rb / siklus 3 bln",
+    saas: "Layanan Pantau WhatsApp Rp150rb / 3 bulan",
     highlights: [
-      "Dual-Kolam sinkron via soket GX16 IP65",
-      "Sensor Health Watchdog & WeningBot WhatsApp",
-      "Siap ekspansi tambah hingga 4 Modul Kolam",
+      "Pantau 2 Kolam sekaligus dengan colokan kedap air",
+      "Cek sensor otomatis & kabar lewat WhatsApp",
+      "Bisa ditambah hingga 4 Kolam",
     ],
     featured: true,
   },
   {
     num: "03",
-    badge: "Klaster Produktif",
-    name: "Paket Juragan 4K",
-    config: "1 Core Hub + 4 Modul Kolam",
+    badge: "Untuk Banyak Kolam",
+    name: "Paket Juragan 4 Kolam",
+    config: "1 kotak kendali + 4 Kolam",
     price: "Rp4.150.000",
-    saas: "Smart Guard Rp225rb / siklus 3 bln",
+    saas: "Layanan Pantau WhatsApp Rp225rb / 3 bulan",
     highlights: [
-      "3x ADS1115 (12-Ch ADC) + MCP23017",
-      "Relay 8-Ch (aerator + pompa sirkulasi / kolam)",
-      "Prediksi Random Forest 1-3 jam per pond_id",
+      "Pantau 4 Kolam sekaligus",
+      "Saklar otomatis 8 jalur (aerator + pompa tiap kolam)",
+      "Perkiraan kondisi air 1–3 jam ke depan untuk tiap kolam",
     ],
     featured: false,
   },
@@ -222,11 +222,11 @@ const DEVELOPER_TEAM = [
 ];
 
 const NAV_LINKS = [
-  { href: "#siklus-24-jam", label: "Ketahanan" },
-  { href: "#cara-kerja", label: "Otomasi" },
-  { href: "#arsitektur-3d", label: "Arsitektur 3D" },
-  { href: "#paket-harga", label: "Paket" },
-  { href: "#simulator", label: "Kalkulator ROI" },
+  { href: "#siklus-24-jam", label: "Siklus 24 Jam" },
+  { href: "#cara-kerja", label: "Cara Kerja" },
+  { href: "#arsitektur-3d", label: "Simulasi 3D" },
+  { href: "#paket-harga", label: "Paket Harga" },
+  { href: "#simulator", label: "Hitung Biaya" },
 ];
 
 const StaircaseParallaxSection = memo(function StaircaseParallaxSection({
@@ -600,7 +600,7 @@ const PracticeCapabilityRow = memo(function PracticeCapabilityRow({
 
               <div className="rounded-lg bg-[#16302D]/75 border border-[#8CC2BA]/25 px-3 py-2 text-[12px] leading-relaxed text-[#E8ECE9]">
                 <span className="mono-label text-[9.5px] font-bold text-[#7FD3A0] mr-1.5">
-                  NILAI KLIEN:
+                  MANFAAT UNTUK PETAMBAK:
                 </span>
                 {item.clientPitch}
               </div>
@@ -627,9 +627,9 @@ const PracticeCapabilityRow = memo(function PracticeCapabilityRow({
                         key={hid}
                         type="button"
                         onClick={() => onFocusHotspot(hid)}
-                        className="rounded-md bg-white/8 hover:bg-[#8CC2BA]/25 border border-white/12 px-2 py-1 text-[10.5px] font-mono text-[#D6EAE5] transition-colors cursor-pointer"
+                        className="rounded-md bg-white/8 hover:bg-[#8CC2BA]/25 border border-white/12 px-2 py-1 text-[10.5px] font-medium text-[#D6EAE5] transition-colors cursor-pointer"
                       >
-                        Sorot 3D: {hs.designator}
+                        Lihat Bagian: {hs.designator}
                       </button>
                     );
                   })}
@@ -823,8 +823,6 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
   landingContent,
   onJumpStage,
   onFeedPond,
-  aerationBoost,
-  onToggleAeration,
   pondStatus,
 }: {
   smoothJourney: MotionValue<number>;
@@ -833,8 +831,6 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
   landingContent?: LandingContentSettings;
   onJumpStage: (stage: 0 | 1 | 2) => void;
   onFeedPond: () => void;
-  aerationBoost: boolean;
-  onToggleAeration: () => void;
   pondStatus: CatfishPondInteractionState;
 }) {
   const journeyTextTone = journeyStage === 2 ? "text-[#14302D]" : "text-[#F2EFE7]";
@@ -865,22 +861,22 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
   const defaultBeats = [
     {
       num: "01 UKUR",
-      title: "Multi-ADC 16-bit",
-      desc: "Isolasi pH, suhu, TDS, dan kekeruhan lewat 2-3x ADS1115 & MOSFET.",
+      title: "Sensor Air",
+      desc: "Membaca pH, suhu, kekeruhan, dan kepekatan air di tiap kolam.",
       start: 0.25,
       end: 0.42,
     },
     {
-      num: "02 ISOLASI",
-      title: "Watchdog & LittleFS",
-      desc: "Menahan anomali probe & menyimpan telemetri 72 jam tanpa WiFi.",
+      num: "02 JAGA",
+      title: "Cek Sensor & Simpan Data",
+      desc: "Memberi tahu bila sensor kotor, dan menyimpan data hingga 3 hari saat internet mati.",
       start: 0.33,
       end: 0.5,
     },
     {
-      num: "03 AKTUASI",
-      title: "Edge Fuzzy <15 ms",
-      desc: "Menyalakan aerator & pompa kolam secara otonom di Core Hub.",
+      num: "03 BERTINDAK",
+      title: "Aerator Menyala Sendiri",
+      desc: "Menyalakan aerator dan pompa secara otomatis, seketika saat dibutuhkan.",
       start: 0.41,
       end: 0.58,
     },
@@ -912,10 +908,10 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
         className={`relative z-10 w-full px-4 sm:px-6 md:px-12 lg:px-16 pt-20 md:pt-24 flex items-center justify-between text-[10px] sm:text-[11px] mono-label transition-colors duration-300 ${journeyMutedTone}`}
       >
         <span className="max-w-full sm:max-w-[60vw] leading-snug">
-          {landingContent?.hero_tag || "SMART AQUACULTURE STUDIO"}
+          {landingContent?.hero_tag || "PEMANTAU & PENJAGA AIR KOLAM LELE"}
         </span>
         <span className="hidden sm:inline">
-          {landingContent?.hero_right_tag || "EDGE FUZZY & IOT HARDWARE"}
+          {landingContent?.hero_right_tag || "GULIR KE BAWAH UNTUK MELANJUTKAN ↓"}
         </span>
       </div>
 
@@ -982,7 +978,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
             style={shouldReduceMotion ? undefined : { y: s1BodyY }}
           >
             {landingContent?.hero_subtitle ||
-              "Platform IoT akuakultur presisi dengan kecerdasan Edge Fuzzy lokal dan kontrol pompa otomatis untuk menjaga kualitas air kolam lele 24 jam penuh."}
+              "Alat pintar yang memantau air kolam lele siang dan malam, lalu menyalakan aerator atau pompa sendiri saat kondisi air memburuk."}
           </motion.p>
           <motion.div
             className={`mt-3 sm:mt-6 flex flex-wrap items-center gap-3 sm:gap-6 will-change-transform ${
@@ -994,7 +990,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
               href="#arsitektur-3d"
               className="group min-h-[40px] sm:min-h-[44px] inline-flex items-center gap-2 px-1 border-b border-[#F2EFE7]/35 text-[12.5px] sm:text-[14px] font-medium text-[#F2EFE7] hover:border-[#F2EFE7] transition-colors"
             >
-              <span>Jelajahi sistem 3D</span>
+              <span>Lihat simulasi 3D</span>
               <ArrowRight
                 className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform"
                 aria-hidden="true"
@@ -1005,7 +1001,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
               className="min-h-[40px] sm:min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#8CC2BA]/40 bg-[#0F2321]/65 backdrop-blur-md px-3.5 sm:px-5 py-1.5 sm:py-2 text-[12.5px] sm:text-[13px] font-medium text-[#8CC2BA] hover:bg-[#8CC2BA] hover:text-[#14302D] transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{landingContent?.cta_button_text || "Buka Versi Demo"}</span>
+              <span>{landingContent?.cta_button_text || "Coba Demo"}</span>
             </Link>
           </motion.div>
         </motion.div>
@@ -1037,7 +1033,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                 aria-hidden="true"
                 className="signal-dot inline-block w-1.5 h-1.5 rounded-full bg-[#8CC2BA] shadow-[0_0_14px_#8CC2BA]"
               />
-              <span>{landingContent?.hero_stage2_kicker || "02 / LORONG TOPOLOGI CORE HUB"}</span>
+              <span>{landingContent?.hero_stage2_kicker || "02 / SATU ALAT UNTUK BANYAK KOLAM"}</span>
             </div>
             <h2 className="text-[clamp(21px,5.2vw,72px)] leading-[1.06] tracking-[-0.035em] font-semibold text-[#F2EFE7] text-balance">
               <span className="block overflow-hidden pb-0.5 sm:pb-1">
@@ -1045,7 +1041,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                   className="block hero-split-line will-change-transform"
                   style={shouldReduceMotion ? undefined : { y: s2Line1Y }}
                 >
-                  {landingContent?.hero_stage2_title_1 || "Satu inti hardware"}
+                  {landingContent?.hero_stage2_title_1 || "Satu kotak kendali"}
                 </motion.span>
               </span>
               <span className="block overflow-hidden pb-0.5 sm:pb-1">
@@ -1053,13 +1049,13 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                   className="block hero-split-line will-change-transform"
                   style={shouldReduceMotion ? undefined : { y: s2Line2Y }}
                 >
-                  {landingContent?.hero_stage2_title_2 || "menyatukan empat kolam"}
+                  {landingContent?.hero_stage2_title_2 || "untuk empat kolam"}
                 </motion.span>
               </span>
             </h2>
             <p className="mt-2 sm:mt-3.5 max-w-[52ch] text-[12.5px] sm:text-[15px] md:text-[18px] leading-[1.45] sm:leading-[1.55] text-[#D9D4C7]">
               {landingContent?.hero_stage2_desc ||
-                "Jalur kabel shielded GX16 mengisolasi pembacaan ADC 16-bit tiap kolam sekaligus mempertahankan efisiensi instalasi petambak UMKM."}
+                "Cukup satu kotak kendali untuk memantau hingga 4 kolam yang berdekatan. Tiap kolam dibaca terpisah, jadi hasilnya tidak tercampur dan pemasangan lebih hemat."}
             </p>
             <div className="lg:hidden grid grid-cols-3 gap-1.5 sm:gap-2 mt-2.5 sm:mt-3.5 pt-2.5 sm:pt-3 border-t border-white/15">
               {passageBeats.map((b) => (
@@ -1109,7 +1105,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
               aria-hidden="true"
               className="signal-dot inline-block w-1.5 h-1.5 rounded-full bg-[#33706A]"
             />
-            <span>{landingContent?.hero_stage3_kicker || "03 / OTONOMI PENUH PINGGIR KOLAM"}</span>
+            <span>{landingContent?.hero_stage3_kicker || "03 / BEKERJA SENDIRI DI PINGGIR KOLAM"}</span>
           </div>
           <h2 className="text-[clamp(19px,4.2vw,58px)] leading-[1.06] tracking-[-0.035em] font-semibold text-[#14302D] text-balance">
             <span className="block overflow-hidden pb-0.5 sm:pb-1">
@@ -1117,7 +1113,7 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                 className="block hero-split-line will-change-transform"
                 style={shouldReduceMotion ? undefined : { y: s3Line1Y }}
               >
-                {landingContent?.hero_stage3_title_1 || "Dibuat untuk eksplorasi."}
+                {landingContent?.hero_stage3_title_1 || "Mudah dipakai."}
               </motion.span>
             </span>
             <span className="block overflow-hidden pb-0.5 sm:pb-1">
@@ -1125,20 +1121,20 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                 className="block hero-split-line will-change-transform"
                 style={shouldReduceMotion ? undefined : { y: s3Line2Y }}
               >
-                {landingContent?.hero_stage3_title_2 || "Siap bekerja otomatis."}
+                {landingContent?.hero_stage3_title_2 || "Bekerja otomatis."}
               </motion.span>
             </span>
           </h2>
           <p className="mt-1.5 sm:mt-2.5 lg:mt-3 max-w-[50ch] text-[12px] sm:text-[14.5px] md:text-[16px] lg:text-[17px] leading-[1.42] sm:leading-[1.52] text-[#4B5D5A]">
             {landingContent?.hero_stage3_desc ||
-              "Tetap menjaga pH, suhu, kekeruhan, dan pompa aerasi walaupun WiFi kolam terputus melalui Edge Fuzzy & Mode Offline-Plus Rp0."}
+              "pH, suhu, kekeruhan, dan aerator tetap terjaga walaupun WiFi kolam mati, tanpa biaya tambahan."}
           </p>
           <div className="mt-2 sm:mt-3 lg:mt-4 flex flex-wrap items-center gap-3 sm:gap-5">
             <a
               href="#arsitektur-3d"
               className="min-h-[40px] sm:min-h-[44px] inline-flex items-center gap-2 px-1 border-b border-[#14302D]/35 text-[12.5px] sm:text-[14px] font-medium text-[#14302D] hover:border-[#14302D]"
             >
-              <span>Lihat arsitektur sistem</span>
+              <span>Lihat simulasi 3D alat</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
           </div>
@@ -1158,19 +1154,6 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
                   </span>
                 )}
               </button>
-              <button
-                type="button"
-                onClick={onToggleAeration}
-                aria-pressed={aerationBoost}
-                className={`min-h-[42px] sm:min-h-[44px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
-                  aerationBoost
-                    ? "bg-[#33706A] border-[#33706A] text-[#F2EFE7]"
-                    : "bg-[#F2EFE7]/75 border-[#14302D]/22 text-[#14302D] hover:border-[#14302D]/50"
-                }`}
-              >
-                <Waves className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{aerationBoost ? "Aerasi Aktif" : "Boost Aerasi"}</span>
-              </button>
             </div>
             <div className="hidden sm:flex items-center text-[11px] font-mono text-[#4B5D5A]">
               <span>Klik langsung permukaan air kolam 3D untuk menebar pakan</span>
@@ -1183,20 +1166,12 @@ const HeroJourneyOverlay = memo(function HeroJourneyOverlay({
       <div
         className={`absolute bottom-3 sm:bottom-5 md:bottom-7 left-0 right-0 z-20 px-4 sm:px-6 md:px-12 lg:px-16 transition-colors duration-300 ${journeyMutedTone}`}
       >
-        <div className="w-full flex items-center justify-between gap-2 sm:gap-4 text-[12px]">
-          <a
-            href="#siklus-24-jam"
-            className="hidden sm:inline-flex min-h-[44px] items-center gap-3 hover:opacity-100 opacity-85"
-          >
-            <span>Gulir untuk membuka</span>
-            <span className="inline-block h-4 w-[1px] bg-current opacity-50" />
-          </a>
-
+        <div className="w-full flex items-center justify-center sm:justify-end gap-2 sm:gap-4 text-[12px]">
           <div className="flex items-center gap-3 sm:gap-5 md:gap-7 font-medium mx-auto sm:mx-0">
             {[
-              { id: 0 as const, num: "01", label: "Portal" },
-              { id: 1 as const, num: "02", label: "Lorong Hub" },
-              { id: 2 as const, num: "03", label: "Ekosistem" },
+              { id: 0 as const, num: "01", label: "Awal" },
+              { id: 1 as const, num: "02", label: "1–4 Kolam" },
+              { id: 2 as const, num: "03", label: "Otomatis" },
             ].map((item) => {
               const active = journeyStage === item.id;
               const activeUnderline =
@@ -1342,9 +1317,9 @@ const PipelineCard = memo(function PipelineCard({
             <span className="absolute top-3 left-4 font-mono text-[12px] text-[#8CC2BA]/45">+</span>
             <span className="absolute top-3 right-4 font-mono text-[12px] text-[#8CC2BA]/45">+</span>
             <span className="mono-label text-[10px] tracking-[0.18em] text-[#A9F2E8]/85 bg-[#051B18]/76 px-3 py-1 rounded-full border border-[#8CC2BA]/25">
-              PROYEKSI 3D · TAHAP {st.num}
+              GAMBAR 3D · LANGKAH {st.num}
             </span>
-            <span className="font-mono text-[10px] text-white/55">WEBGL CURVED STAGE</span>
+            <span className="font-mono text-[10px] text-white/55">TAMPILAN KOLAM</span>
           </div>
         </div>
 
@@ -1571,11 +1546,10 @@ export default function Home({ landingContent }: HomeProps) {
   const [preloaderProgress, setPreloaderProgress] = useState(0.08);
   const [sceneReady, setSceneReady] = useState(false);
   const [feedTrigger, setFeedTrigger] = useState(0);
-  const [aerationBoost, setAerationBoost] = useState(false);
   const [pondStatus, setPondStatus] = useState<CatfishPondInteractionState>({
     fedCount: 0,
     aerationBoost: false,
-    activeBehaviors: "6 Lele AI · Patroli Kolam",
+    activeBehaviors: "6 Ikan Lele Berenang di Kolam",
   });
 
   const shouldReduceMotion = useReducedMotion();
@@ -1812,9 +1786,9 @@ export default function Home({ landingContent }: HomeProps) {
     landingContent?.intro_stats && landingContent.intro_stats.length > 0
       ? landingContent.intro_stats
       : [
-          { val: "<15 ms", label: "Inferensi Edge Fuzzy" },
-          { val: "72 Jam", label: "Log LittleFS Offline" },
-          { val: "Rp0", label: "Mode Offline-Plus" },
+          { val: "Seketika", label: "Aerator menyala otomatis" },
+          { val: "3 Hari", label: "Data tersimpan saat internet mati" },
+          { val: "Rp0", label: "Fungsi utama tanpa langganan" },
         ];
 
   const diurnalPhases: LandingDiurnalPhase[] =
@@ -1822,7 +1796,7 @@ export default function Home({ landingContent }: HomeProps) {
       ? landingContent.diurnal_phases
       : DIURNAL_PHASES;
 
-  const pipelineHeading = landingContent?.pipeline_heading || "Lima tahap otomasi";
+  const pipelineHeading = landingContent?.pipeline_heading || "Lima langkah kerja alat";
 
   const pipelineSteps: PipelineStep[] = useMemo(() => {
     const legacyOverrides = [
@@ -1869,10 +1843,14 @@ export default function Home({ landingContent }: HomeProps) {
     [landingContent?.arch_phases]
   );
 
-  const packages: LandingPackageItem[] =
+  const packages: LandingPackageItem[] = (
     landingContent?.packages && landingContent.packages.length > 0
       ? landingContent.packages
-      : PACKAGES_OVERVIEW;
+      : PACKAGES_OVERVIEW
+  ).map((pkg) => ({
+    ...pkg,
+    name: pkg.name.replace(/\b([1-9])\s*[kK]\b/g, "$1 Kolam"),
+  }));
 
   const developerTeam: LandingDeveloperMember[] =
     landingContent?.developer_team && landingContent.developer_team.length > 0
@@ -1894,7 +1872,7 @@ export default function Home({ landingContent }: HomeProps) {
 
   return (
     <div className="relative bg-[#0F2321] text-[#F2EFE7] min-h-[100svh] font-sans selection:bg-[#33706A] selection:text-[#F2EFE7]">
-      <Head title="Smart Aquaculture IoT Multi-Kolam & AI Decision Support" />
+      <Head title="Alat Pemantau Air & Aerator Otomatis Kolam Lele" />
 
       <BanyuWeningPreloader progress={preloaderProgress} ready={sceneReady} />
       <PrecisionCursor />
@@ -2060,7 +2038,6 @@ export default function Home({ landingContent }: HomeProps) {
                 paused={false}
                 onPrewarmProgress={handlePrewarmProgress}
                 feedTrigger={feedTrigger}
-                aerationBoost={aerationBoost}
                 onPondStatusChange={setPondStatus}
                 className="h-full w-full"
               />
@@ -2073,8 +2050,6 @@ export default function Home({ landingContent }: HomeProps) {
               landingContent={landingContent}
               onJumpStage={jumpJourneyStage}
               onFeedPond={() => setFeedTrigger((n) => n + 1)}
-              aerationBoost={aerationBoost}
-              onToggleAeration={() => setAerationBoost((v) => !v)}
               pondStatus={pondStatus}
             />
           </div>
@@ -2092,11 +2067,11 @@ export default function Home({ landingContent }: HomeProps) {
             {/* Full-Width Stacked Staircase Statement with Smooth Left-to-Right Scroll Parallax */}
             <StaircaseParallaxSection
               statements={[
-                landingContent?.intro_statement_1 || "Satu Core Hub pintar",
+                landingContent?.intro_statement_1 || "Satu kotak kendali pintar",
                 landingContent?.intro_statement_2 || "menjaga hingga 4 kolam lele,",
-                landingContent?.intro_statement_3 || "saat WiFi kolam terputus,",
-                landingContent?.intro_statement_4 || "atau cuaca buruk tengah malam.",
-                landingContent?.intro_statement_5 || "Tanpa mengunci alat petambak.",
+                landingContent?.intro_statement_3 || "walau WiFi kolam mati,",
+                landingContent?.intro_statement_4 || "atau hujan badai tengah malam.",
+                landingContent?.intro_statement_5 || "Alat tetap milik Anda sepenuhnya.",
               ]}
             />
 
@@ -2104,16 +2079,16 @@ export default function Home({ landingContent }: HomeProps) {
             <div className="mt-8 sm:mt-16 pt-6 sm:pt-10 border-t border-[#111918]/15 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8">
               <div className="lg:col-span-4 space-y-1.5 sm:space-y-2">
                 <div className="mono-label text-[10.5px] sm:text-[11px] text-[#53625E]">
-                  {landingContent?.intro_principle_kicker || "PRINSIP DESAIN"}
+                  {landingContent?.intro_principle_kicker || "JANJI KAMI"}
                 </div>
                 <div className="text-[18px] sm:text-[20px] font-semibold text-[#111918]">
-                  {landingContent?.intro_principle_title || "Anti-Bricking & Otomasi Lokal"}
+                  {landingContent?.intro_principle_title || "Tetap Jalan Tanpa Internet"}
                 </div>
               </div>
               <div className="lg:col-span-8 lg:pl-6 space-y-5 sm:space-y-8">
                 <p className="text-[14.5px] sm:text-[17px] leading-[1.6] sm:leading-[1.65] text-[#283331] max-w-[66ch]">
                   {landingContent?.intro_desc ||
-                    "Arsitektur 1 Core Hub untuk 1-4 Modul Kolam dengan Edge Fuzzy + LittleFS Store-and-Forward, Sensor Health Watchdog, dan WeningBot WhatsApp-First. Mode Offline-Plus Rp0 aktif permanen."}
+                    "Satu kotak kendali untuk 1–4 kolam. Alat ini mengecek sensornya sendiri, menyimpan data saat internet mati, dan mengirim kabar penting lewat WhatsApp. Fungsi utama tetap jalan gratis selamanya, tanpa wajib berlangganan."}
                 </p>
 
                 <div className="grid grid-cols-3 gap-2 sm:gap-0 border-t border-[#111918]/15">
@@ -2282,7 +2257,7 @@ export default function Home({ landingContent }: HomeProps) {
                   className="practice-aside text-[14.5px] md:text-[15.5px] leading-[1.6] text-[#B5C4C0] max-w-[52ch] will-change-transform"
                 >
                   {landingContent?.arch_aside ||
-                    "Jelajahi simulasi 3D Petambak beserta bedah asli PCB Core Hub v4 THT (168×114 mm) & Pond Sensor v3 THT (60×45 mm). Gulir halaman untuk membuka dropdown fitur otomatis atau jalankan simulasi listrik mati, aerasi ikan lele, dan watchdog."}
+                    "Enam bagian utama BanyuWening, dari dalam kolam sampai ke WhatsApp di HP Anda. Gulir halaman atau klik salah satu bagian untuk melihat simulasi 3D-nya."}
                 </motion.p>
               </div>
 
@@ -2319,7 +2294,7 @@ export default function Home({ landingContent }: HomeProps) {
                 <div className="hidden lg:flex lg:flex-col lg:col-span-5 lg:max-h-[76vh]">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="mono-label text-[10.5px] text-[#8CC2BA]">
-                      BAB 0{activePhase + 1} / 06 · DROPDOWN OTOMATIS SAAT GULIR
+                      BAGIAN 0{activePhase + 1} / 06 · TERBUKA OTOMATIS SAAT DIGULIR
                     </span>
                     <button
                       type="button"
@@ -2404,11 +2379,11 @@ export default function Home({ landingContent }: HomeProps) {
           <ApricodeScrollSection className="w-full">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
               <h2 className="text-[clamp(30px,4vw,56px)] leading-[1.04] tracking-[-0.035em] font-semibold text-[#111918]">
-                {landingContent?.packages_heading || "Skala modular sesuai kebutuhan kolam"}
+                {landingContent?.packages_heading || "Pilih paket sesuai jumlah kolam"}
               </h2>
               <p className="text-[14px] text-[#485653] max-w-[38ch]">
                 {landingContent?.packages_subtitle ||
-                  "Perangkat dibeli penuh petambak, dilindungi Mode Offline-Plus Rp0 permanen."}
+                  "Alat jadi milik Anda sepenuhnya. Fungsi utama tetap jalan tanpa biaya langganan."}
               </p>
             </div>
 
@@ -2481,7 +2456,7 @@ export default function Home({ landingContent }: HomeProps) {
           <ApricodeScrollSection className="w-full">
             <div className="mb-8 sm:mb-10">
               <h2 className="text-[clamp(26px,4vw,48px)] leading-[1.06] tracking-[-0.03em] font-semibold text-[#111918]">
-                {landingContent?.faq_heading || "Pertanyaan teknis & operasional"}
+                {landingContent?.faq_heading || "Pertanyaan yang sering ditanyakan"}
               </h2>
             </div>
 
@@ -2539,10 +2514,10 @@ export default function Home({ landingContent }: HomeProps) {
             <div className="space-y-3">
               <p className="text-[13px] sm:text-[14px] text-[#485653]">
                 {landingContent?.footer_kicker ||
-                  "Sistem Monitoring & Otomasi Kolam Ikan BanyuWening"}
+                  "BanyuWening · Pemantau & Penjaga Air Kolam Ikan"}
               </p>
               <h2 className="text-[clamp(28px,5.2vw,64px)] leading-[1.02] tracking-[-0.04em] font-semibold text-[#111918]">
-                {landingContent?.footer_heading || "Mari bangun kolam presisi bersama."}
+                {landingContent?.footer_heading || "Mari jaga kolam Anda bersama kami."}
               </h2>
             </div>
             <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-3 w-full sm:w-auto shrink-0">
@@ -2551,7 +2526,7 @@ export default function Home({ landingContent }: HomeProps) {
                 className="w-full sm:w-auto inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#136F63] px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-[#0D534A] transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{landingContent?.cta_button_text || "Buka Versi Demo"}</span>
+                <span>{landingContent?.cta_button_text || "Coba Demo"}</span>
               </Link>
               <Link
                 href="/dashboard"
@@ -2644,7 +2619,7 @@ export default function Home({ landingContent }: HomeProps) {
           <div className="pt-6 border-t border-[#111918]/12 flex flex-col md:flex-row justify-between gap-3 text-[12px] text-[#53625E]">
             <p>
               {landingContent?.copyright_text ||
-                "© 2026 BanyuWening · Smart Aquaculture for a Sustainable Future."}
+                "© 2026 BanyuWening · Teknologi Budidaya Ikan untuk Masa Depan Berkelanjutan."}
             </p>
             <p>
               Kredit video:{" "}

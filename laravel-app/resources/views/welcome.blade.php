@@ -3,8 +3,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="BanyuWening: Platform IoT Modular Multi-Kolam (1 Core Hub : 1-4 Modul Kolam) dan AI Decision Support untuk UMKM pembesaran lele terpal.">
-    <title>BanyuWening : Smart Aquaculture IoT Multi-Kolam & AI Decision Support</title>
+    <meta name="description" content="BanyuWening: Alat pemantau kualitas air dan aerator otomatis untuk 1–4 kolam lele terpal.">
+    <title>BanyuWening : Alat Pemantau Air &amp; Aerator Otomatis Kolam Lele</title>
     <script>document.documentElement.classList.add('js')</script>
 
     <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg?v=4">
@@ -45,25 +45,25 @@
     <main class="max-w-4xl mx-auto px-6 py-16 space-y-8">
         <div class="space-y-4">
             <h1 class="font-display text-[clamp(28px,4vw,44px)] text-[#14302D] leading-[1.12] max-w-[18ch]">
-                Satu Core Hub, empat kolam lele
+                Satu kotak kendali, empat kolam lele
             </h1>
             <p class="text-base md:text-lg text-[#55645F] max-w-2xl leading-relaxed">
-                Satu Core Hub memantau hingga 4 kolam berdempetan secara bersamaan, menjaga otomasi aerator atau pompa saat WiFi mati melalui Edge Fuzzy dan LittleFS Store-and-Forward, mengisolasi pembacaan sensor lewat Sensor Health Watchdog, dan menyampaikan prediksi kualitas air 1-3 jam ke depan ke WhatsApp petambak.
+                Satu kotak kendali memantau hingga 4 kolam berdekatan secara bersamaan, menjaga aerator atau pompa tetap menyala otomatis saat WiFi mati, mengenali sensor kotor agar tidak salah bunyi alarm, dan mengirim perkiraan kondisi air 1–3 jam ke depan ke WhatsApp petambak.
             </p>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
             <div class="bg-[#FBFAF6] border border-[#D9D4C7] rounded-[6px] p-5 space-y-1.5">
-                <h2 class="font-semibold text-[#14302D]">1 Core Hub : 1-4 Kolam</h2>
-                <p class="text-[#55645F]">Starter 2K Rp2.450.000 dan Juragan 4K Rp4.150.000 dengan skema PO DP 50% + Pelunasan 50%.</p>
+                <h2 class="font-semibold text-[#14302D]">1 Kotak Kendali : 1–4 Kolam</h2>
+                <p class="text-[#55645F]">Paket Starter 2 Kolam Rp2.450.000 dan Paket Juragan 4 Kolam Rp4.150.000 dengan skema pesan DP 50% + Pelunasan 50%.</p>
             </div>
             <div class="bg-[#FBFAF6] border border-[#D9D4C7] rounded-[6px] p-5 space-y-1.5">
-                <h2 class="font-semibold text-[#14302D]">Offline-Plus Rp0 Permanen</h2>
-                <p class="text-[#55645F]">Kebijakan Anti-Bricking menjaga fungsi inti Edge Fuzzy tetap berjalan walau langganan SaaS Smart Guard dijeda.</p>
+                <h2 class="font-semibold text-[#14302D]">Tetap Jalan Tanpa Internet (Gratis)</h2>
+                <p class="text-[#55645F]">Alat menjadi milik Anda sepenuhnya dan kendali otomatis tetap berjalan walau tanpa langganan.</p>
             </div>
             <div class="bg-[#FBFAF6] border border-[#D9D4C7] rounded-[6px] p-5 space-y-1.5">
-                <h2 class="font-semibold text-[#14302D]">WeningBot WhatsApp-First</h2>
-                <p class="text-[#55645F]">Lebih dari 90% interaksi memakai Rule-Based Engine Rp0 LLM serta pengingat bilas Sensor Health Watchdog.</p>
+                <h2 class="font-semibold text-[#14302D]">Kabar Langsung ke WhatsApp</h2>
+                <p class="text-[#55645F]">Peringatan penting, pengingat bersihkan sensor, dan ringkasan kondisi air dikirim cepat dan hemat lewat WeningBot WhatsApp.</p>
             </div>
         </div>
 
@@ -78,8 +78,8 @@
     </main>
 
     <footer class="border-t border-[#D9D4C7] bg-[#FBFAF6] px-6 py-4 text-xs text-[#55645F] flex flex-col sm:flex-row justify-between gap-2">
-        <span>BanyuWening : Smart Aquaculture for a Sustainable Future</span>
-        <span>Sistem Monitoring &amp; Otomasi Kolam Ikan Terpadu</span>
+        <span>BanyuWening · Pemantau &amp; Penjaga Air Kolam Ikan</span>
+        <span>Alat Pemantau Kualitas Air &amp; Aerator Otomatis</span>
     </footer>
 </body>
 </html>

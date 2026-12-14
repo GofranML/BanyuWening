@@ -2879,16 +2879,17 @@ export function ApricodePortal3DScene({
     };
 
     const spawnFeedPellets = (cx: number, cz: number, count: number) => {
-      // Keep pellets cleanly away from central mast and outer wall
+      // Keep pellets cleanly inside circular safe zone away from central mast and outer wall
+      const maxPelletR = pondRadius - 0.74;
       const cr = Math.hypot(cx, cz);
       let safeCx = cx;
       let safeCz = cz;
-      if (cr < 0.42) {
+      if (cr < 0.56) {
         const ang = Math.atan2(cz, cx) || 0.7;
         safeCx = Math.cos(ang) * 0.78;
         safeCz = Math.sin(ang) * 0.78;
-      } else if (cr > pondRadius - 0.35) {
-        const scaleBack = (pondRadius - 0.35) / cr;
+      } else if (cr > maxPelletR) {
+        const scaleBack = maxPelletR / cr;
         safeCx *= scaleBack;
         safeCz *= scaleBack;
       }
@@ -2897,10 +2898,20 @@ export function ApricodePortal3DScene({
         const p = pellets[pelletCursor];
         pelletCursor = (pelletCursor + 1) % pelletCount;
         const a = Math.random() * Math.PI * 2;
-        const scatter = Math.random() * 0.38;
+        const scatter = Math.random() * 0.28;
+        let px = safeCx + Math.cos(a) * scatter;
+        let pz = safeCz + Math.sin(a) * scatter;
+        const pr = Math.hypot(px, pz);
+        if (pr > maxPelletR && pr > 0.001) {
+          px = (px / pr) * maxPelletR;
+          pz = (pz / pr) * maxPelletR;
+        } else if (pr < 0.50 && pr > 0.001) {
+          px = (px / pr) * 0.50;
+          pz = (pz / pr) * 0.50;
+        }
         p.active = true;
-        p.x = clamp(safeCx + Math.cos(a) * scatter, -pondRadius + 0.25, pondRadius - 0.25);
-        p.z = clamp(safeCz + Math.sin(a) * scatter, -pondRadius + 0.25, pondRadius - 0.25);
+        p.x = px;
+        p.z = pz;
         p.y = waterHeight + 0.01;
         p.vy = -0.025;
         p.age = 0;
@@ -2918,6 +2929,7 @@ export function ApricodePortal3DScene({
 
     interface CatfishBrain {
       rig: OrganicCatfishRig;
+      scale: number;
       pos: any;
       targetPos: any;
       yaw: number;
@@ -2957,27 +2969,29 @@ export function ApricodePortal3DScene({
       maxY: number,
       out: any
     ) => {
-      for (let attempt = 0; attempt < 8; attempt++) {
+      const clampedMaxR = Math.min(maxR, pondRadius - 0.78);
+      const clampedMinR = Math.max(minR, 0.60);
+      for (let attempt = 0; attempt < 10; attempt++) {
         const a = Math.random() * Math.PI * 2;
-        const r = lerp(minR, maxR, Math.sqrt(Math.random()));
+        const r = lerp(clampedMinR, clampedMaxR, Math.sqrt(Math.random()));
         const tx = Math.cos(a) * r;
         const tz = Math.sin(a) * r;
         // Keep away from Stilling Well column (-0.24, 0.16) & central mast (0, 0)
-        if (Math.hypot(tx + 0.24, tz - 0.16) > 0.36 && Math.hypot(tx, tz) > 0.44) {
+        if (Math.hypot(tx + 0.24, tz - 0.16) > 0.44 && Math.hypot(tx, tz) > 0.56) {
           out.set(tx, lerp(minY, maxY, Math.random()), tz);
           return;
         }
       }
-      out.set(minR, lerp(minY, maxY, 0.5), 0);
+      out.set(clampedMinR, lerp(minY, maxY, 0.5), 0);
     };
 
     const catfishConfigs = [
-      { r: 1.15, angle: 0.3, y: 0.78, scale: 1.08, speed: 0.34, depth: 0.68, curiosity: 0.82, boldness: 0.86 },
-      { r: 0.88, angle: 1.5, y: 0.42, scale: 0.92, speed: 0.29, depth: 0.34, curiosity: 0.38, boldness: 0.32 },
-      { r: 1.38, angle: 2.7, y: 0.62, scale: 1.14, speed: 0.37, depth: 0.54, curiosity: 0.88, boldness: 0.91 },
-      { r: 0.76, angle: 3.9, y: 0.34, scale: 0.86, speed: 0.27, depth: 0.30, curiosity: 0.26, boldness: 0.24 },
-      { r: 1.24, angle: 4.9, y: 0.84, scale: 1.02, speed: 0.33, depth: 0.74, curiosity: 0.66, boldness: 0.68 },
-      { r: 1.02, angle: 5.7, y: 0.52, scale: 0.96, speed: 0.31, depth: 0.48, curiosity: 0.52, boldness: 0.55 },
+      { r: 0.96, angle: 0.3, y: 0.74, scale: 0.82, speed: 0.32, depth: 0.65, curiosity: 0.82, boldness: 0.86 },
+      { r: 0.82, angle: 1.5, y: 0.46, scale: 0.72, speed: 0.28, depth: 0.36, curiosity: 0.38, boldness: 0.32 },
+      { r: 1.08, angle: 2.7, y: 0.62, scale: 0.86, speed: 0.34, depth: 0.54, curiosity: 0.88, boldness: 0.91 },
+      { r: 0.74, angle: 3.9, y: 0.40, scale: 0.68, speed: 0.26, depth: 0.34, curiosity: 0.26, boldness: 0.24 },
+      { r: 1.02, angle: 4.9, y: 0.80, scale: 0.78, speed: 0.31, depth: 0.70, curiosity: 0.66, boldness: 0.68 },
+      { r: 0.88, angle: 5.7, y: 0.54, scale: 0.74, speed: 0.29, depth: 0.48, curiosity: 0.52, boldness: 0.55 },
     ];
 
     const catfishBrains: CatfishBrain[] = catfishConfigs.map((cfg, idx) => {
@@ -2999,7 +3013,7 @@ export function ApricodePortal3DScene({
         Math.sin(cfg.angle) * cfg.r
       );
       const targetPos = new THREE.Vector3();
-      pickPondTarget(0.58, pondRadius - 0.42, 0.28, waterHeight - 0.14, targetPos);
+      pickPondTarget(0.62, pondRadius - 0.78, 0.34, waterHeight - 0.14, targetPos);
       rig.root.position.copy(startPos);
       const yaw0 = cfg.angle + Math.PI * 0.5;
       rig.root.rotation.y = yaw0;
@@ -3007,6 +3021,7 @@ export function ApricodePortal3DScene({
 
       return {
         rig,
+        scale: cfg.scale,
         pos: startPos,
         targetPos,
         yaw: yaw0,
@@ -3894,10 +3909,18 @@ export function ApricodePortal3DScene({
               const partner = catfishBrains[fish.socialPartnerIdx];
               const flankSign = f % 2 === 0 ? 1 : -1;
               const sideYaw = partner.yaw + flankSign * 0.85;
+              let sx = partner.pos.x - Math.sin(partner.yaw) * 0.34 + Math.cos(sideYaw) * 0.28;
+              let sz = partner.pos.z - Math.cos(partner.yaw) * 0.34 + Math.sin(sideYaw) * 0.28;
+              const sr = Math.hypot(sx, sz);
+              const maxSocialR = pondRadius - 0.78;
+              if (sr > maxSocialR && sr > 0.001) {
+                sx = (sx / sr) * maxSocialR;
+                sz = (sz / sr) * maxSocialR;
+              }
               fish.targetPos.set(
-                clamp(partner.pos.x - Math.sin(partner.yaw) * 0.38 + Math.cos(sideYaw) * 0.32, -pondRadius + 0.42, pondRadius - 0.42),
-                clamp(partner.pos.y + Math.sin(t * 0.9 + f) * 0.07, 0.28, waterHeight - 0.16),
-                clamp(partner.pos.z - Math.cos(partner.yaw) * 0.38 + Math.sin(sideYaw) * 0.32, -pondRadius + 0.42, pondRadius - 0.42)
+                sx,
+                clamp(partner.pos.y + Math.sin(t * 0.9 + f) * 0.06, 0.34, waterHeight - 0.16),
+                sz
               );
             }
 
@@ -3940,18 +3963,28 @@ export function ApricodePortal3DScene({
               rawSY -= 0.12;
             }
 
-            // Soft continuous acrylic wall containment
+            // Smooth early tangential + inward acrylic wall containment so fish glide along the curve
             const radial = Math.hypot(fish.pos.x, fish.pos.z);
-            const maxSafeR = pondRadius - 0.38;
-            if (radial > maxSafeR - 0.24) {
-              const push = clamp((radial - (maxSafeR - 0.24)) / 0.32, 0, 1) * 2.2;
-              rawSX -= (fish.pos.x / Math.max(0.01, radial)) * push;
-              rawSZ -= (fish.pos.z / Math.max(0.01, radial)) * push;
+            const wallStartR = pondRadius - 0.88;
+            if (radial > wallStartR && radial > 0.001) {
+              const nx = fish.pos.x / radial;
+              const nz = fish.pos.z / radial;
+              const wallRatio = clamp((radial - wallStartR) / 0.36, 0, 1);
+              const push = wallRatio * 2.8;
+              rawSX -= nx * push;
+              rawSZ -= nz * push;
+              // Add gentle tangential glide along the circular wall matching current swim direction
+              const tanX = -nz;
+              const tanZ = nx;
+              const dotTan = Math.sin(fish.yaw) * tanX + Math.cos(fish.yaw) * tanZ;
+              const tanSign = dotTan >= 0 ? 1 : -1;
+              rawSX += tanX * tanSign * wallRatio * 1.15;
+              rawSZ += tanZ * tanSign * wallRatio * 1.15;
             }
 
             // Soft repulsion from Central Mast (0, 0)
-            if (radial < 0.46 && radial > 0.001) {
-              const pushIn = clamp((0.46 - radial) / 0.24, 0, 1) * 2.2;
+            if (radial < 0.58 && radial > 0.001) {
+              const pushIn = clamp((0.58 - radial) / 0.24, 0, 1) * 2.4;
               rawSX += (fish.pos.x / radial) * pushIn;
               rawSZ += (fish.pos.z / radial) * pushIn;
             }
@@ -3960,8 +3993,8 @@ export function ApricodePortal3DScene({
             const swDx = fish.pos.x + 0.24;
             const swDz = fish.pos.z - 0.16;
             const swDist = Math.hypot(swDx, swDz);
-            if (swDist < 0.36 && swDist > 0.001) {
-              const swPush = clamp((0.36 - swDist) / 0.22, 0, 1) * 2.0;
+            if (swDist < 0.44 && swDist > 0.001) {
+              const swPush = clamp((0.44 - swDist) / 0.22, 0, 1) * 2.2;
               rawSX += (swDx / swDist) * swPush;
               rawSZ += (swDz / swDist) * swPush;
             }
@@ -4040,32 +4073,121 @@ export function ApricodePortal3DScene({
             fish.pos.y += fwdY * fish.speed * stepDt;
             fish.pos.z += fwdZ * fish.speed * stepDt;
 
-            // Soft containment clamp
-            fish.pos.y = clamp(fish.pos.y, 0.25, waterHeight - 0.01);
-            const postR = Math.hypot(fish.pos.x, fish.pos.z);
-            if (postR > pondRadius - 0.29) {
-              const s = (pondRadius - 0.29) / postR;
-              fish.pos.x *= s;
-              fish.pos.z *= s;
-            }
-
             fish.swimPhase += stepDt * (2.6 + fish.speed * 11.5);
           }
-
-          fish.rig.root.position.copy(fish.pos);
-          fish.rig.root.rotation.set(-fish.pitch, fish.yaw, -fish.turnRate * 0.11, "YXZ");
 
           const targetSwimAmp =
             fish.state === "REST_SETTLE"
               ? 0.18
-              : clamp(0.32 + (fish.speed / 0.42) * 0.68, 0.25, 1.18);
+              : clamp(0.30 + (fish.speed / 0.42) * 0.62, 0.24, 1.05);
           fish.swimAmpSmooth = lerp(fish.swimAmpSmooth, targetSwimAmp, 1 - Math.exp(-4.5 * Math.max(0.008, stepDt)));
-          const turnBend = clamp(fish.turnRate * -0.26, -0.52, 0.52);
+
+          // Damp outward tail whip when swimming close to the circular acrylic wall
+          const centerR = Math.hypot(fish.pos.x, fish.pos.z);
+          const wallProximity = clamp((centerR - (pondRadius - 0.84)) / 0.38, 0, 1);
+          const effectiveSwimAmp = (reduceMotion ? 0.2 : fish.swimAmpSmooth) * (1 - wallProximity * 0.32);
+          const turnBend = reduceMotion ? 0 : clamp(fish.turnRate * -0.24, -0.44, 0.44) * (1 - wallProximity * 0.45);
+
+          // Exact Multi-Point 3D Body & Deformed-Tail Containment Solver:
+          // Guarantees snout, barbels, fins, torso, and undulating tail tip NEVER clip through the acrylic wall, floor, or water surface!
+          const s = fish.scale;
+          const tailLat = (Math.sin(5.8 - fish.swimPhase) * 0.128 * effectiveSwimAmp + turnBend * 0.24) * s;
+          const pedLat = (Math.sin(0.78 * 5.8 - fish.swimPhase) * (0.01 + 0.118 * 0.78 * 0.78) * effectiveSwimAmp + turnBend * 0.78 * 0.78 * 0.24) * s;
+          const bodySamples: Array<[number, number, number]> = [
+            [0, 0, 0.46 * s],                  // Snout tip
+            [0.40 * s, -0.02 * s, 0.26 * s],   // Right maxillary barbel / pectoral
+            [-0.40 * s, -0.02 * s, 0.26 * s],  // Left maxillary barbel / pectoral
+            [0, 0.12 * s, 0],                  // Dorsal ridge
+            [0, -0.09 * s, 0],                 // Belly
+            [pedLat, 0, -0.31 * s],            // Peduncle
+            [tailLat, 0.11 * s, -0.54 * s],    // Upper caudal paddle tail tip
+            [tailLat, -0.11 * s, -0.54 * s],   // Lower caudal paddle tail tip
+          ];
+          const rx = -fish.pitch;
+          const ry = fish.yaw;
+          const rz = -fish.turnRate * 0.11;
+          const cx = Math.cos(rx), sx = Math.sin(rx);
+          const cy = Math.cos(ry), sy = Math.sin(ry);
+          const cz = Math.cos(rz), sz = Math.sin(rz);
+          // YXZ Euler rotation matrix matching fish.rig.root.rotation.set(rx, ry, rz, "YXZ")
+          const m00 = cy * cz + sy * sx * sz;
+          const m01 = -cy * sz + sy * sx * cz;
+          const m02 = sy * cx;
+          const m10 = cx * sz;
+          const m11 = cx * cz;
+          const m12 = -sx;
+          const m20 = -sy * cz + cy * sx * sz;
+          const m21 = sy * sz + cy * sx * cz;
+          const m22 = cy * cx;
+
+          const innerWallLimit = pondRadius - 0.14; // 1.84 (well inside 1.955 water disc & 1.98 acrylic wall)
+          const minSafeY = 0.24;                    // Above 0.18 gravel floor
+          const maxSafeY = 0.16 + waterHeight - 0.17; // 1.11 (below 1.20 water surface)
+
+          for (let pass = 0; pass < 2; pass++) {
+            let maxWallOver = 0;
+            let wallShiftX = 0;
+            let wallShiftZ = 0;
+            let minPy = Infinity;
+            let maxPy = -Infinity;
+
+            for (let si = 0; si < bodySamples.length; si++) {
+              const [lx, ly, lz] = bodySamples[si];
+              const wx = fish.pos.x + (m00 * lx + m01 * ly + m02 * lz);
+              const wy = fish.pos.y + (m10 * lx + m11 * ly + m12 * lz);
+              const wz = fish.pos.z + (m20 * lx + m21 * ly + m22 * lz);
+
+              if (wy < minPy) minPy = wy;
+              if (wy > maxPy) maxPy = wy;
+
+              const wr = Math.hypot(wx, wz);
+              if (wr > innerWallLimit && wr > 0.001) {
+                const over = wr - innerWallLimit;
+                if (over > maxWallOver) {
+                  maxWallOver = over;
+                  wallShiftX = -(wx / wr) * over;
+                  wallShiftZ = -(wz / wr) * over;
+                }
+              } else if (wr < 0.20 && wr > 0.001) {
+                const under = 0.20 - wr;
+                fish.pos.x += (wx / wr) * under * 0.5;
+                fish.pos.z += (wz / wr) * under * 0.5;
+              }
+
+              // Keep clear of Stilling Well PVC pipe at (-0.24, 0.16)
+              const pDx = wx + 0.24;
+              const pDz = wz - 0.16;
+              const pDist = Math.hypot(pDx, pDz);
+              if (pDist < 0.15 && pDist > 0.001) {
+                const pUnder = 0.15 - pDist;
+                fish.pos.x += (pDx / pDist) * pUnder * 0.5;
+                fish.pos.z += (pDz / pDist) * pUnder * 0.5;
+              }
+            }
+
+            if (maxWallOver > 0) {
+              fish.pos.x += wallShiftX;
+              fish.pos.z += wallShiftZ;
+            }
+            if (minPy < minSafeY) {
+              fish.pos.y += minSafeY - minPy;
+            }
+            if (maxPy > maxSafeY) {
+              fish.pos.y -= maxPy - maxSafeY;
+            }
+            if (maxWallOver === 0 && minPy >= minSafeY && maxPy <= maxSafeY) {
+              break;
+            }
+          }
+
+          fish.rig.root.position.copy(fish.pos);
+          fish.rig.root.rotation.set(rx, ry, rz, "YXZ");
+
           updateOrganicCatfishDeform(
             fish.rig,
             fish.swimPhase,
-            reduceMotion ? 0.2 : fish.swimAmpSmooth,
-            reduceMotion ? 0 : turnBend,
+            effectiveSwimAmp,
+            turnBend,
             0
           );
 

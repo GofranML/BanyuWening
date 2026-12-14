@@ -142,7 +142,7 @@ export default function Login({
               BanyuWening
             </span>
             <span className="text-[10px] sm:text-[11px] text-muted tracking-wide uppercase font-medium truncate">
-              Sistem Otomasi Kolam
+              Pemantau &amp; Penjaga Air Kolam
             </span>
           </div>
         </Link>
@@ -273,8 +273,7 @@ export default function Login({
                     Masuk ke Dashboard Utama
                   </h1>
                   <p className="text-[13px] text-muted mt-1.5">
-                    Silakan masukkan email dan kata sandi akun Anda untuk mengakses telemetry kolam
-                    operasional.
+                    Silakan masukkan email dan kata sandi akun Anda untuk melihat kondisi air kolam Anda.
                   </p>
                 </div>
 
@@ -358,7 +357,7 @@ export default function Login({
                     <div>
                       <strong className="text-ink">Belum memiliki akun login?</strong>
                       <p className="mt-0.5 leading-relaxed">
-                        Akses dashboard operasional BanyuWening dibatasi demi keamanan kendali relay kolam.
+                        Akses dashboard BanyuWening dibatasi demi keamanan pengaturan aerator dan pompa kolam.
                         Jika Anda ingin dibuatkan akun, silakan hubungi <strong>Super Administrator</strong> melalui:
                       </p>
                       <div className="mt-2 font-medium">
@@ -378,10 +377,10 @@ export default function Login({
           <div className="p-4 bg-surface border border-line rounded-[8px] space-y-3">
             <div className="flex items-center gap-2 text-[12px] font-semibold text-ink uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
-              <span>Akses Cepat Pengujian Role (Masuk ke Dashboard Demo)</span>
+              <span>Coba Cepat Contoh Tampilan (Tanpa Login)</span>
             </div>
             <p className="text-[12px] text-muted leading-relaxed">
-              Pilih salah satu peran di bawah ini untuk langsung masuk dan menguji <strong>Dashboard Demo (Simulasi Data Dummy)</strong> tanpa login:
+              Pilih salah satu peran di bawah ini untuk langsung melihat <strong>Contoh Tampilan Kolam (Data Contoh)</strong> tanpa login:
             </p>
 
             <div className="grid grid-cols-2 gap-2 text-[12px]">
@@ -406,7 +405,7 @@ export default function Login({
                   <span>Operator</span>
                   <ArrowRight className="w-3 h-3 text-muted group-hover:text-blue-600 transition-colors" aria-hidden="true" />
                 </div>
-                <div className="text-[11px] text-muted">Kendali Relay Kolam</div>
+                <div className="text-[11px] text-muted">Atur Aerator &amp; Pompa</div>
               </button>
 
               <button
@@ -418,7 +417,7 @@ export default function Login({
                   <span>Analis</span>
                   <ArrowRight className="w-3 h-3 text-muted group-hover:text-amber-600 transition-colors" aria-hidden="true" />
                 </div>
-                <div className="text-[11px] text-muted">Model ML &amp; Ekspor</div>
+                <div className="text-[11px] text-muted">Perkiraan Air &amp; Unduh Data</div>
               </button>
 
               <button
@@ -430,7 +429,7 @@ export default function Login({
                   <span>Pemilik Tambak</span>
                   <ArrowRight className="w-3 h-3 text-muted group-hover:text-emerald-600 transition-colors" aria-hidden="true" />
                 </div>
-                <div className="text-[11px] text-muted">Laporan WQI Eksekutif</div>
+                <div className="text-[11px] text-muted">Ringkasan Kondisi Kolam</div>
               </button>
             </div>
           </div>

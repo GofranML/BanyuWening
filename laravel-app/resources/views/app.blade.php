@@ -21,14 +21,14 @@
         : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
     $seoTitle = $isDemo
-        ? 'Simulasi Demo Kualitas Air & Edge Fuzzy — BanyuWening'
+        ? 'Simulasi Demo Pemantau Air & Aerator Otomatis — BanyuWening'
         : ($isPrivate
-            ? 'Dashboard Operasional Smart Pond — BanyuWening'
-            : 'BanyuWening — Smart Aquaculture IoT Multi-Kolam & AI');
+            ? 'Dashboard Operasional — BanyuWening'
+            : 'BanyuWening — Alat Pemantau & Penjaga Air Kolam Lele Otomatis');
 
     $seoDescription = $isDemo
-        ? 'Simulasi interaktif 24 jam kualitas air kolam lele (pH, suhu, TDS, turbiditas), kendali aerator otomatis Edge Fuzzy, dan prediksi Random Forest BanyuWening.'
-        : 'Platform IoT Modular (1 Hub untuk 1-4 kolam) & AI Random Forest untuk pembesaran lele terpal. Respon Edge Fuzzy 15 ms saat WiFi mati, LittleFS 72 jam, & WeningBot WhatsApp.';
+        ? 'Coba simulasi 24 jam pemantau air kolam lele (pH, suhu, TDS, kekeruhan), aerator menyala otomatis, dan perkiraan kondisi air BanyuWening.'
+        : 'Alat pemantau air kolam lele: cek pH, suhu, dan kekeruhan otomatis, aerator menyala sendiri saat air memburuk, kabar langsung ke WhatsApp. Untuk 1–4 kolam.';
 
     // Gunakan URL statis bersih tanpa query string agar crawler WhatsApp/2.x tidak meng-encode ?v=... menjadi %3Fv=...
     $ogImageUrl = $appBaseUrl . '/brand/og-banyuwening-v6.jpg';
@@ -40,7 +40,7 @@
             [
                 '@type' => 'Organization',
                 '@id' => $appBaseUrl . '/#organization',
-                'name' => 'BanyuWening Smart Aquaculture',
+                'name' => 'BanyuWening',
                 'url' => $appBaseUrl . '/',
                 'logo' => [
                     '@type' => 'ImageObject',
@@ -82,9 +82,9 @@
             ],
             [
                 '@type' => 'SoftwareApplication',
-                'name' => 'BanyuWening Smart Pond & Edge Fuzzy IoT',
+                'name' => 'BanyuWening — Alat Pemantau & Penjaga Air Kolam Ikan',
                 'applicationCategory' => 'BusinessApplication',
-                'operatingSystem' => 'Web, ESP32 FreeRTOS',
+                'operatingSystem' => 'Web & Kotak Kendali Otomatis',
                 'url' => $appBaseUrl . '/',
                 'image' => $ogImageUrl,
                 'description' => $seoDescription,
@@ -109,8 +109,8 @@
     <link rel="canonical" href="{{ $canonicalUrl }}">
     <meta name="robots" content="{{ $robotsDirective }}">
     <meta name="theme-color" content="#0F2321">
-    <meta name="author" content="BanyuWening Smart Aquaculture">
-    <meta name="keywords" content="BanyuWening, Smart Aquaculture IoT, Monitoring Kualitas Air Kolam Lele, ESP32 Multi-Kolam, Edge Fuzzy Logic, Prediksi Kualitas Air Random Forest, WeningBot WhatsApp">
+    <meta name="author" content="BanyuWening">
+    <meta name="keywords" content="BanyuWening, alat monitoring kolam lele, aerator otomatis, pemantau kualitas air kolam, cek pH air kolam lele, WeningBot WhatsApp, budidaya lele">
 
     <!-- Open Graph / WhatsApp / Facebook / LinkedIn Link Preview -->
     <meta property="og:title" content="{{ $seoTitle }}">
@@ -124,7 +124,7 @@
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="BanyuWening — Smart Aquaculture IoT Multi-Kolam &amp; AI">
+    <meta property="og:image:alt" content="BanyuWening — Alat Pemantau &amp; Penjaga Air Kolam Lele Otomatis">
     <link rel="image_src" href="{{ $ogImageUrl }}">
 
     <!-- Twitter / X Card -->
@@ -132,7 +132,7 @@
     <meta name="twitter:title" content="{{ $seoTitle }}">
     <meta name="twitter:description" content="{{ $seoDescription }}">
     <meta name="twitter:image" content="{{ $ogImageUrl }}">
-    <meta name="twitter:image:alt" content="BanyuWening — Smart Aquaculture IoT Multi-Kolam &amp; AI">
+    <meta name="twitter:image:alt" content="BanyuWening — Alat Pemantau &amp; Penjaga Air Kolam Lele Otomatis">
 
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">

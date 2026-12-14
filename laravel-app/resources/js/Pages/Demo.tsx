@@ -206,17 +206,17 @@ export default function Demo({
         : simState === "WASPADA"
         ? [`${pondMeta.label}: Suhu naik di atas 32 C dalam 1 jam terakhir`]
         : simState === "WATCHDOG"
-        ? ["Sensor Turbidity diisolasi Watchdog (SATURATED/FAULT); evaluasi memakai pH, Suhu, TDS"]
+        ? ["Sensor kekeruhan kotor/macet, otomatis diabaikan; cek air memakai pH, Suhu, TDS"]
         : [],
     recommended_action:
       simState === "BAHAYA"
         ? "Segera lakukan pengapuran dolomit dan tambahkan air bersih segar."
         : simState === "PLN_PADAM"
-        ? "PLN padam: nyalakan genset/inverter untuk aerator AC 220V atau lakukan pergantian air darurat."
+        ? "PLN padam: nyalakan genset/inverter untuk aerator atau lakukan pergantian air darurat."
         : simState === "WATCHDOG"
-        ? "Seka lensa sensor kekeruhan di stilling well PVC dan konfirmasi bilas mingguan via WeningBot WA."
+        ? "Lap sensor kekeruhan di dalam pipa pelindung dan konfirmasi lewat WeningBot WA."
         : serverPrediction?.recommended_action ||
-          "Klaster 4 kolam lele stabil sesuai SNI. Always-On Cloud & Offline-Plus Rp0 aktif.",
+          "4 kolam lele dalam kondisi aman. Pantauan langsung & mode tanpa internet aktif.",
   };
 
   const overall = getOverallStatus(currentReading, dynamicPrediction);
@@ -265,7 +265,7 @@ export default function Demo({
 
   return (
     <div className="min-h-[100svh] bg-bg text-ink flex flex-col md:flex-row font-sans selection:bg-brand selection:text-brand-ink">
-      <Head title="Demo Dashboard (1 Hub : 4 Kolam)" />
+      <Head title="Demo Pemantau Kolam (1 Alat : 4 Kolam)" />
 
       {/* ======================================================== */}
       {/* 1. DESKTOP SIDEBAR (>= 768px, 250px width)               */}
@@ -290,7 +290,7 @@ export default function Demo({
               htmlFor="desktop-pond-select"
               className="text-[11px] font-semibold tracking-wider text-muted uppercase block mb-1.5"
             >
-              Core Hub (1 : 4 Kolam)
+              Kotak Kendali (1 : 4 Kolam)
             </label>
             <select
               id="desktop-pond-select"
@@ -305,7 +305,7 @@ export default function Demo({
               ))}
             </select>
             <div className="text-[11px] text-muted mt-1 px-1">
-              Hub: {hubCode} (3x ADS1115 + MCP23017)
+              Alat: {hubCode} (Untuk 1–4 Kolam)
             </div>
           </div>
 
@@ -371,7 +371,7 @@ export default function Demo({
               }`}
             >
               <Power className="w-4 h-4" aria-hidden="true" />
-              <span>Relay 8-Ch & Aerator</span>
+              <span>Saklar &amp; Aerator</span>
             </button>
 
             <button
@@ -384,7 +384,7 @@ export default function Demo({
               }`}
             >
               <Cpu className="w-4 h-4" aria-hidden="true" />
-              <span>Prediksi ML & HITL</span>
+              <span>Perkiraan Air</span>
             </button>
 
             {(role === "ANALIS" || role === "ADMIN") && (
@@ -412,7 +412,7 @@ export default function Demo({
               className="flex items-center gap-1 text-[11px] font-semibold uppercase text-muted tracking-wider mb-1 px-1"
             >
               <Radio className="w-3 h-3 text-brand" aria-hidden="true" />
-              <span>Uji State Lapangan</span>
+              <span>Coba Kondisi Kolam</span>
             </label>
             <select
               id="desktop-sim-state"
@@ -423,9 +423,9 @@ export default function Demo({
               <option value="NORMAL">Normal (Aman)</option>
               <option value="WASPADA">Waspada (Suhu/pH naik)</option>
               <option value="BAHAYA">Bahaya (pH 5,82 kritis)</option>
-              <option value="OFFLINE">WiFi Mati (Offline-Plus Rp0)</option>
-              <option value="PLN_PADAM">PLN Padam (Edge Watchdog)</option>
-              <option value="WATCHDOG">Watchdog (Turbidity Lumut)</option>
+              <option value="OFFLINE">WiFi Mati (Tetap Jalan)</option>
+              <option value="PLN_PADAM">PLN Padam (Siaga)</option>
+              <option value="WATCHDOG">Sensor Kotor (Lumut)</option>
               <option value="BASI">Basi (Data &gt; 2 Menit)</option>
             </select>
           </div>
@@ -445,7 +445,7 @@ export default function Demo({
             >
               <option value="PEMILIK">Pemilik (Petambak)</option>
               <option value="OPERATOR">Operator Kolam</option>
-              <option value="ANALIS">Analis Akuakultur</option>
+              <option value="ANALIS">Analis Kolam</option>
               <option value="ADMIN">Super Administrator</option>
             </select>
           </div>
@@ -497,10 +497,10 @@ export default function Demo({
               </div>
               <div className="text-[11px] text-muted truncate">
                 {simState === "OFFLINE"
-                  ? "WiFi Mati (Offline-Plus)"
+                  ? "WiFi Mati (Tetap Jalan)"
                   : simState === "PLN_PADAM"
-                  ? "PLN Padam (Edge Watchdog)"
-                  : "Core Hub Online"}
+                  ? "PLN Padam (Siaga)"
+                  : "Alat Online"}
               </div>
             </div>
           </div>
@@ -517,7 +517,7 @@ export default function Demo({
               <option value="BAHAYA">Bahaya</option>
               <option value="OFFLINE">WiFi Mati</option>
               <option value="PLN_PADAM">PLN Padam</option>
-              <option value="WATCHDOG">Watchdog</option>
+              <option value="WATCHDOG">Sensor Kotor</option>
               <option value="BASI">Basi</option>
             </select>
 
@@ -545,10 +545,10 @@ export default function Demo({
               <ShieldCheck className="w-5 h-5 text-brand shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <strong className="text-ink">
-                  Simulasi BanyuWening : Core Hub (1 Hub : 4 Kolam) &amp; Always-On Cloud
+                  Simulasi BanyuWening : 1 Kotak Kendali untuk 4 Kolam
                 </strong>
                 <p className="text-muted text-[12px] mt-0.5">
-                  Data demonstrasi dengan Edge Watchdog &amp; Auto-Resume, Multi-ADS1115 + MCP23017, WeningBot WhatsApp-First + Telegram, dan mode Offline-Plus Rp0.
+                  Contoh tampilan data dengan fitur cek sensor otomatis, simpan data saat internet mati, kabar WhatsApp &amp; Telegram, serta kendali otomatis tanpa langganan.
                 </p>
               </div>
             </div>
@@ -564,7 +564,7 @@ export default function Demo({
           <div className="md:hidden mb-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label htmlFor="mobile-pond-select" className="text-[11px] font-semibold uppercase tracking-wider text-muted block mb-1">
-                Pilih Kolam (1 Hub : 4 Kolam)
+                Pilih Kolam (1 Alat : 4 Kolam)
               </label>
               <select
                 id="mobile-pond-select"
@@ -591,7 +591,7 @@ export default function Demo({
               >
                 <option value="PEMILIK">Pemilik (Petambak)</option>
                 <option value="OPERATOR">Operator Kolam</option>
-                <option value="ANALIS">Analis Akuakultur</option>
+                <option value="ANALIS">Analis Kolam</option>
                 <option value="ADMIN">Super Administrator</option>
               </select>
             </div>
@@ -602,7 +602,7 @@ export default function Demo({
             <div className="mb-6 p-3.5 bg-surface-2 border border-line rounded-[6px] flex items-center gap-2.5 text-[13px] text-muted">
               <AlertTriangle className="w-4 h-4 text-waspada-text flex-shrink-0" aria-hidden="true" />
               <span>
-                <strong>Data Terlambat:</strong> Pembacaan terakhir diterima 7 menit lalu. Menunggu paket telemetri baru dari kolam.
+                <strong>Data Terlambat:</strong> Pembacaan terakhir diterima 7 menit lalu. Menunggu data terbaru dari kolam.
               </span>
             </div>
           )}
@@ -611,7 +611,7 @@ export default function Demo({
             <div className="mb-6 p-3.5 bg-waspada-bg border border-waspada/40 rounded-[6px] flex items-center gap-2.5 text-[13px] text-waspada-text">
               <WifiOff className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
               <span>
-                <strong>WiFi Kolam Terputus (Offline-Plus Rp0 Aktif):</strong> Edge Fuzzy, RTC DS3231, dan LittleFS Store-and-Forward tetap menggerakkan aerator/pompa secara lokal tanpa mengunci alat (Anti-Bricking).
+                <strong>WiFi Kolam Mati (Tetap Jalan Gratis):</strong> Alat tetap menyalakan aerator/pompa sendiri dan menyimpan data hingga 3 hari, tanpa mengunci alat Anda.
               </span>
             </div>
           )}
@@ -620,7 +620,7 @@ export default function Demo({
             <div className="mb-6 p-3.5 bg-bahaya-bg border border-bahaya/40 rounded-[6px] flex items-center gap-2.5 text-[13px] text-bahaya-text">
               <ZapOff className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
               <span>
-                <strong>Listrik PLN 220V Padam:</strong> Edge Watchdog &amp; Auto-Resume mengunci log LittleFS 72 jam dan menyiapkan sinkronisasi otomatis saat daya pulih. Aerator &amp; pompa AC 220V tidak berjalan tanpa genset/inverter eksternal.
+                <strong>Listrik PLN 220V Padam:</strong> Alat menyimpan data hingga 3 hari dan siap mengirimnya otomatis saat listrik kembali. Aerator tidak menyala tanpa genset/inverter cadangan.
               </span>
             </div>
           )}
@@ -629,7 +629,7 @@ export default function Demo({
             <div className="mb-6 p-3.5 bg-waspada-bg border border-waspada/40 rounded-[6px] flex items-center gap-2.5 text-[13px] text-waspada-text">
               <Activity className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
               <span>
-                <strong>Sensor Health Watchdog Aktif (SATURATED/FAULT):</strong> Lensa kekeruhan terdeteksi jenuh lumut dan diisolasi otomatis (graceful degradation). Pengingat bilas mingguan dikirim ke WeningBot WhatsApp.
+                <strong>Cek Sensor Otomatis (Sensor Kotor):</strong> Sensor kekeruhan terdeteksi tertutup lumut dan otomatis diabaikan agar tidak memicu alarm palsu. Pengingat membersihkan sensor dikirim ke WhatsApp.
               </span>
             </div>
           )}
@@ -660,20 +660,20 @@ export default function Demo({
                 }
                 title={
                   simState === "PLN_PADAM"
-                    ? "Listrik PLN padam, Edge Watchdog siaga"
+                    ? "Listrik PLN padam, alat siaga"
                     : simState === "OFFLINE"
-                    ? "WiFi terputus, Edge Fuzzy lokal aktif"
+                    ? "WiFi mati, kendali otomatis tetap jalan"
                     : simState === "BASI"
                     ? "Data terlambat"
                     : simState === "WATCHDOG"
-                    ? "Sensor kekeruhan diisolasi Watchdog"
+                    ? "Sensor kekeruhan kotor, diabaikan otomatis"
                     : overall.title
                 }
                 subtitle={
                   simState === "PLN_PADAM"
-                    ? "Log LittleFS bertahan lokal. Segera nyalakan genset/inverter untuk aerator AC 220V."
+                    ? "Data tersimpan aman di alat. Segera nyalakan genset/inverter untuk aerator."
                     : simState === "OFFLINE"
-                    ? "Store-and-Forward LittleFS mencatat telemetri dan menjaga aktuator otomatis (Offline-Plus Rp0)."
+                    ? "Alat menyimpan data hingga 3 hari dan tetap menjaga aerator menyala otomatis."
                     : simState === "BASI"
                     ? "Data terakhir diterima 7 menit lalu."
                     : simState === "WATCHDOG"
@@ -703,7 +703,7 @@ export default function Demo({
 
                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                   <ParameterCard
-                    label="pH (Consumable 4-6 Bln)"
+                    label="pH (Ganti tiap 4–6 Bln)"
                     value={currentReading.ph}
                     unit=""
                     status={paramStatus.ph}
@@ -712,7 +712,7 @@ export default function Demo({
                   />
 
                   <ParameterCard
-                    label="Suhu (DS18B20)"
+                    label="Suhu Air"
                     value={currentReading.temperature_c}
                     unit="°C"
                     status={paramStatus.temperature_c}
@@ -721,7 +721,7 @@ export default function Demo({
                   />
 
                   <ParameterCard
-                    label="TDS (MOSFET Switch)"
+                    label="Kepekatan Air (TDS)"
                     value={currentReading.tds_ppm}
                     unit="ppm"
                     status={paramStatus.tds_ppm}
@@ -730,13 +730,13 @@ export default function Demo({
                   />
 
                   <ParameterCard
-                    label="Kekeruhan (Stilling Well PVC)"
+                    label="Kekeruhan (Pipa Pelindung)"
                     value={currentReading.turbidity_ntu}
                     unit="NTU"
                     status={paramStatus.turbidity_ntu}
                     statusLabel={
                       simState === "WATCHDOG"
-                        ? "Diisolasi Watchdog"
+                        ? "Diabaikan (Kotor)"
                         : getStatusLabel(paramStatus.turbidity_ntu)
                     }
                     sparklineData={turbSparkline}
@@ -764,8 +764,8 @@ export default function Demo({
                       </div>
                     </div>
                     <div className="flex items-center justify-between pt-2.5 border-t border-line/50 text-[11px] text-muted">
-                      <span>MCP23017 GPIO Expander</span>
-                      <span className="font-semibold text-ink">GX16 Port {selectedPond}</span>
+                      <span>Sensor Ketinggian Air</span>
+                      <span className="font-semibold text-ink">Colokan Kolam {selectedPond}</span>
                     </div>
                   </div>
 
@@ -814,7 +814,7 @@ export default function Demo({
                       </div>
                     </div>
                     <div className="flex items-center justify-between pt-2.5 border-t border-line/50 text-[11px]">
-                      <span className="text-muted">Random Forest + HITL Gate</span>
+                      <span className="text-muted">Perkiraan 1–3 Jam (Diawasi Teknisi)</span>
                       <button
                         type="button"
                         onClick={() => setActiveTab("prediksi")}
@@ -832,7 +832,7 @@ export default function Demo({
                 <div className="bg-surface border border-line rounded-[6px] p-5 lg:col-span-2">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="text-[15px] font-semibold text-ink">
-                      Relay 8-Ch Optocoupler : Aerator & Pompa ({selectedPond})
+                      Saklar Otomatis : Aerator &amp; Pompa ({selectedPond})
                     </h3>
                     <span className="text-[14px] font-semibold text-ink">
                       {simState === "PLN_PADAM"
@@ -849,10 +849,10 @@ export default function Demo({
                       {simState === "PLN_PADAM"
                         ? "PLN Padam (Aerator AC 220V butuh genset/inverter)"
                         : currentReading.mode === "AUTO"
-                        ? "Otomatis (Edge Fuzzy + Safety Clamp)"
+                        ? "Otomatis (Kendali Alat + Batas Aman)"
                         : currentReading.mode === "MANUAL"
                         ? "Kendali Manual Operator"
-                        : "Pengaman Perangkat (Failsafe ESP32)"}
+                        : "Pengaman Alat (Darurat)"}
                     </strong>
                     {" · "}
                     Total menyala: {aeratorState.dailyDuration} hari ini
@@ -861,7 +861,7 @@ export default function Demo({
                   <div className="flex flex-wrap items-center gap-3">
                     {role === "PEMILIK" ? (
                       <span className="text-[12px] text-muted">
-                        Mode pantau saja. Kendali aktuator dikelola oleh Operator.
+                        Mode pantau saja. Pengaturan aerator &amp; pompa dilakukan oleh Operator.
                       </span>
                     ) : (
                       <button
@@ -874,7 +874,7 @@ export default function Demo({
                       </button>
                     )}
                     <span className="text-[12px] text-muted">
-                      Notifikasi: WeningBot WhatsApp-First + Telegram
+                      Pemberitahuan: WhatsApp (WeningBot) &amp; Telegram
                     </span>
                   </div>
                 </div>
@@ -882,7 +882,7 @@ export default function Demo({
                 {/* Kartu Core Hub */}
                 <div className="bg-surface border border-line rounded-[6px] p-5 space-y-2">
                   <h3 className="text-[15px] font-semibold text-ink">
-                    Core Hub (1 Hub : 4 Kolam)
+                    Kotak Kendali (1 Alat : 4 Kolam)
                   </h3>
                   <div>
                     <StatusBadge
@@ -895,17 +895,17 @@ export default function Demo({
                       }
                     >
                       {simState === "OFFLINE"
-                        ? "Offline-Plus Rp0 Aktif"
+                        ? "Tetap Jalan Tanpa Internet"
                         : simState === "PLN_PADAM"
-                        ? "Edge Watchdog + Auto-Resume"
-                        : "EMQX TLS Online"}
+                        ? "Siaga & Pulih Otomatis"
+                        : "Terhubung ke Server"}
                     </StatusBadge>
                   </div>
                   <div className="text-[12px] text-muted leading-[19px] pt-1">
-                    <div>Firmware: <strong>{serverDevice?.firmware_version || "edge-fuzzy-demo"}</strong></div>
+                    <div>Versi Alat: <strong>{serverDevice?.firmware_version || "otomatis-demo"}</strong></div>
                     <div>ID: <strong>{hubCode}</strong></div>
-                    <div>ADC & Expander: <strong>3x ADS1115 (12-Ch) + MCP23017</strong></div>
-                    <div>Ketahanan: <strong>LittleFS 72 Jam &amp; Anti-Bricking</strong></div>
+                    <div>Kapasitas: <strong>Untuk 1–4 Kolam Sekaligus</strong></div>
+                    <div>Ketahanan: <strong>Simpan Data 3 Hari &amp; Tidak Terkunci</strong></div>
                   </div>
                 </div>
               </div>
@@ -922,7 +922,7 @@ export default function Demo({
                   Grafik Riwayat Kualitas Air ({pondMeta.label})
                 </h1>
                 <p className="text-[13px] text-muted">
-                  Empat parameter air tersinkronisasi pada sumbu waktu yang sama dengan pita batas aman SNI lele (Always-On Supabase Pro + agregasi 90 hari).
+                  Empat ukuran air ditampilkan bersamaan dengan garis batas aman kolam lele (data tersimpan hingga 90 hari).
                 </p>
               </div>
 
@@ -940,7 +940,7 @@ export default function Demo({
                   Daftar Peringatan & WeningBot
                 </h1>
                 <p className="text-[13px] text-muted">
-                  Log anomali air, peringatan Sensor Health Watchdog, dan pengiriman notifikasi WeningBot WhatsApp-First (&gt;90% Rule-Based Engine Rp0 LLM) + Telegram.
+                  Catatan perubahan kondisi air, pemberitahuan sensor kotor/macet, dan pesan WeningBot ke WhatsApp &amp; Telegram.
                 </p>
               </div>
 
@@ -959,17 +959,17 @@ export default function Demo({
             <div className="space-y-6">
               <div>
                 <h1 className="text-[24px] leading-[30px] font-display mb-1">
-                  Kendali Relay 8-Ch & Aerator ({pondMeta.label})
+                  Kendali Saklar &amp; Aerator ({pondMeta.label})
                 </h1>
                 <p className="text-[13px] text-muted">
-                  Pengoperasian relay optocoupler 4-Ch/8-Ch untuk aerator & pompa AC 220V dengan Hard Safety Bounds serta catatan nyala harian.
+                  Pengaturan saklar otomatis 4/8 jalur untuk aerator &amp; pompa listrik 220V dengan batas aman dan catatan nyala harian.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="bg-surface border border-line rounded-[6px] p-6">
                   <h3 className="text-[16px] font-semibold text-ink mb-2">
-                    Kendali Cepat Aktuator
+                    Pengaturan Cepat Aerator &amp; Pompa
                   </h3>
                   <p className="text-[13px] text-muted mb-4">
                     Saat ini aerator berstatus{" "}
@@ -983,17 +983,17 @@ export default function Demo({
                     dalam mode{" "}
                     <strong>
                       {currentReading.mode === "AUTO"
-                        ? "Otomatis (Edge Fuzzy)"
+                        ? "Otomatis (Kendali Alat)"
                         : currentReading.mode === "MANUAL"
                         ? "Manual"
-                        : "Pengaman (Failsafe)"}
+                        : "Pengaman (Darurat)"}
                     </strong>
                     .
                   </p>
 
                   {role === "PEMILIK" ? (
                     <div className="p-3 bg-surface-2 rounded text-[13px] text-muted">
-                      Akun Anda berperan sebagai <strong>Pemilik</strong> (hanya melihat). Ubah peran ke Operator atau Admin untuk melakukan kendali relay.
+                      Akun Anda berperan sebagai <strong>Pemilik</strong> (hanya melihat). Ubah peran ke Operator atau Admin untuk menyalakan/mematikan aerator.
                     </div>
                   ) : (
                     <button
@@ -1009,17 +1009,17 @@ export default function Demo({
 
                 <div className="bg-surface border border-line rounded-[6px] p-6">
                   <h3 className="text-[16px] font-semibold text-ink mb-2">
-                    Prinsip Keamanan &amp; Ketahanan Edge
+                    Prinsip Keamanan &amp; Ketahanan Alat
                   </h3>
                   <div className="space-y-2 text-[13px] text-muted leading-[19px]">
                     <p>
-                      <strong>1. Edge Fuzzy &amp; Safety Clamp Lokal:</strong> Saat WiFi mati atau mode Offline-Plus Rp0, Core Hub tetap menyalakan relay sesuai batas aman dan membatasi duty-cycle.
+                      <strong>1. Kendali Otomatis &amp; Batas Aman:</strong> Saat WiFi mati atau tanpa langganan, kotak kendali tetap menyalakan aerator sesuai batas aman dan tidak menyala berlebihan.
                     </p>
                     <p>
-                      <strong>2. Edge Watchdog &amp; Auto-Resume:</strong> LittleFS menyimpan telemetri 72 jam saat gangguan daya/jaringan dan memulihkan status pompa otomatis tanpa mengunci alat petambak.
+                      <strong>2. Cek Sensor &amp; Pulih Otomatis:</strong> Alat menyimpan data hingga 3 hari saat listrik/internet terganggu dan memulihkan status pompa otomatis tanpa mengunci alat Anda.
                     </p>
                     <p>
-                      <strong>3. HITL Engineer Gate:</strong> Perubahan parameter Fuzzy maupun Dual-OTA 60s rollback wajib disetujui Engineer secara manual (zero autonomous push).
+                      <strong>3. Diperiksa Teknisi:</strong> Setiap perubahan pengaturan otomatis maupun pembaruan alat diperiksa teknisi kami terlebih dahulu dan bisa dibatalkan bila bermasalah.
                     </p>
                   </div>
                 </div>
@@ -1034,10 +1034,10 @@ export default function Demo({
             <div className="space-y-6">
               <div>
                 <h1 className="text-[24px] leading-[30px] font-display mb-1">
-                  Prediksi Risiko & Cold-Start 4-Fase
+                  Perkiraan Kondisi Air Kolam
                 </h1>
                 <p className="text-[13px] text-muted">
-                  Model Random Forest per pond_id (1-3 jam ke depan) yang dikalibrasi memakai 2 DO Meter Portabel & Test Kit Amonia/Nitrit untuk mengatasi bias organ labirin ikan lele.
+                  Perkiraan kondisi air 1–3 jam ke depan untuk tiap kolam, yang sudah dicocokkan dengan alat ukur oksigen dan tes amonia karena lele bernapas langsung di permukaan air.
                 </p>
               </div>
 
@@ -1054,10 +1054,10 @@ export default function Demo({
             <div className="space-y-6">
               <div>
                 <h1 className="text-[24px] leading-[30px] font-display mb-1">
-                  Ekspor Data Telemetri
+                  Unduh Data Kondisi Air
                 </h1>
                 <p className="text-[13px] text-muted">
-                  Unduh histori pembacaan sensor lengkap untuk keperluan analisis akuakultur dan audit lapangan.
+                  Unduh catatan lengkap hasil pembacaan sensor untuk keperluan evaluasi budidaya kolam Anda.
                 </p>
               </div>
 
@@ -1103,7 +1103,7 @@ export default function Demo({
           }`}
         >
           <Bell className="w-4 h-4 mb-0.5" aria-hidden="true" />
-          <span>Alert</span>
+          <span>Peringatan</span>
         </button>
         <button
           type="button"
@@ -1129,7 +1129,7 @@ export default function Demo({
           }`}
         >
           <Cpu className="w-4 h-4 mb-0.5" aria-hidden="true" />
-          <span>Prediksi</span>
+          <span>Perkiraan</span>
         </button>
       </nav>
 

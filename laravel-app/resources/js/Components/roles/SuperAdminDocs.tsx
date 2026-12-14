@@ -757,10 +757,10 @@ export function SuperAdminDocs({
         >
           <div className="flex items-center gap-2 font-semibold text-[14px] text-ink mb-1">
             <Server className="w-4 h-4 text-brand" />
-            <span>2. Cloud Always-On</span>
+            <span>2. Server Aktif 24 Jam</span>
           </div>
           <p className="text-[12px] text-muted">
-            EMQX/Mosquitto TLS 8883, FastAPI Always-On, Supabase Pro & WeningBot WA.
+            Koneksi aman terenkripsi, server aktif 24 jam, dan kabar otomatis lewat WeningBot WhatsApp.
           </p>
         </a>
 
@@ -831,7 +831,7 @@ export function SuperAdminDocs({
               <tr>
                 <td className="p-3 font-medium text-ink">Multi-ADC 2-3x ADS1115 (16-bit)</td>
                 <td className="p-3 font-mono text-[12px]">I2C 0x48 - 0x4A + Level Shifter 3.3V&lt;-&gt;5V</td>
-                <td className="p-3">8 kanal (Starter 2K) atau 12 kanal (Juragan 4K)</td>
+                <td className="p-3">8 jalur (Paket Starter 2 Kolam) atau 12 jalur (Paket Juragan 4 Kolam)</td>
                 <td className="p-3">Membaca pH, TDS, dan Turbidity 1-4 kolam dengan resolusi presisi 16-bit.</td>
               </tr>
               <tr>
@@ -880,17 +880,17 @@ export function SuperAdminDocs({
         <div className="flex items-center gap-2.5 pb-3 border-b border-line">
           <Server className="w-5 h-5 text-brand" />
           <h2 className="text-[18px] font-semibold text-ink">
-            2. Arsitektur Cloud Always-On, MQTT TLS & WeningBot WhatsApp-First
+            2. Server Aktif 24 Jam, Koneksi Aman &amp; WeningBot WhatsApp
           </h2>
         </div>
 
         <p className="text-[13px] text-muted leading-relaxed">
-          Untuk menghindari jebakan free-tier pada beban produksi, BanyuWening memakai arsitektur <strong>Always-On Cloud</strong>: broker <strong>EMQX / Mosquitto TLS Port 8883</strong>, <strong>FastAPI Always-On</strong>, dan <strong>Supabase Pro</strong>, serta kanal <strong>WeningBot WhatsApp-First</strong> (lebih dari 90% trafik memakai Rule-Based Engine Rp0 LLM dengan kuota 3 kueri AI/hari) plus Telegram dan PWA opsional.
+          Untuk menjaga keandalan operasional tambak, BanyuWening memakai <strong>Server Aktif 24 Jam</strong> dengan koneksi aman terenkripsi, basis data terjaga, serta layanan <strong>WeningBot WhatsApp</strong> yang cepat dan hemat biaya plus Telegram.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="p-4 bg-surface-2 rounded-[6px] border border-line">
-            <h4 className="text-[13px] font-semibold text-ink mb-2">Topik MQTT TLS (EMQX / Mosquitto):</h4>
+            <h4 className="text-[13px] font-semibold text-ink mb-2">Jalur Komunikasi Aman Alat ke Server:</h4>
             <ul className="space-y-2 text-[12px] text-muted">
               <li>
                 <strong className="text-ink">banyuwening/{"{hub_id}"}/telemetry</strong> (QoS 1):

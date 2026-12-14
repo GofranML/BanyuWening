@@ -20,10 +20,10 @@ const LOWER_REFLECTION_PATH =
   "M0 124H61A31 30.0 0 0 0 61 64H0ZM22 105H61A11 11.0 0 0 1 61 83H22Z";
 
 function getStatusMessage(pct: number): string {
-  if (pct < 35) return "Menyiapkan ruang 3D BanyuWening";
-  if (pct < 75) return "Mengompilasi shader air & portal";
-  if (pct < 98) return "Merender ekosistem kolam";
-  return "Siap dijelajahi";
+  if (pct < 35) return "Menyiapkan tampilan BanyuWening";
+  if (pct < 75) return "Menyiapkan animasi air";
+  if (pct < 98) return "Menampilkan kolam";
+  return "Siap dilihat";
 }
 
 export function BanyuWeningPreloader({

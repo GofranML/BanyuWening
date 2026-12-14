@@ -7,13 +7,13 @@ export interface ChapterItem {
 }
 
 const CHAPTERS: ChapterItem[] = [
-  { id: "top", roman: "I", label: "Portal" },
-  { id: "siklus-24-jam", roman: "II", label: "Siklus 24J" },
-  { id: "cara-kerja", roman: "III", label: "Otomasi" },
-  { id: "arsitektur-3d", roman: "IV", label: "Arsitektur 3D" },
+  { id: "top", roman: "I", label: "Awal" },
+  { id: "siklus-24-jam", roman: "II", label: "Siklus 24 Jam" },
+  { id: "cara-kerja", roman: "III", label: "Cara Kerja" },
+  { id: "arsitektur-3d", roman: "IV", label: "Bentuk 3D" },
   { id: "paket-harga", roman: "V", label: "Paket" },
-  { id: "simulator", roman: "VI", label: "Simulator" },
-  { id: "faq", roman: "VII", label: "FAQ" },
+  { id: "simulator", roman: "VI", label: "Hitung Biaya" },
+  { id: "faq", roman: "VII", label: "Tanya Jawab" },
 ];
 
 export interface ChapterRailProps {

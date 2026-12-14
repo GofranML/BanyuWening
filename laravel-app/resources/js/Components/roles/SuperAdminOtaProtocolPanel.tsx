@@ -23,7 +23,6 @@ import {
   FlaskConical,
   CheckCircle2,
   XCircle,
-  Sparkles,
   Users,
   Plus,
   Building2,
@@ -167,8 +166,8 @@ function recalculateStatsFromRollouts(
 
 const HARDWARE_PROFILES = [
   { value: "ESP32-WROOM-CoreHub-v2", label: "ESP32-WROOM CoreHub v2 (2-3x ADS1115 + MCP23017)" },
-  { value: "ESP32-WROOM-Entry1K-v1", label: "ESP32-WROOM Entry 1K v1 (1 Kolam Relay 4-Ch)" },
-  { value: "ESP32-S3-Juragan4K-v2", label: "ESP32-S3 Juragan 4K v2 (PSRAM + DO Pro Expansion)" },
+  { value: "ESP32-WROOM-Entry1K-v1", label: "Paket Entry 1 Kolam (Saklar 4 Jalur)" },
+  { value: "ESP32-S3-Juragan4K-v2", label: "Paket Juragan 4 Kolam (4 Kolam Lengkap)" },
   { value: "ESP32-C3-MiniNode-v1", label: "ESP32-C3 Mini Node v1 (Sensor Satelit Ringkas)" },
 ];
 
@@ -2345,7 +2344,7 @@ curl -X POST ${origin}/api/http/ota/status \\
                   }
                   className="min-h-[36px] px-3 bg-brand/10 hover:bg-brand/20 text-brand border border-brand/25 rounded-[6px] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <FlaskConical className="w-3.5 h-3.5" />
                   <span>+ Sampel Firmware CoreHub v2</span>
                 </button>
                 <button
@@ -2360,7 +2359,7 @@ curl -X POST ${origin}/api/http/ota/status \\
                   }
                   className="min-h-[36px] px-3 bg-surface-2 hover:bg-brand/10 text-ink border border-line rounded-[6px] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-waspada" />
+                  <FlaskConical className="w-3.5 h-3.5 text-waspada" />
                   <span>+ Sampel Firmware Khusus ESP32-S3</span>
                 </button>
               </>
@@ -3533,7 +3532,7 @@ curl -X POST ${origin}/api/http/ota/status \\
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   realtimeMode === "WEBSOCKET" || hasActiveRollout
-                    ? "bg-aman animate-pulse"
+                    ? "bg-aman"
                     : "bg-brand"
                 }`}
               />

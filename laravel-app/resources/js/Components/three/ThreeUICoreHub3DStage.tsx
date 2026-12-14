@@ -219,32 +219,32 @@ function createCoreHubV4PcbTexture(THREE: any, maxAniso: number) {
     ctx.fill();
   }
 
-  // Component Silkscreen Outlines & Designators matching CoreHub_v4_THT_LOKAL
+  // Component Silkscreen Outlines & Plain Labels
   ctx.strokeStyle = "rgba(244, 242, 234, 0.82)";
   ctx.lineWidth = 2;
   const silkBoxes: Array<[number, number, number, number, string]> = [
-    [315, 92, 215, 290, "U1 ESP32 30/30P"],
-    [255, 510, 155, 72, "U2 ADS1115 0x48"],
-    [445, 510, 155, 72, "U3 ADS1115 0x49"],
-    [635, 510, 155, 72, "U4 ADS1115 0x4A"],
-    [575, 110, 95, 175, "U5 74HC595"],
-    [575, 305, 95, 175, "U10 74HC595"],
-    [360, 405, 100, 75, "U6 DS3231 RTC"],
-    [475, 405, 85, 75, "U7 BSS138"],
-    [46, 175, 86, 66, "J1 12V PLN"],
-    [46, 265, 86, 66, "J2 UPS 2S"],
-    [46, 365, 74, 125, "J8 BUCK EXT"],
-    [150, 120, 105, 65, "U11 TP5100 2S"],
-    [150, 215, 110, 88, "D1/D2 1N5822"],
-    [150, 330, 85, 55, "U9 LD1117V33"],
-    [245, 622, 130, 44, "J3_P1 GX16"],
-    [400, 622, 130, 44, "J3_P2 GX16"],
-    [555, 622, 130, 44, "J3_P3 GX16"],
-    [710, 622, 130, 44, "J3_P4 GX16"],
-    [710, 105, 88, 360, "J4_P1..P4 RLY"],
-    [840, 105, 145, 145, "J9 UART + JP1"],
-    [840, 275, 145, 140, "J10 SILO Q2/Q3"],
-    [840, 435, 145, 145, "J11 DOCK / J12"],
+    [315, 92, 215, 290, "OTAK ALAT UTAMA"],
+    [255, 510, 155, 72, "BACA SENSOR 1"],
+    [445, 510, 155, 72, "BACA SENSOR 2"],
+    [635, 510, 155, 72, "BACA SENSOR 3"],
+    [575, 110, 95, 175, "SAKLAR 1"],
+    [575, 305, 95, 175, "SAKLAR 2"],
+    [360, 405, 100, 75, "JAM & MEMORI"],
+    [475, 405, 85, 75, "LAYAR"],
+    [46, 175, 86, 66, "LISTRIK PLN"],
+    [46, 265, 86, 66, "BATERAI"],
+    [46, 365, 74, 125, "STABILIZER"],
+    [150, 120, 105, 65, "PENGISI BATERAI"],
+    [150, 215, 110, 88, "ANTI MATI"],
+    [150, 330, 85, 55, "ARUS AMAN"],
+    [245, 622, 130, 44, "KOLAM 1"],
+    [400, 622, 130, 44, "KOLAM 2"],
+    [555, 622, 130, 44, "KOLAM 3"],
+    [710, 622, 130, 44, "KOLAM 4"],
+    [710, 105, 88, 360, "AERATOR/POMPA"],
+    [840, 105, 145, 145, "JALUR PAKAN"],
+    [840, 275, 145, 140, "TANGKI PAKAN"],
+    [840, 435, 145, 145, "CADANGAN"],
   ];
   ctx.fillStyle = "#F4F2EA";
   ctx.font = "bold 13px monospace";
@@ -256,10 +256,10 @@ function createCoreHubV4PcbTexture(THREE: any, maxAniso: number) {
   // Board Header & Developer Silkscreen
   ctx.fillStyle = "#FFFFFF";
   ctx.font = "bold 19px monospace";
-  ctx.fillText("BANYUWENING CORE HUB v4.0 THT LOKAL (168x114mm)", 68, 44);
+  ctx.fillText("PAPAN UTAMA BANYUWENING (1-4 KOLAM)", 68, 44);
   ctx.font = "600 14px monospace";
   ctx.fillStyle = "#CFE8E2";
-  ctx.fillText("30/30 PIN ESP32 · 0 SMD · 316 VIAS · Dev: Gofran, Ilham, Monika", 68, 678);
+  ctx.fillText("KOTAK KENDALI OTOMATIS · RAPI & MUDAH DIRAWAT · Tim BanyuWening", 68, 678);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = Math.min(8, maxAniso || 1);
@@ -338,13 +338,13 @@ function createPondSensorV3PcbTexture(THREE: any, maxAniso: number) {
 
   ctx.fillStyle = "#FFFFFF";
   ctx.font = "bold 15px monospace";
-  ctx.fillText("POND SENSOR v3 THT LOKAL (60x45mm)", 44, 34);
+  ctx.fillText("PAPAN SENSOR PINGGIR KOLAM", 44, 34);
   ctx.font = "bold 12px monospace";
-  ctx.fillText("J2-J4 PROBE", 36, 56);
-  ctx.fillText("FL1-FL4 RC EMI", 136, 84);
-  ctx.fillText("Q_TDS BC327 + Q_DRV", 136, 228);
-  ctx.fillText("J1 GX16", 418, 56);
-  ctx.fillText("J5 DS18B20   J6 FLOAT", 110, 366);
+  ctx.fillText("SENSOR AIR", 36, 56);
+  ctx.fillText("PEREDAM GANGGUAN", 136, 84);
+  ctx.fillText("PENGAWET ANTI-KARAT", 136, 228);
+  ctx.fillText("KABEL", 422, 56);
+  ctx.fillText("SUHU AIR     PELAMPUNG", 110, 366);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = Math.min(8, maxAniso || 1);
@@ -363,6 +363,7 @@ interface CatfishRig {
   bodyGeo: any;
   basePositions: Float32Array;
   uCoords: Float32Array;
+  scale: number;
   pondIdx: number;
   angle: number;
   speed: number;
@@ -466,6 +467,26 @@ function createOrganicCatfish(
     }
   }
 
+  // Cap snout & tail cleanly so mesh has no open ends
+  const snoutCenterIdx = verts.length / 3;
+  verts.push(0, -0.008, zSnout + 0.008);
+  uList.push(0);
+  colors.push(0.08, 0.12, 0.11);
+  for (let j = 0; j < R_SEGS; j++) {
+    const nextJ = (j + 1) % R_SEGS;
+    indices.push(snoutCenterIdx, j, nextJ);
+  }
+
+  const tailTipIdx = verts.length / 3;
+  verts.push(0, 0, zSnout - totalLen - 0.01);
+  uList.push(1);
+  colors.push(0.09, 0.14, 0.13);
+  const lastRingStart = L_SEGS * R_SEGS;
+  for (let j = 0; j < R_SEGS; j++) {
+    const nextJ = (j + 1) % R_SEGS;
+    indices.push(tailTipIdx, lastRingStart + nextJ, lastRingStart + j);
+  }
+
   const bodyGeo = new THREE.BufferGeometry();
   const basePositions = new Float32Array(verts);
   const posAttr = new THREE.BufferAttribute(new Float32Array(verts), 3);
@@ -528,11 +549,12 @@ function createOrganicCatfish(
     bodyGeo,
     basePositions,
     uCoords: new Float32Array(uList),
+    scale,
     pondIdx,
     angle: idxInPond * 2.4 + pondIdx * 1.1,
     speed: 0.65 + idxInPond * 0.16,
-    radius: 0.32 + (idxInPond % 2) * 0.14,
-    baseY: -0.02 + idxInPond * 0.035,
+    radius: 0.25 + (idxInPond % 2) * 0.09,
+    baseY: -0.03 + idxInPond * 0.032,
     phaseOffset: pondIdx * 1.7 + idxInPond * 2.1,
   };
 }
@@ -1901,7 +1923,7 @@ export function ThreeUICoreHub3DStage({
         const rig = createOrganicCatfish(
           THREE,
           catfishMats,
-          0.34 + (f % 2) * 0.05,
+          0.27 + (f % 2) * 0.04,
           i * 3 + f,
           i,
           f
@@ -2313,30 +2335,87 @@ export function ThreeUICoreHub3DStage({
           p.diffuserMat.emissiveIntensity = scId === "low_do_fuzzy" ? 1.65 : 0.55;
         }
 
-        // Update 9 Articulated 3D Ikan Lele (Clarias gariepinus) across the 4 Bio-Ponds!
+        // Update 9 Articulated 3D Ikan Lele across the 4 Bio-Ponds with guaranteed wall & pipe containment!
+        const innerPondWallLimit = 0.66; // Well inside 0.77 waterDisc & 0.79 acrylic wall
+        const pipeCenterZ = -0.26;
+        const pipeSafeR = 0.17;
         for (const fish of catfishRigs) {
           const isFeeding = scId === "feeder_cloud";
           const isSurfacing = scId === "low_do_fuzzy";
-          const swimSpeed = isFeeding ? fish.speed * 1.65 : isSurfacing ? fish.speed * 1.35 : fish.speed;
+          const swimSpeed = isFeeding ? fish.speed * 1.55 : isSurfacing ? fish.speed * 1.3 : fish.speed;
           fish.angle += dt * swimSpeed;
 
-          const orbitR = isFeeding ? 0.22 + (fish.pondIdx % 2) * 0.06 : fish.radius;
-          const fx = Math.cos(fish.angle) * orbitR;
-          const fz = Math.sin(fish.angle) * orbitR;
-          // Catfish rise toward water surface (y = +0.11) during low DO / feeding, patrol mid-depth otherwise
+          // Center orbit slightly forward (+0.09 Z) in the open water zone away from the rear PVC pipe
+          const orbitCenterZ = 0.09;
+          const orbitR = isFeeding ? 0.19 + (fish.pondIdx % 2) * 0.05 : fish.radius;
+          let fx = Math.cos(fish.angle) * orbitR;
+          let fz = orbitCenterZ + Math.sin(fish.angle) * orbitR;
+
+          // Gently deflect around the rear PVC pipe at (0, -0.26)
+          const pDx = fx;
+          const pDz = fz - pipeCenterZ;
+          const pDist = Math.hypot(pDx, pDz);
+          if (pDist < pipeSafeR + 0.08 && pDist > 0.001) {
+            const push = pipeSafeR + 0.08 - pDist;
+            fx += (pDx / pDist) * push;
+            fz += (pDz / pDist) * push;
+          }
+
           const targetY = isSurfacing
-            ? 0.09 + Math.sin(elapsed * 3 + fish.phaseOffset) * 0.025
+            ? 0.06 + Math.sin(elapsed * 3 + fish.phaseOffset) * 0.02
             : isFeeding
-            ? 0.08 + Math.sin(elapsed * 4.5 + fish.phaseOffset) * 0.02
-            : fish.baseY + Math.sin(elapsed * 1.5 + fish.phaseOffset) * 0.02;
+            ? 0.05 + Math.sin(elapsed * 4.5 + fish.phaseOffset) * 0.018
+            : fish.baseY + Math.sin(elapsed * 1.5 + fish.phaseOffset) * 0.018;
+          let fy = lerp(fish.root.position.y, targetY, Math.min(1, dt * 4));
 
-          fish.root.position.set(fx, lerp(fish.root.position.y, targetY, Math.min(1, dt * 4)), fz);
-          // Orient tangent to circular swimming path (nose at +Z)
-          fish.root.rotation.y = Math.atan2(-Math.sin(fish.angle), Math.cos(fish.angle));
-          fish.root.rotation.x = isSurfacing ? -0.22 : isFeeding ? -0.15 : 0;
-
+          // Orient tangent to circular swimming path (nose at +Z) and bend INWARD (-0.26) along turn
+          const rotY = Math.atan2(-Math.sin(fish.angle), Math.cos(fish.angle));
+          const rotX = isSurfacing ? -0.18 : isFeeding ? -0.12 : 0;
+          const swimAmp = isSurfacing ? 1.05 : 0.82;
+          const turnBend = -0.26;
           const tailPhase = elapsed * (isFeeding ? 11 : isSurfacing ? 9.5 : 6.2) + fish.phaseOffset;
-          updateCatfishSwim(fish, tailPhase, isSurfacing ? 1.25 : 0.95, 0.35);
+
+          // Multi-point envelope check (snout, barbels, and deformed tail tip) so no part ever clips the wall
+          const cosY = Math.cos(rotY);
+          const sinY = Math.sin(rotY);
+          const tailLat = (Math.sin(5.6 - tailPhase) * 0.137 * swimAmp + turnBend * 0.22) * fish.scale;
+          const checkPts: Array<[number, number]> = [
+            [0, 0.44 * fish.scale],
+            [0.36 * fish.scale, 0.25 * fish.scale],
+            [-0.36 * fish.scale, 0.25 * fish.scale],
+            [tailLat, -0.53 * fish.scale],
+          ];
+          for (let pass = 0; pass < 2; pass++) {
+            let maxOver = 0;
+            let pushX = 0;
+            let pushZ = 0;
+            for (const [lx, lz] of checkPts) {
+              const wx = fx + lx * cosY + lz * sinY;
+              const wz = fz - lx * sinY + lz * cosY;
+              const wr = Math.hypot(wx, wz);
+              if (wr > innerPondWallLimit && wr > 0.001) {
+                const over = wr - innerPondWallLimit;
+                if (over > maxOver) {
+                  maxOver = over;
+                  pushX = -(wx / wr) * over;
+                  pushZ = -(wz / wr) * over;
+                }
+              }
+            }
+            if (maxOver > 0) {
+              fx += pushX;
+              fz += pushZ;
+            } else {
+              break;
+            }
+          }
+          fy = clamp(fy, -0.13, 0.09);
+
+          fish.root.position.set(fx, fy, fz);
+          fish.root.rotation.y = rotY;
+          fish.root.rotation.x = rotX;
+
+          updateCatfishSwim(fish, tailPhase, swimAmp, turnBend);
         }
 
         // Update 48 Instanced Telemetry Data Packets along GX16-8 Conduits
@@ -2612,7 +2691,7 @@ export function ThreeUICoreHub3DStage({
         setStageFocused(false);
         petambakControlRef.current.keys = { w: false, a: false, s: false, d: false };
       }}
-      aria-label="Simulasi 3D Petambak & Hardware BanyuWening Core Hub v4 THT dan Pond Sensor v3 THT"
+      aria-label="Simulasi 3D Kolam & Alat BanyuWening"
       className={`relative flex flex-col justify-between overflow-hidden bg-[#0F1A19] text-[#E8ECE9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8CC2BA] ${
         isFullscreen ? "fixed inset-0 z-[100] rounded-none" : "rounded-2xl"
       } ${className}`.trim()}
@@ -2629,7 +2708,7 @@ export function ThreeUICoreHub3DStage({
             </span>
           </div>
           <div className="mt-0.5 truncate text-[14.5px] sm:text-[15.5px] font-semibold text-[#F3F1EC]">
-            Simulasi 3D Tambak · CoreHub v4 THT &amp; PondSensor v3
+            Simulasi 3D Kolam &amp; Alat BanyuWening
           </div>
         </div>
 
@@ -2667,7 +2746,7 @@ export function ThreeUICoreHub3DStage({
                 : "bg-[#1B2D2B] text-[#E8ECE9] border-white/15 hover:bg-[#243B38]"
             }`}
           >
-            {manualExplode ? "Rakit Box" : "Bedah PCB"}
+            {manualExplode ? "Tutup Kotak" : "Buka Isi Kotak"}
           </button>
 
           <button
@@ -2676,7 +2755,7 @@ export function ThreeUICoreHub3DStage({
             aria-expanded={showMiniMap}
             className="min-h-[36px] rounded-lg border border-white/15 bg-[#1B2D2B] px-2.5 py-1 text-[12px] font-semibold text-[#E8ECE9] hover:bg-[#243B38]"
           >
-            Peta Stasiun
+            Pilih Bagian
           </button>
 
           <button
@@ -2701,9 +2780,9 @@ export function ThreeUICoreHub3DStage({
       >
         {fallbackMode ? (
           <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-[#0F1A19]">
-            <div className="mono-label text-[11px] text-[#8CC2BA]">PRATINJAU ARSITEKTUR BANYUWENING</div>
+            <div className="mono-label text-[11px] text-[#8CC2BA]">PRATINJAU ALAT BANYUWENING</div>
             <div className="mt-2 text-[17px] font-semibold text-[#F3F1EC]">
-              CoreHub v4 THT (168×114 mm) &amp; PondSensor v3 THT (60×45 mm)
+              Kotak Kendali Utama &amp; Kondisi Air 4 Kolam Lele
             </div>
             <p className="mt-2 max-w-[44ch] text-[13px] text-[#9DB0AB]">{activeScenario.weningBotNarration}</p>
           </div>
@@ -2726,7 +2805,7 @@ export function ThreeUICoreHub3DStage({
           className="pointer-events-none absolute top-0 left-0 z-10 rounded-full bg-[#111918]/85 border border-[#D6C39A]/50 px-2 py-0.5 text-[10.5px] font-semibold text-[#F3F1EC] shadow-md whitespace-nowrap transition-opacity duration-150"
           style={{ opacity: 0 }}
         >
-          Petambak (WASD / Analog)
+          Petambak
         </div>
         <div
           ref={weningBotTagRef}
@@ -2822,7 +2901,7 @@ export function ThreeUICoreHub3DStage({
                 : "bg-[#111918]/80 text-[#9DB0AB] border-white/12"
             }`}
           >
-            Label Pin 3D: {showPins ? "ON" : "OFF"}
+            Info Bagian: {showPins ? "Tampil" : "Sembunyi"}
           </button>
         </div>
 
@@ -2830,7 +2909,7 @@ export function ThreeUICoreHub3DStage({
         {showMiniMap && (
           <div className="absolute top-3 left-3 z-30 w-[235px] rounded-xl bg-[#111918]/94 border border-[#8CC2BA]/35 p-3 shadow-2xl backdrop-blur-md">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
-              <span className="mono-label text-[10px] text-[#8CC2BA]">PETA STASIUN TAMBAK</span>
+              <span className="mono-label text-[10px] text-[#8CC2BA]">PILIH BAGIAN ALAT &amp; KOLAM</span>
               <button
                 type="button"
                 onClick={() => setShowMiniMap(false)}
@@ -2840,7 +2919,7 @@ export function ThreeUICoreHub3DStage({
               </button>
             </div>
             <p className="mt-1.5 text-[11px] text-[#9DB0AB]">
-              Klik tujuan agar karakter Petambak berjalan &amp; membedah alat:
+              Klik salah satu bagian untuk melihat cara kerjanya dari dekat:
             </p>
             <div className="mt-2 space-y-1">
               {ARCH_CHAPTERS.map((ch) => (
@@ -2872,7 +2951,7 @@ export function ThreeUICoreHub3DStage({
               onClick={() => handleJumpStation(nearbyStationPhase)}
               className="inline-flex items-center gap-2 rounded-full bg-[#8CC2BA] text-[#0F1A19] px-4 py-1.5 text-[12px] font-bold shadow-xl hover:bg-[#A9F2E8] transition-colors"
             >
-              <span>✦ INSPEKSI: {ARCH_CHAPTERS[nearbyStationPhase].stationName}</span>
+              <span>✦ LIHAT BAGIAN: {ARCH_CHAPTERS[nearbyStationPhase].stationName}</span>
             </button>
           </div>
         )}
@@ -2900,7 +2979,7 @@ export function ThreeUICoreHub3DStage({
               releaseJoystick();
             }}
             onPointerCancel={releaseJoystick}
-            title="Geser analog untuk menggerakkan karakter Petambak"
+            title="Geser tombol bulat untuk menggerakkan karakter Petambak"
             className="relative h-14 w-14 rounded-full bg-[#111918]/78 border border-[#8CC2BA]/40 backdrop-blur-md grid place-items-center select-none touch-none cursor-grab active:cursor-grabbing"
           >
             <div
@@ -2909,7 +2988,7 @@ export function ThreeUICoreHub3DStage({
             />
           </div>
           <div className="hidden sm:block rounded-lg bg-[#111918]/78 border border-white/10 px-2 py-1 text-[10.5px] text-[#9DB0AB] backdrop-blur-md">
-            {stageFocused ? "WASD: Jalan Petambak · Seret: Putar 360°" : "Klik 3D + WASD / Analog untuk jalan"}
+            {stageFocused ? "Tombol W/A/S/D: Jalan · Seret layar: Putar gambar" : "Geser tombol bulat untuk jalan · Seret gambar untuk putar"}
           </div>
         </div>
 
@@ -2935,9 +3014,9 @@ export function ThreeUICoreHub3DStage({
               </button>
             </div>
             <p className="mt-2 text-[12.5px] leading-relaxed text-[#E8ECE9]">
-              <strong className="text-[#7FD3A0]">Untuk Klien:</strong> {selectedHotspot.clientPitch}
+              <strong className="text-[#7FD3A0]">Manfaat untuk Petambak:</strong> {selectedHotspot.clientPitch}
             </p>
-            <p className="mt-1.5 rounded-lg bg-white/5 px-2.5 py-1.5 text-[11px] leading-relaxed text-[#B5C4C0] font-mono">
+            <p className="mt-1.5 rounded-lg bg-white/5 px-2.5 py-1.5 text-[11.5px] leading-relaxed text-[#B5C4C0]">
               {selectedHotspot.technicalSpec}
             </p>
             <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -2946,10 +3025,10 @@ export function ThreeUICoreHub3DStage({
                 onClick={() => handleSelectScenario(selectedHotspot.relatedScenario)}
                 className="rounded-lg bg-[#8CC2BA] px-3 py-1 text-[11.5px] font-semibold text-[#0F1A19] hover:bg-[#A9F2E8]"
               >
-                Jalankan Simulasi Terkait
+                Lihat Simulasi Terkait
               </button>
               <span className="text-[10.5px] text-[#9DB0AB]">
-                Board: {selectedHotspot.board === "corehub" ? "CoreHub v4" : selectedHotspot.board === "pondsensor" ? "PondSensor v3" : "Kolam"}
+                Lokasi: {selectedHotspot.board === "corehub" ? "Kotak Utama" : selectedHotspot.board === "pondsensor" ? "Kotak Pinggir Kolam" : "Dalam Kolam"}
               </span>
             </div>
           </div>
@@ -2991,9 +3070,9 @@ export function ThreeUICoreHub3DStage({
         {/* Live Simulated Hardware & Bio-Pond Telemetry Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
           <div className="rounded-lg bg-white/[0.04] border border-white/8 px-2.5 py-1.5">
-            <div className="text-[#8FA5A0] uppercase tracking-wider text-[9.5px]">Catu Daya &amp; UPS</div>
+            <div className="text-[#8FA5A0] uppercase tracking-wider text-[9.5px]">Sumber Listrik</div>
             <div className={`mt-0.5 font-semibold truncate ${scenarioId === "power_outage" ? "text-[#F2C46B]" : "text-[#7FD3A0]"}`}>
-              {activeScenario.vbusVolt} → {activeScenario.vsysVolt}
+              {activeScenario.vbusVolt} · {activeScenario.vsysVolt}
             </div>
             <div className="text-[10px] text-[#9DB0AB] truncate">{activeScenario.espUptimeText}</div>
           </div>
@@ -3004,18 +3083,18 @@ export function ThreeUICoreHub3DStage({
               pH {activeScenario.ph} · {activeScenario.tempC}
             </div>
             <div className="text-[10px] text-[#9DB0AB] tnum truncate">
-              TDS {activeScenario.tdsPpm} · DO {activeScenario.doEst}
+              Kepekatan {activeScenario.tdsPpm} · Oksigen {activeScenario.doEst}
             </div>
           </div>
 
           <div className="rounded-lg bg-white/[0.04] border border-white/8 px-2.5 py-1.5">
-            <div className="text-[#8FA5A0] uppercase tracking-wider text-[9.5px]">Relay &amp; Log Offline</div>
+            <div className="text-[#8FA5A0] uppercase tracking-wider text-[9.5px]">Aerator &amp; Catatan Data</div>
             <div className="mt-0.5 font-semibold text-[#8CC2BA] truncate">{activeScenario.relayStateText}</div>
             <div className="text-[10px] text-[#9DB0AB] truncate">{activeScenario.littleFsText}</div>
           </div>
 
           <div className="rounded-lg bg-white/[0.04] border border-white/8 px-2.5 py-1.5">
-            <div className="text-[#8FA5A0] uppercase tracking-wider text-[9.5px]">Respon Ikan Lele</div>
+            <div className="text-[#8FA5A0] uppercase tracking-wider text-[9.5px]">Kondisi Ikan Lele</div>
             <div className="mt-0.5 font-semibold text-[#F3F1EC] line-clamp-2 leading-tight">
               {activeScenario.fishBehaviorText}
             </div>
@@ -3026,7 +3105,7 @@ export function ThreeUICoreHub3DStage({
         <div className="flex items-start justify-between gap-3 rounded-xl bg-[#0F1A19]/90 border border-[#8CC2BA]/25 px-3 py-2 lg:pr-44">
           <div className="min-w-0">
             <span className="mono-label text-[10px] font-bold text-[#8CC2BA] mr-2">
-              WENINGBOT · PANDUAN KLIEN:
+              WENINGBOT · PENJELASAN SINGKAT:
             </span>
             <span className="text-[12px] leading-relaxed text-[#DCE6E3]">
               {activeScenario.weningBotNarration}

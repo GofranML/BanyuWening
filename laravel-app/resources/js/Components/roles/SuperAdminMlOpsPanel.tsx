@@ -26,7 +26,6 @@ import {
   Scale,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Terminal,
   Trash2,
   X,
@@ -972,7 +971,7 @@ export function SuperAdminMlOpsPanel({
               onClick={() => handleRunAgent("self_learn", forceRetrain)}
               className="h-9 px-3.5 bg-brand hover:opacity-95 text-brand-ink rounded-[6px] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 transition-opacity"
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {busyAction === "self_learn" ? "Melatih RF..." : "Generate Ulang RF"}
               </span>

@@ -20,6 +20,7 @@ interface HarvestEvaluationPanelProps {
   activeTenantCode?: string | null;
   activeDeviceCode?: string | null;
   defaultPondName?: string;
+  isAdmin?: boolean;
 }
 
 function getCsrfToken(): string {
@@ -40,6 +41,7 @@ export function HarvestEvaluationPanel({
   activeTenantCode,
   activeDeviceCode,
   defaultPondName = "Kolam Utama",
+  isAdmin = false,
 }: HarvestEvaluationPanelProps) {
   const [cycles, setCycles] = useState<PondHarvestCycleItem[]>(initialCycles || []);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -326,22 +328,20 @@ export function HarvestEvaluationPanel({
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Header */}
-      <div className="p-5 sm:p-6 bg-surface border border-line rounded-[6px] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="p-5 sm:p-6 bg-surface border border-line rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-brand mb-1">
-            <Scale className="w-4 h-4" />
-            <span>Evaluasi Biologis &amp; Umpan Balik AI Self-Learning</span>
-          </div>
           <h1 className="text-[20px] sm:text-[22px] font-display font-semibold text-ink">
-            Pencatatan Bibit Masuk, Hasil Panen &amp; Evaluasi Mortalitas Lele
+            Pencatatan Bibit Masuk &amp; Hasil Panen Lele
           </h1>
           <p className="text-[13px] text-muted mt-1 max-w-3xl">
-            Catat jumlah bibit lele masuk (<strong>N0</strong>), jumlah ikan hidup saat panen (<strong>Nt</strong>), berat panen (KG),
-            serta ukuran ikan untuk menghitung Survival Rate menggunakan rumus{" "}
-            <code className="px-1.5 py-0.5 rounded bg-surface-2 border border-line font-mono text-ink">
-              SR = (Nt / N0) × 100%
-            </code>
-            . Agent AI akan mendiagnosis apa yang salah pada model maupun hasil panen lalu mengirimnya ke <strong>AI Self-Learning</strong>.
+            {isAdmin ? (
+              <>
+                Catat jumlah bibit masuk (<strong>N0</strong>), ikan hidup saat panen (<strong>Nt</strong>), berat panen (kg),
+                dan ukuran ikan untuk menghitung Survival Rate (<code className="px-1.5 py-0.5 rounded bg-surface-2 border border-line font-mono text-ink">SR = (Nt / N0) × 100%</code>) serta umpan balik evaluasi model.
+              </>
+            ) : (
+              "Catat jumlah bibit masuk, hasil panen (kg), dan ukuran ikan untuk menghitung persentase ikan hidup dan tingkat kematian tiap siklus."
+            )}
           </p>
         </div>
       </div>
@@ -360,55 +360,55 @@ export function HarvestEvaluationPanel({
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="p-4 bg-surface border border-line rounded-[6px]">
-          <div className="flex items-center justify-between text-[11px] text-muted font-medium">
+        <div className="p-4 bg-surface border border-line rounded-xl">
+          <div className="flex items-center justify-between text-[11.5px] text-muted font-medium">
             <span>Total Siklus Tercatat</span>
-            <Fish className="w-3.5 h-3.5 text-brand" />
+            <Fish className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
           </div>
           <div className="text-[22px] font-semibold tnum text-ink mt-1">{kpi.totalCycles}</div>
-          <div className="text-[11px] text-muted mt-0.5">
+          <div className="text-[11.5px] text-muted mt-0.5">
             {kpi.completedCount} sudah panen · {kpi.totalCycles - kpi.completedCount} berjalan
           </div>
         </div>
 
-        <div className="p-4 bg-surface border border-line rounded-[6px]">
-          <div className="flex items-center justify-between text-[11px] text-muted font-medium">
+        <div className="p-4 bg-surface border border-line rounded-xl">
+          <div className="flex items-center justify-between text-[11.5px] text-muted font-medium">
             <span>Total Bibit Masuk</span>
-            <Plus className="w-3.5 h-3.5 text-brand" />
+            <Plus className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
           </div>
           <div className="text-[22px] font-semibold tnum text-ink mt-1">
             {kpi.totalSeeds.toLocaleString("id-ID")} <span className="text-xs font-normal text-muted">ekor</span>
           </div>
-          <div className="text-[11px] text-muted mt-0.5">Akumulasi tebar bibit kolam</div>
+          <div className="text-[11.5px] text-muted mt-0.5">Jumlah seluruh bibit yang ditebar</div>
         </div>
 
-        <div className="p-4 bg-surface border border-line rounded-[6px]">
-          <div className="flex items-center justify-between text-[11px] text-muted font-medium">
+        <div className="p-4 bg-surface border border-line rounded-xl">
+          <div className="flex items-center justify-between text-[11.5px] text-muted font-medium">
             <span>Total Hasil Panen</span>
-            <Scale className="w-3.5 h-3.5 text-aman" />
+            <Scale className="w-3.5 h-3.5 text-aman" aria-hidden="true" />
           </div>
           <div className="text-[22px] font-semibold tnum text-ink mt-1">
             {kpi.totalHarvestKg.toLocaleString("id-ID")} <span className="text-xs font-normal text-muted">kg</span>
           </div>
-          <div className="text-[11px] text-muted mt-0.5">Total biomassa panen tercatat</div>
+          <div className="text-[11.5px] text-muted mt-0.5">Total berat panen tercatat</div>
         </div>
 
-        <div className="p-4 bg-surface border border-line rounded-[6px]">
-          <div className="flex items-center justify-between text-[11px] text-muted font-medium">
-            <span>Rata-Rata SR &amp; Mortalitas</span>
-            <Bot className="w-3.5 h-3.5 text-waspada" />
+        <div className="p-4 bg-surface border border-line rounded-xl">
+          <div className="flex items-center justify-between text-[11.5px] text-muted font-medium">
+            <span>Rata-Rata Ikan Hidup</span>
+            <TrendingDown className="w-3.5 h-3.5 text-waspada" aria-hidden="true" />
           </div>
           <div className="text-[22px] font-semibold tnum text-ink mt-1">
             {kpi.avgSr !== null ? `${kpi.avgSr}%` : "-"}
           </div>
-          <div className="text-[11px] text-muted mt-0.5">
-            Mortalitas: {kpi.avgMort !== null ? `${kpi.avgMort}%` : "-"} · Tinggi (&gt;25%): {kpi.highMortCount}
+          <div className="text-[11.5px] text-muted mt-0.5">
+            Kematian: {kpi.avgMort !== null ? `${kpi.avgMort}%` : "-"} · Tinggi (&gt;25%): {kpi.highMortCount}
           </div>
         </div>
       </div>
 
       {/* Form Input Bibit & Panen */}
-      <form onSubmit={handleSubmit} className="bg-surface border border-line rounded-[6px] p-5 space-y-4">
+      <form onSubmit={handleSubmit} className="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
           <div>
             <h2 className="text-[15px] font-semibold text-ink">
@@ -432,7 +432,9 @@ export function HarvestEvaluationPanel({
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div>
-            <label className="block text-[11px] font-semibold text-muted mb-1">Kolam / Node IoT</label>
+            <label className="block text-[11.5px] font-semibold text-muted mb-1">
+              {isAdmin ? "Kolam / Node IoT" : "Pilih Kolam"}
+            </label>
             <select
               value={deviceId}
               onChange={(e) => {
@@ -475,7 +477,9 @@ export function HarvestEvaluationPanel({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-muted mb-1">Jumlah Bibit Masuk / N0 (ekor) *</label>
+            <label className="block text-[11.5px] font-semibold text-muted mb-1">
+              {isAdmin ? "Jumlah Bibit Masuk / N0 (ekor) *" : "Jumlah Bibit Masuk (ekor) *"}
+            </label>
             <input
               type="number"
               required
@@ -507,7 +511,7 @@ export function HarvestEvaluationPanel({
                 checked={hasHarvested}
                 onChange={(e) => setHasHarvested(e.target.checked)}
               />
-              <span>Sudah Panen — Isi Berat Panen (KG) &amp; Ukuran Rata-Rata Ikan Lele</span>
+              <span>Sudah Panen: Isi Berat Panen (KG) &amp; Ukuran Rata-Rata Ikan Lele</span>
             </label>
           </div>
         </div>
@@ -766,7 +770,7 @@ export function HarvestEvaluationPanel({
                         </div>
                         <div className="text-[10.5px] font-mono text-muted mt-0.5">
                           Tebar: {c.stocking_date}
-                          {c.harvest_date ? ` → Panen: ${c.harvest_date}` : ""}
+                          {c.harvest_date ? ` · Panen: ${c.harvest_date}` : ""}
                         </div>
                       </td>
                       <td className="px-4 py-3 font-mono tnum">

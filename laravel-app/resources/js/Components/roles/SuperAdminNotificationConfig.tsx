@@ -24,7 +24,6 @@ import {
   Clock,
   Check,
   Wifi,
-  Sparkles,
   Smartphone,
   Server,
   Layers,
@@ -282,7 +281,7 @@ export function SuperAdminNotificationConfig() {
               className="h-10 px-4 border border-brand/40 bg-brand/10 hover:bg-brand/20 text-brand rounded-[6px] text-[13px] font-semibold transition-colors flex items-center gap-2 disabled:opacity-50"
               title="Kirim pesan uji coba serentak ke semua saluran"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Send className="w-3.5 h-3.5" />
               <span>{isTesting ? "Menguji..." : "Uji Coba Semua"}</span>
             </button>
 
@@ -301,7 +300,7 @@ export function SuperAdminNotificationConfig() {
           <div className="flex items-center gap-2">
             <span
               className={`w-2 h-2 rounded-full ${
-                config.telegram.enabled ? "bg-aman animate-pulse" : "bg-muted"
+                config.telegram.enabled ? "bg-aman" : "bg-muted"
               }`}
             />
             <span className="text-muted">Bot Telegram:</span>
@@ -313,7 +312,7 @@ export function SuperAdminNotificationConfig() {
           <div className="flex items-center gap-2">
             <span
               className={`w-2 h-2 rounded-full ${
-                config.whatsapp.enabled ? "bg-aman animate-pulse" : "bg-muted"
+                config.whatsapp.enabled ? "bg-aman" : "bg-muted"
               }`}
             />
             <span className="text-muted">WhatsApp GW:</span>
@@ -325,7 +324,7 @@ export function SuperAdminNotificationConfig() {
           <div className="flex items-center gap-2">
             <span
               className={`w-2 h-2 rounded-full ${
-                config.email.enabled ? "bg-aman animate-pulse" : "bg-muted"
+                config.email.enabled ? "bg-aman" : "bg-muted"
               }`}
             />
             <span className="text-muted">Email SMTP:</span>
@@ -440,7 +439,7 @@ export function SuperAdminNotificationConfig() {
                   : "bg-surface border border-line text-muted hover:text-ink hover:bg-surface-2"
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${testScenario === "BAHAYA" ? "bg-bahaya animate-pulse" : "bg-bahaya/50"}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${testScenario === "BAHAYA" ? "bg-bahaya" : "bg-bahaya/50"}`} />
               Status Kritis / Bahaya (pH 5.82)
             </button>
             <button
@@ -452,7 +451,7 @@ export function SuperAdminNotificationConfig() {
                   : "bg-surface border border-line text-muted hover:text-ink hover:bg-surface-2"
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${testScenario === "WASPADA" ? "bg-waspada animate-pulse" : "bg-waspada/50"}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${testScenario === "WASPADA" ? "bg-waspada" : "bg-waspada/50"}`} />
               Waspada ML (pH 6.45)
             </button>
             <button

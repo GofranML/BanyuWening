@@ -91,7 +91,7 @@ export const DEFAULT_NOTIFICATION_CONFIG: NotificationConfig = {
 • Status Aerator DC 12V: <b>{aerator}</b>
 • Panduan Lapangan: <i>{rekomendasi}</i>
 
-<i>Sistem Otomasi IoT & ML BanyuWening · ITB PalComTech</i>`,
+<i>Pemantau &amp; Penjaga Air Kolam BanyuWening · ITB PalComTech</i>`,
   },
   whatsapp: {
     enabled: true,
@@ -116,7 +116,7 @@ Status: *{status}*
 - Aerator Kolam: *{aerator}*
 - Saran Tindakan: {rekomendasi}
 
-_Pesan otomatis gateway IoT BanyuWening untuk petambak lele._`,
+_Pesan otomatis pemantau kolam BanyuWening untuk petambak lele._`,
   },
   email: {
     enabled: true,

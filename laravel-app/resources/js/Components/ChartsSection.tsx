@@ -58,13 +58,13 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
 
   if (safeReadings.length === 0) {
     return (
-      <div className="p-8 text-center bg-surface border border-line rounded-[8px] space-y-3">
-        <div className="w-12 h-12 rounded-full bg-brand/10 text-brand flex items-center justify-center mx-auto">
-          <ChartIcon className="w-6 h-6" />
+      <div className="p-8 text-center bg-surface border border-line rounded-2xl space-y-3">
+        <div className="w-12 h-12 rounded-xl bg-brand/10 text-brand flex items-center justify-center mx-auto">
+          <ChartIcon className="w-6 h-6" aria-hidden="true" />
         </div>
-        <h3 className="text-[16px] font-semibold text-ink">Belum Ada Data Riwayat Sensor</h3>
+        <h3 className="text-[16px] font-semibold text-ink">Belum ada catatan air</h3>
         <p className="text-[13px] text-muted max-w-md mx-auto leading-relaxed">
-          Grafik riwayat parameter (pH, Suhu, TDS, Kekeruhan) akan otomatis terisi dan diperbarui secara berkala setelah Node Sensor ESP32 terhubung dan mengirimkan data telemetri.
+          Grafik pH, suhu, kepekatan air, dan kekeruhan akan terisi otomatis setelah alat di kolam mulai mengirim data.
         </p>
       </div>
     );
@@ -119,14 +119,14 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
   return (
     <div className="space-y-6">
       {/* Controls Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface border border-line rounded-[6px] p-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface border border-line rounded-xl p-3">
         {/* Segmented Control */}
-        <div className="inline-flex rounded-[6px] bg-surface-2 p-1 text-[13px] font-medium text-muted">
+        <div className="inline-flex rounded-xl bg-surface-2 p-1 text-[13px] font-medium text-muted">
           <button
             type="button"
             onClick={() => setRange("6h")}
             aria-pressed={range === "6h"}
-            className={`min-h-[40px] px-3 py-1 rounded-[4px] transition-colors cursor-pointer ${
+            className={`min-h-[40px] px-3 py-1 rounded-lg transition-colors cursor-pointer ${
               range === "6h"
                 ? "bg-surface text-ink font-semibold"
                 : "hover:text-ink"
@@ -138,7 +138,7 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
             type="button"
             onClick={() => setRange("24h")}
             aria-pressed={range === "24h"}
-            className={`min-h-[40px] px-3 py-1 rounded-[4px] transition-colors cursor-pointer ${
+            className={`min-h-[40px] px-3 py-1 rounded-lg transition-colors cursor-pointer ${
               range === "24h"
                 ? "bg-surface text-ink font-semibold"
                 : "hover:text-ink"
@@ -150,7 +150,7 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
             type="button"
             onClick={() => setRange("7d")}
             aria-pressed={range === "7d"}
-            className={`min-h-[40px] px-3 py-1 rounded-[4px] transition-colors cursor-pointer ${
+            className={`min-h-[40px] px-3 py-1 rounded-lg transition-colors cursor-pointer ${
               range === "7d"
                 ? "bg-surface text-ink font-semibold"
                 : "hover:text-ink"
@@ -164,7 +164,7 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
         <button
           type="button"
           onClick={() => setViewMode(viewMode === "chart" ? "table" : "chart")}
-          className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 border border-line rounded-[6px] text-[13px] font-medium text-ink hover:bg-surface-2 transition-colors self-start sm:self-auto cursor-pointer"
+          className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-line rounded-lg text-[13px] font-medium text-ink hover:bg-surface-2 transition-colors self-start sm:self-auto cursor-pointer"
         >
           {viewMode === "chart" ? (
             <>
@@ -182,7 +182,7 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
 
       {viewMode === "table" ? (
         /* Accessible Table View */
-        <div className="bg-surface border border-line rounded-[6px] overflow-hidden">
+        <div className="bg-surface border border-line rounded-xl overflow-hidden">
           <div className="p-4 border-b border-line flex items-center justify-between">
             <h3 className="text-[15px] font-semibold text-ink">
               Tabel Riwayat Pembacaan Sensor
@@ -248,10 +248,10 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
         /* Synchronized 4 Charts */
         <div className="space-y-5">
           {/* 1. Grafik pH */}
-          <div className="bg-surface border border-line rounded-[6px] p-4">
+          <div className="bg-surface border border-line rounded-xl p-4 sm:p-5">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[13px] font-semibold text-ink">pH Air</span>
-              <span className="text-[12px] text-muted">Rentang ideal: 6,5 – 8,5</span>
+              <span className="text-[13px] font-semibold text-ink">Perubahan pH Air</span>
+              <span className="text-[12px] text-muted">Ideal: 6,5 – 8,5</span>
             </div>
             <div className="h-[140px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -283,10 +283,10 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
           </div>
 
           {/* 2. Grafik Suhu */}
-          <div className="bg-surface border border-line rounded-[6px] p-4">
+          <div className="bg-surface border border-line rounded-xl p-4 sm:p-5">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[13px] font-semibold text-ink">Suhu Air (°C)</span>
-              <span className="text-[12px] text-muted">Rentang ideal: 26 – 32 °C</span>
+              <span className="text-[13px] font-semibold text-ink">Perubahan Suhu Air (°C)</span>
+              <span className="text-[12px] text-muted">Ideal: 26 – 32 °C</span>
             </div>
             <div className="h-[140px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -318,10 +318,10 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
           </div>
 
           {/* 3. Grafik TDS */}
-          <div className="bg-surface border border-line rounded-[6px] p-4">
+          <div className="bg-surface border border-line rounded-xl p-4 sm:p-5">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[13px] font-semibold text-ink">TDS: Zat Terlarut (ppm)</span>
-              <span className="text-[12px] text-muted">Ideal: &lt; 400 ppm (kritis &gt; 800)</span>
+              <span className="text-[13px] font-semibold text-ink">Kepekatan Air / TDS (ppm)</span>
+              <span className="text-[12px] text-muted">Ideal: &lt; 400 ppm (bahaya &gt; 800)</span>
             </div>
             <div className="h-[140px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -351,10 +351,10 @@ export function ChartsSection({ allReadings }: ChartsSectionProps) {
           </div>
 
           {/* 4. Grafik Kekeruhan */}
-          <div className="bg-surface border border-line rounded-[6px] p-4">
+          <div className="bg-surface border border-line rounded-xl p-4 sm:p-5">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[13px] font-semibold text-ink">Kekeruhan Air (NTU)</span>
-              <span className="text-[12px] text-muted">Ideal: &lt; 50 NTU (kritis &gt; 120)</span>
+              <span className="text-[12px] text-muted">Ideal: &lt; 50 NTU (bahaya &gt; 120)</span>
             </div>
             <div className="h-[160px] w-full">
               <ResponsiveContainer width="100%" height="100%">

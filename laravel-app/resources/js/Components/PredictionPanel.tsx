@@ -4,33 +4,44 @@ import type { PredictionResult } from "../Types";
 interface PredictionPanelProps {
   prediction: PredictionResult | null;
   isDetailed?: boolean;
+  isAdmin?: boolean;
 }
 
-export function PredictionPanel({ prediction, isDetailed = false }: PredictionPanelProps) {
+export function PredictionPanel({
+  prediction,
+  isDetailed = false,
+  isAdmin = false,
+}: PredictionPanelProps) {
   if (!prediction) {
     return (
-      <div className="bg-surface border border-line rounded-[6px] p-5">
+      <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="text-[12px] leading-[16px] font-semibold tracking-[0.08em] uppercase text-muted">
-            Prediksi Risiko Machine Learning
+          <span className="text-[13px] font-semibold text-muted">
+            {isAdmin ? "Prediksi Risiko Machine Learning" : "Perkiraan Kondisi Air (1–3 Jam)"}
           </span>
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-surface-2 text-muted border border-line">
-            Random Forest (v1.0)
-          </span>
+          {isAdmin && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-surface-2 text-muted border border-line">
+              Random Forest (v1.0)
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 mb-3">
-          <Info className="w-5 h-5 text-muted flex-shrink-0" />
+          <Info className="w-5 h-5 text-muted flex-shrink-0" aria-hidden="true" />
           <span className="text-[16px] font-semibold text-ink">
-            Status Standby · Menunggu Telemetri Sensor
+            {isAdmin ? "Status Standby · Menunggu Telemetri Sensor" : "Alat belum mengirim data"}
           </span>
         </div>
         <p className="text-[13px] text-muted leading-relaxed mb-4">
-          Model klasifikasi Machine Learning akan otomatis mengevaluasi risiko kualitas air kolam 1–3 jam ke depan segera setelah Node ESP32 mengirimkan data telemetri pertama.
+          {isAdmin
+            ? "Model klasifikasi Machine Learning akan otomatis mengevaluasi risiko kualitas air kolam 1–3 jam ke depan segera setelah Node ESP32 mengirimkan data telemetri pertama."
+            : "Perkiraan kondisi air akan muncul otomatis setelah alat di kolam mulai mengirim pembacaan."}
         </p>
-        <div className="flex items-start gap-1.5 text-[11px] leading-[15px] text-muted pt-3 border-t border-line/50">
-          <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-1.5 text-[11.5px] leading-[16px] text-muted pt-3 border-t border-line/50">
+          <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" aria-hidden="true" />
           <span>
-            Prediksi probabilistik Machine Learning. Keputusan operasional darurat tetap diprioritaskan oleh aturan deterministik keselamatan lokal ESP32.
+            {isAdmin
+              ? "Prediksi probabilistik Machine Learning. Keputusan operasional darurat tetap diprioritaskan oleh aturan deterministik keselamatan lokal ESP32."
+              : "Ini perkiraan dari pola air sebelumnya. Bila air tiba-tiba memburuk, alat di pinggir kolam tetap menyalakan aerator otomatis."}
           </span>
         </div>
       </div>
@@ -56,15 +67,17 @@ export function PredictionPanel({ prediction, isDetailed = false }: PredictionPa
   const pctBahaya = Math.round(prediction.p_bahaya * 100);
 
   return (
-    <div className="bg-surface border border-line rounded-[6px] p-5">
+    <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 mb-3">
-        <span className="text-[12px] leading-[16px] font-semibold tracking-[0.08em] uppercase text-muted">
-          Perkiraan 1–3 Jam ke Depan
+        <span className="text-[13px] font-semibold text-muted">
+          {isAdmin ? "Perkiraan 1–3 Jam ke Depan (ML)" : "Perkiraan Kondisi Air (1–3 Jam)"}
         </span>
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-surface-2 text-muted border border-line">
-          Random Forest (v1.0)
-        </span>
+        {isAdmin && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-surface-2 text-muted border border-line">
+            Random Forest (v1.0)
+          </span>
+        )}
       </div>
 
       {/* Primary Risk Status */}
@@ -148,8 +161,8 @@ export function PredictionPanel({ prediction, isDetailed = false }: PredictionPa
         </div>
       )}
 
-      {/* Detailed Technical Specs if Requested */}
-      {isDetailed && (
+      {/* Detailed Technical Specs if Requested (Admin only) */}
+      {isDetailed && isAdmin && (
         <div className="pt-3 border-t border-line text-[12px] text-muted space-y-1">
           <div>Algoritma: <strong>Scikit-learn Random Forest (100 Trees)</strong></div>
           <div>Horizon Waktu: <strong>1–3 jam ke depan</strong></div>
@@ -158,10 +171,12 @@ export function PredictionPanel({ prediction, isDetailed = false }: PredictionPa
       )}
 
       {/* Disclaimer */}
-      <div className="flex items-start gap-1.5 text-[11px] leading-[15px] text-muted pt-3 border-t border-line/50">
-        <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+      <div className="flex items-start gap-1.5 text-[11.5px] leading-[16px] text-muted pt-3 border-t border-line/50">
+        <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" aria-hidden="true" />
         <span>
-          Prediksi probabilistik Machine Learning. Keputusan operasional darurat tetap diprioritaskan oleh aturan deterministik keselamatan lokal ESP32.
+          {isAdmin
+            ? "Prediksi probabilistik Machine Learning. Keputusan operasional darurat tetap diprioritaskan oleh aturan deterministik keselamatan lokal ESP32."
+            : "Ini perkiraan dari pola air sebelumnya. Bila air tiba-tiba memburuk, alat di pinggir kolam tetap menyalakan aerator otomatis."}
         </span>
       </div>
     </div>

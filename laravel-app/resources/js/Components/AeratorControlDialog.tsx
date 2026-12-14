@@ -17,6 +17,7 @@ interface AeratorControlDialogProps {
   selectedTargetCode?: string;
   onChangeTargetCode?: (code: string) => void;
   onApplyControl: (action: "ON" | "OFF" | "AUTO", durationMin: number) => Promise<boolean>;
+  isAdmin?: boolean;
 }
 
 export function AeratorControlDialog({
@@ -30,6 +31,7 @@ export function AeratorControlDialog({
   selectedTargetCode,
   onChangeTargetCode,
   onApplyControl,
+  isAdmin = false,
 }: AeratorControlDialogProps) {
   const [selectedAction, setSelectedAction] = useState<"ON" | "OFF" | "AUTO">("ON");
   const [durationMin, setDurationMin] = useState<number>(30);
@@ -65,7 +67,9 @@ export function AeratorControlDialog({
     if (selectedAction === "OFF" && isWaterCritical) {
       setStatusMessage({
         type: "error",
-        text: `Aerator tidak bisa dimatikan sekarang karena ${criticalReason}. Aturan pengaman lokal di ESP32 menjaganya tetap aktif demi keselamatan ikan.`,
+        text: isAdmin
+          ? `Aerator tidak bisa dimatikan sekarang karena ${criticalReason}. Aturan pengaman lokal di ESP32 menjaganya tetap aktif demi keselamatan ikan.`
+          : `Aerator tidak bisa dimatikan sekarang karena ${criticalReason}. Alat tetap menyalakannya otomatis agar ikan aman.`,
       });
       return;
     }
@@ -73,7 +77,9 @@ export function AeratorControlDialog({
     setLoading(true);
     setStatusMessage({
       type: "info",
-      text: "Menghubungkan ke broker MQTT dan menunggu konfirmasi perangkat…",
+      text: isAdmin
+        ? "Menghubungkan ke server dan menunggu balasan alat…"
+        : "Mengirim perintah ke alat kolam...",
     });
 
     try {
@@ -125,7 +131,7 @@ export function AeratorControlDialog({
     >
       {/* Modal Surface */}
       <div
-        className="w-full sm:max-w-lg bg-surface border border-line rounded-t-[14px] sm:rounded-[8px] p-5 sm:p-6 max-h-[90dvh] overflow-y-auto safe-bottom"
+        className="w-full sm:max-w-lg bg-surface border border-line rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-h-[90dvh] overflow-y-auto overscroll-contain safe-bottom shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -165,18 +171,20 @@ export function AeratorControlDialog({
           {scopedDevices.length > 1 && onChangeTargetCode && (
             <div className="space-y-1.5">
               <label htmlFor="aerator-target-device" className="text-[12.5px] font-medium text-muted block">
-                Node Target Kendali ESP32
+                {isAdmin ? "Node Target Kendali ESP32" : "Pilih Kolam"}
               </label>
               <select
                 id="aerator-target-device"
                 value={selectedTargetCode || scopedDevices[0]?.device_code || ""}
                 onChange={(e) => onChangeTargetCode(e.target.value)}
                 disabled={loading}
-                className="w-full min-h-[44px] px-3 bg-surface-2 border border-line rounded-[6px] text-[13px] font-mono text-ink focus:outline-hidden focus:border-brand cursor-pointer"
+                className="w-full min-h-[44px] px-3 bg-surface-2 border border-line rounded-lg text-[13px] font-medium text-ink focus:outline-hidden focus:border-brand cursor-pointer"
               >
                 {scopedDevices.map((sd) => (
                   <option key={sd.id} value={sd.device_code}>
-                    {sd.device_code} · {sd.pond_name} ({sd.tenant_code || "TENANT-UTAMA"})
+                    {isAdmin
+                      ? `${sd.device_code} · ${sd.pond_name} (${sd.tenant_code || "TENANT-UTAMA"})`
+                      : `${sd.pond_name} (${sd.device_code})`}
                   </option>
                 ))}
               </select>
@@ -284,11 +292,20 @@ export function AeratorControlDialog({
           )}
 
           {/* Failsafe Notice */}
-          <div className="p-3 bg-surface-2/60 border border-line rounded-[6px] text-[12px] text-muted leading-[17px]">
+          <div className="p-3 bg-surface-2/60 border border-line rounded-xl text-[12px] text-muted leading-[18px]">
             <p>
-              <strong>Keamanan Perangkat:</strong> Perintah manual memiliki batas waktu
-              (TTL). Bila koneksi terputus atau batas waktu habis, ESP32 akan kembali ke
-              mode otomatis demi menjaga kesehatan kolam.
+              {isAdmin ? (
+                <>
+                  <strong>Keamanan Perangkat:</strong> Perintah manual memiliki batas waktu
+                  (TTL). Bila koneksi terputus atau batas waktu habis, ESP32 akan kembali ke
+                  mode otomatis demi menjaga kesehatan kolam.
+                </>
+              ) : (
+                <>
+                  <strong>Keamanan Otomatis:</strong> Perintah manual memiliki batas waktu. Bila
+                  koneksi putus atau waktu habis, alat otomatis kembali menjaga kolam.
+                </>
+              )}
             </p>
           </div>
 
@@ -298,7 +315,7 @@ export function AeratorControlDialog({
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="order-2 sm:order-1 min-h-[44px] px-4 border border-line rounded-[6px] text-[14px] font-medium text-ink hover:bg-surface-2 transition-colors disabled:opacity-50"
+              className="order-2 sm:order-1 min-h-[44px] px-4 border border-line rounded-lg text-[14px] font-medium text-ink hover:bg-surface-2 transition-colors disabled:opacity-50"
             >
               Batal
             </button>
@@ -306,7 +323,7 @@ export function AeratorControlDialog({
               type="button"
               onClick={handleConfirm}
               disabled={loading}
-              className="order-1 sm:order-2 min-h-[44px] px-5 bg-brand text-brand-ink rounded-[6px] text-[14px] font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="order-1 sm:order-2 min-h-[44px] px-5 bg-brand text-brand-ink rounded-lg text-[14px] font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-50"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{getButtonText()}</span>

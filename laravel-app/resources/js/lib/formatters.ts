@@ -51,7 +51,7 @@ export function getOverallStatus(
   if (!reading) {
     return {
       level: "AMAN",
-      title: "Menunggu data sensor IoT",
+      title: "Alat belum mengirim data",
       params: [],
     };
   }
@@ -67,7 +67,7 @@ export function getOverallStatus(
   if (issues.length > 0 || (prediction && prediction.risk === "BAHAYA")) {
     return {
       level: "BAHAYA",
-      title: issues[0] || "Risiko tinggi dalam 1-3 jam",
+      title: issues[0] || "Air berisiko memburuk 1–3 jam lagi",
       params: issues,
     };
   }
@@ -123,7 +123,7 @@ export function getRoleBadgeLabel(role: UserRole | string): string {
     case "OPERATOR":
       return "Operator Kolam";
     case "ANALIS":
-      return "Analis Akuakultur";
+      return "Analis Kolam";
     case "PEMILIK":
       return "Pemilik (Petambak)";
     default:

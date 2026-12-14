@@ -74,33 +74,31 @@ export function ExportSection({ readings, userRole }: ExportSectionProps) {
 
   if (!canExport) {
     return (
-      <div className="bg-surface border border-line rounded-[6px] p-6 text-center">
-        <ShieldAlert className="w-10 h-10 text-waspada mx-auto mb-3 opacity-80" />
+      <div className="bg-surface border border-line rounded-2xl p-6 text-center">
+        <ShieldAlert className="w-10 h-10 text-waspada mx-auto mb-3 opacity-80" aria-hidden="true" />
         <h4 className="text-[16px] font-semibold text-ink mb-1">
           Akses Terbatas
         </h4>
         <p className="text-[13px] text-muted max-w-md mx-auto">
-          Fitur ekspor data telemetri mentah ke CSV dikhususkan untuk peran{" "}
-          <strong>Analis Akuakultur</strong> dan <strong>Super Administrator</strong>.
-          Gunakan tombol ganti peran di navigasi untuk menguji fitur ini.
+          Fitur unduh catatan air ke file Excel/CSV khusus untuk peran{" "}
+          <strong>Analis Kolam</strong> dan <strong>Super Administrator</strong>.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="bg-surface border border-line rounded-[6px] p-6">
+    <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6">
       <div className="flex items-center gap-3 mb-4">
-        <div className="w-10 h-10 rounded-[6px] bg-brand/10 text-brand flex items-center justify-center flex-shrink-0">
-          <FileSpreadsheet className="w-5 h-5" />
+        <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center flex-shrink-0">
+          <FileSpreadsheet className="w-5 h-5" aria-hidden="true" />
         </div>
         <div>
           <h3 className="text-[16px] font-semibold text-ink">
-            Ekspor Data Historis Sensor
+            Unduh Catatan Air (Excel / CSV)
           </h3>
           <p className="text-[13px] text-muted">
-            Unduh dataset telemetri kolam terpal dalam format CSV untuk analisis di
-            Excel, Python, atau R.
+            Simpan riwayat hasil bacaan sensor kolam dalam file CSV yang bisa langsung dibuka di Microsoft Excel.
           </p>
         </div>
       </div>
@@ -115,20 +113,20 @@ export function ExportSection({ readings, userRole }: ExportSectionProps) {
               type="button"
               onClick={() => setRangeOption("24h")}
               aria-pressed={rangeOption === "24h"}
-              className={`min-h-[44px] p-3 rounded-[6px] border text-left text-[13px] transition-colors cursor-pointer ${
+              className={`min-h-[44px] p-3 rounded-lg border text-left text-[13px] transition-colors cursor-pointer ${
                 rangeOption === "24h"
                   ? "border-brand bg-brand text-brand-ink font-semibold"
                   : "border-line bg-surface text-ink hover:bg-surface-2"
               }`}
             >
               <div className="font-semibold">24 Jam Terakhir</div>
-              <div className="text-[12px] opacity-90">288 pembacaan (interval 5 menit)</div>
+              <div className="text-[12px] opacity-90">288 pembacaan (tiap 5 menit)</div>
             </button>
             <button
               type="button"
               onClick={() => setRangeOption("all")}
               aria-pressed={rangeOption === "all"}
-              className={`min-h-[44px] p-3 rounded-[6px] border text-left text-[13px] transition-colors cursor-pointer ${
+              className={`min-h-[44px] p-3 rounded-lg border text-left text-[13px] transition-colors cursor-pointer ${
                 rangeOption === "all"
                   ? "border-brand bg-brand text-brand-ink font-semibold"
                   : "border-line bg-surface text-ink hover:bg-surface-2"
@@ -140,10 +138,8 @@ export function ExportSection({ readings, userRole }: ExportSectionProps) {
           </div>
         </div>
 
-        <div className="p-3 bg-surface-2/60 border border-line rounded-[6px] text-[12px] text-muted leading-[18px]">
-          <strong>Catatan Format:</strong> CSV menggunakan encoding UTF-8 dengan BOM dan
-          pemisah titik-koma (<code>;</code>) sehingga angka desimal berkoma langsung
-          terbaca rapi di Microsoft Excel versi Indonesia tanpa error pemisahan kolom.
+        <div className="p-3 bg-surface-2/60 border border-line rounded-xl text-[12px] text-muted leading-[18px]">
+          <strong>Catatan Format:</strong> File CSV sudah disesuaikan agar angka berkoma dan kolom langsung rapi saat dibuka di Microsoft Excel Indonesia.
         </div>
       </div>
 
@@ -151,7 +147,7 @@ export function ExportSection({ readings, userRole }: ExportSectionProps) {
         <button
           type="button"
           onClick={handleExportCSV}
-          className="min-h-[44px] px-5 bg-brand text-brand-ink rounded-[6px] text-[14px] font-semibold inline-flex items-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
+          className="min-h-[44px] px-5 bg-brand text-brand-ink rounded-lg text-[14px] font-semibold inline-flex items-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
         >
           <Download className="w-4 h-4" aria-hidden="true" />
           <span>Unduh File CSV (.csv)</span>

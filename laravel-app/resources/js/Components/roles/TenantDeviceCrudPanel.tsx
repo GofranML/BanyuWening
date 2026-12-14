@@ -26,8 +26,8 @@ import type { ManagedDevice, Tenant, User } from "@/Types";
 
 const HARDWARE_PROFILES = [
   { value: "ESP32-WROOM-CoreHub-v2", label: "ESP32-WROOM CoreHub v2 (Multi-Sensor + Relay)" },
-  { value: "ESP32-WROOM-Entry1K-v1", label: "ESP32-WROOM Entry 1K v1 (1 Kolam 4-Ch)" },
-  { value: "ESP32-S3-Juragan4K-v2", label: "ESP32-S3 Juragan 4K v2 (PSRAM + DO Pro)" },
+  { value: "ESP32-WROOM-Entry1K-v1", label: "Paket Entry 1 Kolam (4 Jalur)" },
+  { value: "ESP32-S3-Juragan4K-v2", label: "Paket Juragan 4 Kolam (4 Kolam Lengkap)" },
   { value: "ESP32-C3-MiniNode-v1", label: "ESP32-C3 Mini Node v1 (Sensor Satelit Ringkas)" },
 ];
 

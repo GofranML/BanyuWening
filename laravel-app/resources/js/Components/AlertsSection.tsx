@@ -70,7 +70,7 @@ export function AlertsSection({
             type="button"
             onClick={() => setFilter(f.key)}
             aria-pressed={filter === f.key}
-            className={`min-h-[44px] px-3.5 py-2 rounded-[6px] text-[13px] font-semibold border transition-colors ${
+            className={`min-h-[44px] px-3.5 py-2 rounded-lg text-[13px] font-semibold border transition-colors ${
               filter === f.key
                 ? "bg-brand text-brand-ink border-brand"
                 : "bg-surface text-muted border-line hover:bg-surface-2"
@@ -83,14 +83,13 @@ export function AlertsSection({
 
       {/* Alerts List */}
       {filteredAlerts.length === 0 ? (
-        <div className="bg-surface border border-line rounded-[6px] p-8 text-center">
-          <CheckCircle2 className="w-10 h-10 text-aman mx-auto mb-2 opacity-80" />
+        <div className="bg-surface border border-line rounded-2xl p-8 text-center">
+          <CheckCircle2 className="w-10 h-10 text-aman mx-auto mb-2 opacity-80" aria-hidden="true" />
           <h4 className="text-[16px] font-semibold text-ink mb-1">
-            Belum ada peringatan
+            Tidak ada peringatan
           </h4>
           <p className="text-[13px] text-muted max-w-sm mx-auto">
-            Kolam berjalan normal. Seluruh sensor pH, suhu, TDS, dan kekeruhan berada
-            dalam rentang ideal.
+            Semua ukuran air masih dalam batas aman untuk lele.
           </p>
         </div>
       ) : (
@@ -105,7 +104,7 @@ export function AlertsSection({
             return (
               <div
                 key={item.id}
-                className={`bg-surface border border-line rounded-[6px] p-4 transition-opacity ${
+                className={`bg-surface border border-line rounded-xl p-4 sm:p-5 transition-opacity ${
                   isAcked ? "opacity-75" : "opacity-100"
                 }`}
               >
@@ -142,7 +141,7 @@ export function AlertsSection({
                           {formatRelativeTime(item.ts)}
                         </span>
                         <span className="text-[12px] text-muted">
-                          • Parameter:{" "}
+                          Ukuran:{" "}
                           <span className="font-medium text-ink">
                             {item.param}
                           </span>
@@ -172,7 +171,7 @@ export function AlertsSection({
                         {item.telegram_sent && (
                           <span className="inline-flex items-center gap-1 text-brand font-medium">
                             <Send className="w-3 h-3" aria-hidden="true" />
-                            Notifikasi Telegram terkirim
+                            Terkirim ke Telegram
                           </span>
                         )}
                       </div>
@@ -192,7 +191,7 @@ export function AlertsSection({
                       <button
                         type="button"
                         onClick={() => handleAcknowledge(item.id)}
-                        className="min-h-[44px] px-3.5 py-2 border border-line rounded-[6px] text-[13px] font-semibold text-ink hover:bg-surface-2 transition-colors inline-flex items-center gap-1.5"
+                        className="min-h-[44px] px-3.5 py-2 border border-line rounded-lg text-[13px] font-semibold text-ink hover:bg-surface-2 transition-colors inline-flex items-center gap-1.5"
                       >
                         <Check className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
                         <span>Tandai sudah ditangani</span>
