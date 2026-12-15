@@ -634,6 +634,34 @@ function createPetambakVestTexture(THREE: any, maxAniso: number) {
   return tex;
 }
 
+function createPetambakBadgeTexture(THREE: any) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 144;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#F4F1E8";
+  ctx.fillRect(0, 0, 256, 144);
+  ctx.fillStyle = "#166E63";
+  ctx.fillRect(0, 0, 256, 46);
+  ctx.strokeStyle = "#12524A";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 136);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "bold 22px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("BANYUWENING", 128, 31);
+  ctx.fillStyle = "#14302D";
+  ctx.font = "bold 26px sans-serif";
+  ctx.fillText("PETAMBAK", 128, 92);
+  ctx.fillStyle = "#1D7E4E";
+  ctx.font = "bold 17px sans-serif";
+  ctx.fillText("4 KOLAM BIOFLOK", 128, 122);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createPhoneScreenTexture(THREE: any) {
   const canvas = document.createElement("canvas");
   canvas.width = 128;
@@ -915,6 +943,8 @@ interface RobloxPetambakRig {
   z: number;
   rotY: number;
   walkCycle: number;
+  jumpY: number;
+  jumpVelY: number;
 }
 
 function createRobloxPetambakAvatar(
@@ -927,6 +957,7 @@ function createRobloxPetambakAvatar(
 
   const capingTex = createCapingWeaveTexture(THREE, maxAniso);
   const vestTex = createPetambakVestTexture(THREE, maxAniso);
+  const badgeTex = createPetambakBadgeTexture(THREE);
   const phoneTex = createPhoneScreenTexture(THREE);
 
   // Matched natural warm Indonesian skin tone (#cc9a7b) with low envMapIntensity so zero specular washout!
@@ -943,7 +974,7 @@ function createRobloxPetambakAvatar(
     envMapIntensity: 0.16,
   });
 
-  const textures: any[] = [capingTex, vestTex, phoneTex];
+  const textures: any[] = [capingTex, vestTex, badgeTex, phoneTex];
   const loader = new THREE.TextureLoader();
   loader.load(
     "/pics/petambak-roblox-head.png",
@@ -1055,43 +1086,53 @@ function createRobloxPetambakAvatar(
   const rightLeg = buildRobloxLeg(0.088);
   lowerTorso.add(leftLeg.upperLeg, rightLeg.upperLeg);
 
-  // --- UPPER TORSO ---
+  // --- UPPER TORSO (CLEAN SAFARI SHIRT + BANYUWENING FIELD VEST + ID BADGE) ---
   const upperTorso = new THREE.Group();
   upperTorso.position.y = 0.055;
   lowerTorso.add(upperTorso);
 
-  const chestMesh = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.355, 0.29, 0.19, 0.03, 0.014), vestMat);
+  const chestMesh = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.355, 0.29, 0.19, 0.03, 0.014), vestSolidMat);
   chestMesh.position.y = 0.145;
   chestMesh.castShadow = true;
   upperTorso.add(chestMesh);
 
+  // Clean center Khaki Safari V-neck shirt placket & metallic vest zipper track
+  const shirtPlacket = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.072, 0.115, 0.022, 0.008, 0.004), shirtMat);
+  shirtPlacket.position.set(0, 0.242, 0.095);
+  const vestZipper = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.195, 0.018), phoneBodyMat);
+  vestZipper.position.set(0, 0.098, 0.099);
+  const zipSlider = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.024), buckleMat);
+  zipSlider.position.set(0, 0.188, 0.104);
+  upperTorso.add(shirtPlacket, vestZipper, zipSlider);
+
+  // Two clean symmetrical lower vest cargo pockets with buttoned flaps
   for (const px of [-0.095, 0.095]) {
     const pocket = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.095, 0.082, 0.028, 0.01, 0.006), pocketMat);
-    pocket.position.set(px, 0.105, 0.1);
-    const flap = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.1, 0.026, 0.032, 0.008, 0.005), vestSolidMat);
-    flap.position.set(px, 0.14, 0.103);
-    upperTorso.add(pocket, flap);
+    pocket.position.set(px, 0.095, 0.1);
+    const flap = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.1, 0.024, 0.032, 0.008, 0.005), vestSolidMat);
+    flap.position.set(px, 0.132, 0.103);
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 8), buckleMat);
+    btn.rotation.x = Math.PI / 2;
+    btn.position.set(px, 0.13, 0.12);
+    upperTorso.add(pocket, flap, btn);
   }
 
-  const phPen = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.011, 0.011, 0.085, 8),
-    new THREE.MeshStandardMaterial({ color: 0x3ba7e0, roughness: 0.3 })
+  // Crisp BanyuWening Petambak ID Badge clipped cleanly on left chest (replaces glitchy overlapping towel/pen!)
+  const badgeBack = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.086, 0.052, 0.012, 0.006, 0.002), phoneBodyMat);
+  badgeBack.position.set(0.096, 0.215, 0.104);
+  const badgeFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.078, 0.044),
+    new THREE.MeshBasicMaterial({ map: badgeTex })
   );
-  phPen.position.set(-0.072, 0.195, 0.105);
-  phPen.rotation.z = 0.12;
-  const phPenCap = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.022, 0.02), buckleMat);
-  phPenCap.position.set(-0.078, 0.232, 0.105);
-  upperTorso.add(phPen, phPenCap);
+  badgeFace.position.set(0.096, 0.215, 0.112);
+  upperTorso.add(badgeBack, badgeFace);
 
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.092, 0.05, 14), shirtMat);
-  collar.position.y = 0.295;
-  const neckTowel = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.024, 10, 22), towelMat);
-  neckTowel.rotation.x = Math.PI / 2 + 0.12;
-  neckTowel.position.set(0, 0.282, 0.01);
-  const towelEndL = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.044, 0.11, 0.024, 0.008, 0.005), towelMat);
-  towelEndL.position.set(-0.075, 0.23, 0.098);
-  towelEndL.rotation.z = 0.08;
-  upperTorso.add(collar, neckTowel, towelEndL);
+  // Clean Khaki Safari neck & folded shirt collar
+  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.055, 16), skinMat);
+  neckMesh.position.y = 0.305;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.102, 0.038, 16), shirtMat);
+  collar.position.y = 0.288;
+  upperTorso.add(neckMesh, collar);
 
   // --- R15 ARTICULATED ARMS ---
   const buildRobloxArm = (sideX: number, itemType: "bucket" | "phone") => {
@@ -1176,9 +1217,12 @@ function createRobloxPetambakAvatar(
     new THREE.Vector2(0.104, 0.268),
     new THREE.Vector2(0.0, headH),
   ];
-  const headGeo = new THREE.LatheGeometry(headPts, 48);
+  // phiStart = Math.PI moves the LatheGeometry seam to -Z (back of head, hidden under hair) -> ZERO vertical crease on Prabowo's face!
+  const radialSegs = 48;
+  const headGeo = new THREE.LatheGeometry(headPts, radialSegs, Math.PI, Math.PI * 2);
   const posAttr = headGeo.attributes.position;
   const uvArr = new Float32Array(posAttr.count * 2);
+  const ptsPerCol = headPts.length;
   for (let i = 0; i < posAttr.count; i++) {
     let vx = posAttr.getX(i);
     const vy = posAttr.getY(i);
@@ -1188,18 +1232,15 @@ function createRobloxPetambakAvatar(
 
     // Subtle 3D anatomical facial relief around front (+Z) so head has real sculptural depth
     if (vz > 0.04) {
-      // Gentle nose bridge & tip protrusion (centered at angle=0, vNorm ~ 0.44..0.60)
       const noseX = Math.exp(-Math.pow(angle / 0.16, 2));
       const noseY = Math.exp(-Math.pow((vNorm - 0.485) / 0.095, 2));
-      const noseBump = 0.017 * noseX * noseY;
-      // Subtle brow ridge above eyes (vNorm ~ 0.68)
+      const noseBump = 0.016 * noseX * noseY;
       const browX = Math.exp(-Math.pow(angle / 0.42, 2));
       const browY = Math.exp(-Math.pow((vNorm - 0.69) / 0.055, 2));
-      const browBump = 0.005 * browX * browY;
-      // Subtle chin contour (vNorm ~ 0.22)
+      const browBump = 0.004 * browX * browY;
       const chinX = Math.exp(-Math.pow(angle / 0.28, 2));
       const chinY = Math.exp(-Math.pow((vNorm - 0.22) / 0.065, 2));
-      const chinBump = 0.005 * chinX * chinY;
+      const chinBump = 0.004 * chinX * chinY;
       const radialPush = noseBump + browBump + chinBump;
       if (radialPush > 0.0001) {
         const lenXZ = Math.hypot(vx, vz) || 1;
@@ -1209,7 +1250,8 @@ function createRobloxPetambakAvatar(
       }
     }
 
-    uvArr[i * 2] = 0.5 + angle / (Math.PI * 2);
+    const col = Math.floor(i / ptsPerCol);
+    uvArr[i * 2] = col / radialSegs; // 0.5 dead-center at +Z, seamless 0..1 at -Z back!
     uvArr[i * 2 + 1] = vNorm;
   }
   headGeo.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
@@ -1302,6 +1344,8 @@ function createRobloxPetambakAvatar(
     z: 1.48,
     rotY: 0.18,
     walkCycle: 0,
+    jumpY: 0,
+    jumpVelY: 0,
   };
 }
 
@@ -1331,11 +1375,13 @@ export function ThreeUICoreHub3DStage({
   const [lightingMode, setLightingMode] = useState<"comfort" | "daylight">("comfort");
   const [mossCleaned, setMossCleaned] = useState<boolean>(false);
   const [gameToast, setGameToast] = useState<string>(
-    "Mode Mata Nyaman aktif · Gulir mouse / cubit touchpad untuk zoom, klik lantai untuk jalan!"
+    "Mode Malam Sejuk aktif · W/A/S/D jalan, Space loncat, scroll / cubit touchpad untuk zoom!"
   );
   const [showPins, setShowPins] = useState<boolean>(true);
   const [showGuideDrawer, setShowGuideDrawer] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [isWorldEntered, setIsWorldEntered] = useState<boolean>(false);
+  const isInteractive = isWorldEntered || isFullscreen;
   const [selectedHotspot, setSelectedHotspot] = useState<HardwareHotspotSpec | null>(null);
   const [hoveredHotspot, setHoveredHotspot] = useState<{
     id: string;
@@ -1353,6 +1399,7 @@ export function ThreeUICoreHub3DStage({
   const lightingModeRef = useRef<"comfort" | "daylight">(lightingMode);
   const mossCleanedRef = useRef<boolean>(mossCleaned);
   const showPinsRef = useRef<boolean>(showPins);
+  const isInteractiveRef = useRef<boolean>(isInteractive);
   const pinDomRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const petambakTagRef = useRef<HTMLDivElement | null>(null);
   const manualOverrideUntilRef = useRef<number>(0);
@@ -1379,12 +1426,14 @@ export function ThreeUICoreHub3DStage({
   lightingModeRef.current = lightingMode;
   mossCleanedRef.current = mossCleaned;
   showPinsRef.current = showPins;
+  isInteractiveRef.current = isInteractive;
 
   const petambakControlRef = useRef({
     targetX: 0.0,
     targetZ: 1.48,
     autoWalk: false,
     keys: { w: false, a: false, s: false, d: false, shift: false },
+    jumpQueued: false,
     joyX: 0,
     joyY: 0,
     joyActive: false,
@@ -1580,11 +1629,29 @@ export function ThreeUICoreHub3DStage({
       const next = prev === "comfort" ? "daylight" : "comfort";
       setGameToast(
         next === "comfort"
-          ? "Mode Teduh Nyaman aktif — cahaya lembut ramah tema gelap, anti-silau."
-          : "Mode Pagi Teduh aktif — cahaya pagi natural seimbang tanpa silau."
+          ? "Mode Malam Sejuk aktif — pencahayaan lembut ramah tema gelap, anti-silau."
+          : "Mode Pagi Sejuk aktif — cahaya pagi natural seimbang tanpa silau."
       );
       return next;
     });
+  }, []);
+
+  const handleEnterWorld = useCallback(() => {
+    setIsWorldEntered(true);
+    setGameToast("Selamat datang di Dunia BanyuWening · W/A/S/D jalan, Space loncat, scroll/cubit untuk zoom!");
+    setTimeout(() => {
+      stageContainerRef.current?.focus({ preventScroll: true });
+    }, 30);
+  }, []);
+
+  const handleExitWorld = useCallback(() => {
+    setIsWorldEntered(false);
+    setSelectedHotspot(null);
+    setShowGuideDrawer(false);
+    petambakControlRef.current.keys = { w: false, a: false, s: false, d: false, shift: false };
+    if (document.fullscreenElement === stageContainerRef.current) {
+      document.exitFullscreen().catch(() => {});
+    }
   }, []);
 
   const handleToggleFullscreen = useCallback(() => {
@@ -1593,10 +1660,16 @@ export function ThreeUICoreHub3DStage({
     if (document.fullscreenElement === el) {
       document.exitFullscreen().catch(() => {});
     } else if (typeof el.requestFullscreen === "function") {
-      el.requestFullscreen().catch(() => {
-        setIsFullscreen((prev) => !prev);
-      });
+      setIsWorldEntered(true);
+      el.requestFullscreen()
+        .then(() => {
+          stageContainerRef.current?.focus({ preventScroll: true });
+        })
+        .catch(() => {
+          setIsFullscreen((prev) => !prev);
+        });
     } else {
+      setIsWorldEntered(true);
       setIsFullscreen((prev) => !prev);
     }
   }, []);
@@ -1610,6 +1683,7 @@ export function ThreeUICoreHub3DStage({
   }, []);
 
   const handlePointerDown = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isInteractiveRef.current) return;
     if (event.button !== 0 && event.pointerType === "mouse") return;
     setStageFocused(true);
     activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1639,6 +1713,7 @@ export function ThreeUICoreHub3DStage({
   }, []);
 
   const handlePointerMove = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isInteractiveRef.current) return;
     if (activePointersRef.current.has(event.pointerId)) {
       activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     }
@@ -1742,6 +1817,8 @@ export function ThreeUICoreHub3DStage({
     if (!canvas) return undefined;
 
     const onWheel = (e: WheelEvent) => {
+      // Scroll-safe rule: when outside interactive world mode, NEVER hijack website scrolling!
+      if (!isInteractiveRef.current) return;
       const modeScale = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 320 : 1;
       const dy = e.deltaY * modeScale;
       if (Math.abs(dy) < 0.01) return;
@@ -1756,25 +1833,22 @@ export function ThreeUICoreHub3DStage({
         return;
       }
 
-      // Mouse scroll wheel zoom directly on 3D canvas; release to page scroll only when already at zoom limits
-      const curDist = orbitRef.current.targetDist;
-      const canZoomOut = dy > 0 && curDist < 27.85;
-      const canZoomIn = dy < 0 && curDist > 1.18;
-      if (canZoomOut || canZoomIn) {
-        e.preventDefault();
-        e.stopPropagation();
-        const factor = Math.exp(clamp(dy, -240, 240) * 0.00125);
-        orbitRef.current.targetDist = clamp(curDist * factor, 1.15, 28.0);
-        renderOnceRef.current?.();
-      }
+      // Mouse scroll wheel zoom directly on 3D canvas inside interactive world mode
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = Math.exp(clamp(dy, -240, 240) * 0.00125);
+      orbitRef.current.targetDist = clamp(orbitRef.current.targetDist * factor, 1.15, 28.0);
+      renderOnceRef.current?.();
     };
 
     let gestureBaseDist = orbitRef.current.targetDist;
     const onGestureStart = (e: Event) => {
+      if (!isInteractiveRef.current) return;
       e.preventDefault();
       gestureBaseDist = orbitRef.current.targetDist;
     };
     const onGestureChange = (e: Event) => {
+      if (!isInteractiveRef.current) return;
       e.preventDefault();
       const scale = (e as any).scale;
       if (typeof scale === "number" && scale > 0.05) {
@@ -1795,8 +1869,12 @@ export function ThreeUICoreHub3DStage({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!isInteractiveRef.current) return;
       const k = event.key.toLowerCase();
-      if (k === "w" || k === "a" || k === "s" || k === "d") {
+      if (event.code === "Space" || event.key === " ") {
+        event.preventDefault();
+        petambakControlRef.current.jumpQueued = true;
+      } else if (k === "w" || k === "a" || k === "s" || k === "d") {
         event.preventDefault();
         petambakControlRef.current.autoWalk = false;
         petambakControlRef.current.keys[k as "w" | "a" | "s" | "d"] = true;
@@ -1816,14 +1894,18 @@ export function ThreeUICoreHub3DStage({
         event.preventDefault();
         handleResetView();
       } else if (event.key === "Escape") {
-        setSelectedHotspot(null);
-        onClearFocusedHotspot?.();
+        if (selectedHotspot) {
+          setSelectedHotspot(null);
+          onClearFocusedHotspot?.();
+        } else {
+          handleExitWorld();
+        }
       } else if (k === "e" && nearbyStationPhase !== null) {
         event.preventDefault();
         handleJumpStation(nearbyStationPhase);
       }
     },
-    [handleJumpStation, handleResetView, nearbyStationPhase, onClearFocusedHotspot]
+    [handleExitWorld, handleJumpStation, handleResetView, nearbyStationPhase, onClearFocusedHotspot, selectedHotspot]
   );
 
   const handleKeyUp = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -3869,23 +3951,52 @@ export function ThreeUICoreHub3DStage({
             surfaceY = Math.max(surfaceY, -0.46);
           }
         }
-        const smoothY = lerp(petambak.root.position.y, surfaceY, Math.min(1, dt * 12));
+        const smoothBaseY = lerp(petambak.root.position.y - petambak.jumpY, surfaceY, Math.min(1, dt * 12));
+
+        // Spacebar Jump Physics (responsive hop with gravity & airborne R15 pose!)
+        if (ctrl.jumpQueued) {
+          ctrl.jumpQueued = false;
+          if (petambak.jumpY <= 0.02) {
+            petambak.jumpVelY = 4.45;
+          }
+        }
+        if (petambak.jumpY > 0 || petambak.jumpVelY > 0) {
+          petambak.jumpY += petambak.jumpVelY * dt;
+          petambak.jumpVelY -= 13.2 * dt;
+          if (petambak.jumpY <= 0) {
+            petambak.jumpY = 0;
+            petambak.jumpVelY = 0;
+          }
+        }
+        const isAirborne = petambak.jumpY > 0.03;
+        const smoothY = smoothBaseY + petambak.jumpY;
 
         const isWaving = now < actionAnimRef.current.waveUntil;
         const wSin = isWalking ? Math.sin(petambak.walkCycle) : 0;
         const wCos = isWalking ? Math.cos(petambak.walkCycle) : 0;
-        petambak.upperLegL.rotation.x = wSin * 0.52;
-        petambak.lowerLegL.rotation.x = isWalking ? Math.max(0, -wCos) * 0.58 : 0;
-        petambak.upperLegR.rotation.x = -wSin * 0.52;
-        petambak.lowerLegR.rotation.x = isWalking ? Math.max(0, wCos) * 0.58 : 0;
+        if (isAirborne) {
+          petambak.upperLegL.rotation.x = -0.45;
+          petambak.lowerLegL.rotation.x = 0.72;
+          petambak.upperLegR.rotation.x = 0.25;
+          petambak.lowerLegR.rotation.x = 0.52;
+        } else {
+          petambak.upperLegL.rotation.x = wSin * 0.52;
+          petambak.lowerLegL.rotation.x = isWalking ? Math.max(0, -wCos) * 0.58 : 0;
+          petambak.upperLegR.rotation.x = -wSin * 0.52;
+          petambak.lowerLegR.rotation.x = isWalking ? Math.max(0, wCos) * 0.58 : 0;
+        }
 
-        petambak.upperArmL.rotation.x = -wSin * 0.34;
-        petambak.lowerArmL.rotation.x = -0.18 - Math.abs(wSin) * 0.14;
+        petambak.upperArmL.rotation.x = isAirborne ? -0.85 : -wSin * 0.34;
+        petambak.lowerArmL.rotation.x = isAirborne ? -0.42 : -0.18 - Math.abs(wSin) * 0.14;
 
         if (isWaving) {
           petambak.upperArmR.rotation.x = -2.45;
           petambak.upperArmR.rotation.z = -0.35 + Math.sin(elapsed * 12) * 0.32;
           petambak.lowerArmR.rotation.x = -0.35;
+        } else if (isAirborne) {
+          petambak.upperArmR.rotation.z = lerp(petambak.upperArmR.rotation.z, -0.32, k);
+          petambak.upperArmR.rotation.x = -0.95;
+          petambak.lowerArmR.rotation.x = -0.38;
         } else {
           petambak.upperArmR.rotation.z = lerp(petambak.upperArmR.rotation.z, 0, k);
           petambak.upperArmR.rotation.x = -0.42 + wSin * 0.14;
@@ -4260,12 +4371,13 @@ export function ThreeUICoreHub3DStage({
 
         tmpVec.set(petambak.x, petambak.root.position.y + 1.72, petambak.z);
         const showPetambakBadge =
+          isInteractiveRef.current &&
           preset.id !== "petambak_closeup" &&
           orbitRef.current.dist < 15.5 &&
           orbitRef.current.pitch < 0.92;
         projectAndPlace(petambakTagRef.current, tmpVec, showPetambakBadge);
 
-        const pinsEnabled = showPinsRef.current && preset.id !== "petambak_closeup";
+        const pinsEnabled = isInteractiveRef.current && showPinsRef.current && preset.id !== "petambak_closeup";
         for (const hs of HARDWARE_HOTSPOTS) {
           if (!hs.showPin) continue;
           const btn = pinDomRefs.current[hs.id];
@@ -4459,11 +4571,17 @@ export function ThreeUICoreHub3DStage({
             onPointerUp={endPointerDrag}
             onPointerCancel={endPointerDrag}
             onPointerLeave={() => setHoveredHotspot(null)}
-            onDoubleClick={handleResetView}
+            onDoubleClick={isInteractive ? handleResetView : undefined}
             className={`absolute inset-0 block h-full w-full ${
-              isDragging ? "cursor-grabbing" : hoveredHotspot ? "cursor-pointer" : "cursor-grab"
+              !isInteractive
+                ? "pointer-events-none"
+                : isDragging
+                ? "cursor-grabbing"
+                : hoveredHotspot
+                ? "cursor-pointer"
+                : "cursor-grab"
             }`}
-            style={{ width: "100%", height: "100%", touchAction: "none" }}
+            style={{ width: "100%", height: "100%", touchAction: isInteractive ? "none" : "auto" }}
           />
         )}
 
@@ -4520,59 +4638,109 @@ export function ThreeUICoreHub3DStage({
       </div>
 
       {/* ===================================================================== */}
-      {/* FLOATING TOP TOOLBAR (EYE-COMFORT DARK BOTANICAL SLATE)               */}
+      {/* SCROLL-SAFE ENTRY GATE OVERLAY (WHEN OUTSIDE INTERACTIVE 3D WORLD)    */}
       {/* ===================================================================== */}
-      <div className="pointer-events-none absolute top-0 inset-x-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 pt-3">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowGuideDrawer((prev) => !prev)}
-            aria-expanded={showGuideDrawer}
-            className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] font-bold border shadow-md transition-all ${
-              showGuideDrawer
-                ? "bg-[#197D70] text-white border-[#7FD3A0]"
-                : "bg-[#0F211F]/90 text-[#EDEAE2] border-[#294D47] hover:bg-[#183430]"
-            }`}
-          >
-            {showGuideDrawer ? (
-              <PanelLeftClose className="w-4 h-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <PanelLeftOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>Panduan 6 Bagian</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleZoomPetambakFace}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] font-bold bg-[#2B2412]/92 text-[#F5D68A] border border-[#D49B38]/65 shadow-md hover:bg-[#3A3017] transition-all"
-          >
-            <User className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Lihat Wajah Petambak</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleHat}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold bg-[#0F211F]/90 text-[#EDEAE2] border border-[#294D47] shadow-md hover:bg-[#183430] transition-all"
-          >
-            <span>{hatMode === "caping" ? "Topi: Caping" : "Topi: Peci"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleLighting}
-            title="Ubah tingkat pencahayaan agar nyaman di mata"
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold bg-[#0F211F]/90 text-[#CFE8E2] border border-[#294D47] shadow-md hover:bg-[#183430] transition-all"
-          >
-            {lightingMode === "comfort" ? (
-              <Moon className="w-3.5 h-3.5 text-[#7FD3A0]" aria-hidden="true" />
-            ) : (
-              <CloudSun className="w-3.5 h-3.5 text-[#F2C94C]" aria-hidden="true" />
-            )}
-            <span>{lightingMode === "comfort" ? "Teduh Nyaman" : "Pagi Teduh"}</span>
-          </button>
+      {!isInteractive && (
+        <div className="pointer-events-none absolute inset-0 z-25 flex flex-col items-center justify-center bg-gradient-to-b from-[#0A1817]/35 via-transparent to-[#0A1817]/60 px-4">
+          <div className="pointer-events-auto max-w-[460px] rounded-2xl bg-[#0D1E1C]/92 border border-[#2C5B54] px-6 py-5 text-center shadow-2xl backdrop-blur-md">
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7FD3A0]">
+              Simulasi Tambak Ikan Lele 3D 1:1
+            </div>
+            <h3 className="mt-1.5 text-[19px] sm:text-[21px] font-bold text-[#F3F1EC] leading-snug">
+              Jelajahi Dunia 3D BanyuWening
+            </h3>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#B6C7C3]">
+              Interaksi 3D dikunci saat menggulir halaman agar scroll tetap lancar. Masuk untuk
+              menggerakkan Petambak (W/A/S/D + Space loncat) &amp; zoom 360°.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleEnterWorld}
+                className="min-h-[42px] inline-flex items-center gap-2 rounded-xl bg-[#197D70] hover:bg-[#1E9283] text-white border border-[#7FD3A0]/60 px-5 py-2 text-[13px] font-bold shadow-lg transition-all"
+              >
+                <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+                <span>Masuk ke Dunia BanyuWening</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleFullscreen}
+                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[#152D2A] hover:bg-[#1E3F3B] text-[#EDEAE2] border border-[#2D5852] px-4 py-2 text-[12.5px] font-semibold shadow-md transition-all"
+              >
+                <Maximize2 className="w-4 h-4" aria-hidden="true" />
+                <span>Layar Penuh</span>
+              </button>
+            </div>
+          </div>
         </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* FLOATING TOP TOOLBAR (ACTIVE ONLY INSIDE INTERACTIVE 3D WORLD)        */}
+      {/* ===================================================================== */}
+      {isInteractive && (
+        <>
+          <div className="pointer-events-none absolute top-0 inset-x-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 pt-3">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExitWorld}
+                title="Kunci kembali dunia 3D agar scroll halaman lancar"
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-bold bg-[#2B1717]/92 text-[#F5B7B1] border border-[#8C3B3B] shadow-md hover:bg-[#3E2020] transition-all"
+              >
+                <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Keluar Dunia 3D</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowGuideDrawer((prev) => !prev)}
+                aria-expanded={showGuideDrawer}
+                className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] font-bold border shadow-md transition-all ${
+                  showGuideDrawer
+                    ? "bg-[#197D70] text-white border-[#7FD3A0]"
+                    : "bg-[#0F211F]/90 text-[#EDEAE2] border-[#294D47] hover:bg-[#183430]"
+                }`}
+              >
+                {showGuideDrawer ? (
+                  <PanelLeftClose className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <PanelLeftOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>Panduan 6 Bagian</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleZoomPetambakFace}
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] font-bold bg-[#2B2412]/92 text-[#F5D68A] border border-[#D49B38]/65 shadow-md hover:bg-[#3A3017] transition-all"
+              >
+                <User className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Lihat Wajah Petambak</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleHat}
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold bg-[#0F211F]/90 text-[#EDEAE2] border border-[#294D47] shadow-md hover:bg-[#183430] transition-all"
+              >
+                <span>{hatMode === "caping" ? "Topi: Caping" : "Topi: Peci"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleLighting}
+                title="Ubah tingkat pencahayaan agar nyaman di mata"
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold bg-[#0F211F]/90 text-[#CFE8E2] border border-[#294D47] shadow-md hover:bg-[#183430] transition-all"
+              >
+                {lightingMode === "comfort" ? (
+                  <Moon className="w-3.5 h-3.5 text-[#7FD3A0]" aria-hidden="true" />
+                ) : (
+                  <CloudSun className="w-3.5 h-3.5 text-[#F2C94C]" aria-hidden="true" />
+                )}
+                <span>{lightingMode === "comfort" ? "Malam Sejuk" : "Pagi Sejuk"}</span>
+              </button>
+            </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <label className="sr-only" htmlFor="bw-3d-camera-preset">
@@ -4916,8 +5084,12 @@ export function ThreeUICoreHub3DStage({
       {/* ===================================================================== */}
       {/* FLOATING BOTTOM ACTION BAR + JOYSTICK + 3 STATUS PILLS (DARK SLATE)   */}
       {/* ===================================================================== */}
-      <div className="pointer-events-none absolute bottom-0 inset-x-0 z-20 px-3 sm:px-5 pb-3">
-        <div className="pointer-events-auto rounded-2xl bg-[#0E1E1C]/90 border border-[#284B46] shadow-2xl backdrop-blur-md px-3.5 py-2.5 flex flex-col gap-2">
+      <div
+        className={`pointer-events-none absolute bottom-0 inset-x-0 z-20 px-3 sm:px-5 pb-2.5 ${
+          !isFullscreen ? "lg:pr-28" : ""
+        }`}
+      >
+        <div className="pointer-events-auto rounded-2xl bg-[#0E1E1C]/92 border border-[#284B46] shadow-2xl backdrop-blur-md px-3 py-2 flex flex-col gap-1.5">
           {/* Row 1: Joystick + 6 Interactive Scenario Buttons */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -4943,17 +5115,17 @@ export function ThreeUICoreHub3DStage({
                 }}
                 onPointerCancel={releaseJoystick}
                 title="Geser tombol bulat untuk menggerakkan Petambak"
-                className="relative h-11 w-11 shrink-0 rounded-full bg-[#152E2B] border-2 border-[#2D7A6E] grid place-items-center select-none touch-none cursor-grab active:cursor-grabbing shadow-inner"
+                className="relative h-10 w-10 shrink-0 rounded-full bg-[#152E2B] border-2 border-[#2D7A6E] grid place-items-center select-none touch-none cursor-grab active:cursor-grabbing shadow-inner"
               >
                 <div
-                  className="h-4.5 w-4.5 rounded-full bg-[#52C49A] shadow-md transition-transform duration-75"
+                  className="h-4 w-4 rounded-full bg-[#52C49A] shadow-md transition-transform duration-75"
                   style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }}
                 />
               </div>
-              <div className="hidden xl:block text-[11px] font-medium leading-tight text-[#AFC4BF] max-w-[210px]">
+              <div className="hidden xl:block text-[11px] font-medium leading-tight text-[#AFC4BF] max-w-[235px]">
                 {stageFocused
-                  ? "W/A/S/D atau klik lantai untuk jalan · Scroll / Cubit untuk Zoom"
-                  : "Geser joystick / klik lantai · Scroll / Cubit Touchpad untuk Zoom"}
+                  ? "W/A/S/D jalan · Shift lari · Space loncat · Scroll/Cubit zoom"
+                  : "Joystick / klik lantai · Space loncat · Scroll/Cubit zoom"}
               </div>
             </div>
 
@@ -5020,13 +5192,15 @@ export function ThreeUICoreHub3DStage({
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-xl bg-[#142D2A] border border-[#26504A] px-3 py-1.5 text-[12px] leading-snug text-[#E4E0D8]">
+            <div className="lg:col-span-7 rounded-xl bg-[#142D2A] border border-[#26504A] px-3 py-1.5 text-[11.5px] leading-snug text-[#E4E0D8]">
               <strong className="text-[#7FD3A0] mr-1">Penjelasan Gampang:</strong>
               <span>{activeScenario.plainNarration}</span>
             </div>
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

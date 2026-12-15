@@ -746,7 +746,7 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
     mainFunction:
       "Karakter petambak bebas jalan tanpa batas mengelilingi seluruh kawasan tambak 1:1 — dari 4 kolam bioflok, rumah jaga, pematang kolam tanah, hingga jembatan kayu irigasi.",
     clientPitch:
-      "Klik lantai/tanah/pematang mana saja, geser joystick, atau tekan W/A/S/D (+ Shift untuk jalan cepat) sambil scroll / cubit touchpad untuk zoom!",
+      "Klik lantai/tanah/pematang mana saja, geser joystick, atau tekan W/A/S/D (+ Shift untuk lari, Space untuk loncat) sambil scroll / cubit touchpad untuk zoom!",
     plainDetail:
       "Anda juga bisa mengganti topinya (Caping Petambak atau Peci Hitam) dan melihat wajahnya dari dekat lewat tombol di atas.",
     relatedScenario: "normal",
