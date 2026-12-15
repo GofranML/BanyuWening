@@ -131,7 +131,7 @@ export const CAMERA_PRESETS: Record<CameraFocusPresetId, CameraPresetSpec> = {
   },
   tambak_panorama: {
     id: "tambak_panorama",
-    label: "Lihat Luas Seluruh Kawasan Tambak 1:1",
+    label: "Lihat Luas Seluruh Kawasan Tambak",
     shortLabel: "Kawasan Tambak",
     yaw: 0.46,
     pitch: 0.46,
@@ -636,7 +636,7 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
   {
     id: "tarpaulin_ponds",
     designator: "4 Kolam Bioflok",
-    categoryLabel: "AREA KOLAM LELE 1:1",
+    categoryLabel: "AREA KOLAM LELE",
     shortLabel: "4 Kolam Terpal Bundar Wiremesh Bioflok",
     board: "pond",
     anchorType: "pond_basin",
@@ -744,7 +744,7 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
     cameraPreset: "petambak_closeup",
     petambakTarget: [0.1, 1.38],
     mainFunction:
-      "Karakter petambak bebas jalan tanpa batas mengelilingi seluruh kawasan tambak 1:1 — dari 4 kolam bioflok, rumah jaga, pematang kolam tanah, hingga jembatan kayu irigasi.",
+      "Karakter petambak bebas berjalan mengelilingi seluruh kawasan tambak — dari 4 kolam bioflok, rumah jaga, pematang kolam tanah, hingga jembatan kayu irigasi.",
     clientPitch:
       "Klik lantai/tanah/pematang mana saja, geser joystick, atau tekan W/A/S/D (+ Shift untuk lari, Space untuk loncat) sambil scroll / cubit touchpad untuk zoom!",
     plainDetail:
