@@ -360,7 +360,7 @@ class LandingContent extends Model
 
             'arch_heading_1' => static::getValue('arch_heading_1', 'Fungsional.'),
             'arch_heading_2' => static::getValue('arch_heading_2', 'Dari desain.'),
-            'arch_aside' => static::getValue('arch_aside', 'Enam bagian utama BanyuWening, dari dalam kolam sampai ke WhatsApp di HP Anda. Gulir halaman atau klik salah satu bagian untuk melihat simulasi 3D-nya.'),
+            'arch_aside' => static::getValue('arch_aside', 'Enam bagian utama BanyuWening, dari dalam kolam sampai ke WhatsApp di HP Anda. Klik langsung bagian pada model 3D untuk melihat fungsi dan cara kerjanya.'),
             'arch_phases' => static::getValue('arch_phases', self::DEFAULT_ARCH_PHASES),
 
             'packages_heading' => static::getValue('packages_heading', 'Pilih paket sesuai jumlah kolam'),

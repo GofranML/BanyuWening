@@ -37,24 +37,38 @@ export interface ArchChapterSpec {
   bomHotspotIds: string[];
 }
 
+export type HotspotAnchorType =
+  | "hub_box"
+  | "hub_pcb"
+  | "hub_power"
+  | "hub_lid"
+  | "pln_cable"
+  | "pond_cables"
+  | "pondsensor_pcb"
+  | "pond_underwater"
+  | "pond_basin"
+  | "pond_aerator"
+  | "pond_fish"
+  | "feeder_gantry"
+  | "cloud_signal"
+  | "petambak";
+
 export interface HardwareHotspotSpec {
   id: string;
   designator: string;
+  categoryLabel: string;
   shortLabel: string;
-  board: "corehub" | "pondsensor" | "pond" | "cloud";
-  anchorType:
-    | "hub_pcb"
-    | "hub_power"
-    | "hub_lid"
-    | "pondsensor_pcb"
-    | "pond_underwater"
-    | "cloud_gantry";
+  board: "corehub" | "pondsensor" | "pond" | "cloud" | "arena";
+  anchorType: HotspotAnchorType;
   localPos: [number, number, number];
   cameraPreset: CameraFocusPresetId;
   petambakTarget: [number, number];
+  mainFunction: string;
   clientPitch: string;
-  technicalSpec: string;
+  plainDetail: string;
   relatedScenario: SimulationScenarioId;
+  showPin?: boolean;
+  requiresBoxOpen?: boolean;
 }
 
 export interface SimulationScenarioSpec {
@@ -78,7 +92,9 @@ export interface SimulationScenarioSpec {
   lcdLine2: string;
   voltmeterIn: string;
   voltmeterOut: string;
-  weningBotNarration: string;
+  waTitle: string;
+  waMessage: string;
+  plainNarration: string;
   recommendedPreset: CameraFocusPresetId;
   petambakTarget: [number, number];
 }
@@ -103,10 +119,10 @@ export const CAMERA_PRESETS: Record<CameraFocusPresetId, CameraPresetSpec> = {
     shortLabel: "4 Kolam",
     yaw: 0.42,
     pitch: 0.44,
-    dist: 6.8,
-    lookAt: [0, 0.25, 0.95],
-    explodeHub: 0.22,
-    explodePondBox: 0.15,
+    dist: 7.2,
+    lookAt: [0, 0.2, 0.95],
+    explodeHub: 0,
+    explodePondBox: 0,
     followPetambak: true,
   },
   corehub_pcb: {
@@ -137,32 +153,32 @@ export const CAMERA_PRESETS: Record<CameraFocusPresetId, CameraPresetSpec> = {
     shortLabel: "Kotak Sensor",
     yaw: -0.45,
     pitch: 0.48,
-    dist: 3.1,
+    dist: 3.15,
     lookAt: [-2.85, 0.25, 2.05],
-    explodeHub: 0.12,
+    explodeHub: 0.08,
     explodePondBox: 1.0,
   },
   underwater_lele: {
     id: "underwater_lele",
-    label: "Lihat Dalam Air: Pipa Pelindung & Ikan Lele",
+    label: "Lihat Dalam Air: Pipa Sensor & Ikan Lele",
     shortLabel: "Dalam Kolam & Lele",
     yaw: 0.28,
     pitch: 0.34,
-    dist: 4.3,
-    lookAt: [-0.95, -0.18, 2.75],
-    explodeHub: 0.1,
-    explodePondBox: 0.45,
+    dist: 4.15,
+    lookAt: [-0.95, -0.15, 2.75],
+    explodeHub: 0.05,
+    explodePondBox: 0.42,
   },
   feeder_cloud: {
     id: "feeder_cloud",
-    label: "Lihat Pakan Otomatis & Perkiraan Air",
-    shortLabel: "Pakan & Perkiraan",
-    yaw: 0.72,
-    pitch: 0.42,
+    label: "Lihat Pakan Otomatis & Kabar WhatsApp",
+    shortLabel: "Pakan & Kabar WA",
+    yaw: 0.68,
+    pitch: 0.4,
     dist: 7.45,
-    lookAt: [0.35, 1.15, 0.85],
-    explodeHub: 0.35,
-    explodePondBox: 0.2,
+    lookAt: [0.35, 1.05, 0.95],
+    explodeHub: 0.2,
+    explodePondBox: 0.12,
   },
 };
 
@@ -188,8 +204,10 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
     lcdLine2: "AIR AMAN PLN:ON ",
     voltmeterIn: "12.1",
     voltmeterOut: "5.00",
-    weningBotNarration:
-      "Kondisi 4 kolam sehat! Listrik rumah/tambak menyalakan alat sekaligus mengisi baterai cadangan secara otomatis. Ikan lele berenang tenang di air yang terjaga.",
+    waTitle: "KABAR WHATSAPP · AMAN",
+    waMessage: "4 Kolam sehat. Perkiraan 1-3 jam aman.",
+    plainNarration:
+      "Kondisi 4 kolam sehat. Listrik rumah atau tambak menyalakan alat sekaligus mengisi baterai cadangan secara otomatis, sementara ikan lele berenang tenang di dalam kolam.",
     recommendedPreset: "petambak_arena",
     petambakTarget: [0.1, 1.35],
   },
@@ -214,7 +232,9 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
     lcdLine2: "SIMPAN DATA 3HR ",
     voltmeterIn: "08.2",
     voltmeterOut: "5.00",
-    weningBotNarration:
+    waTitle: "INFO WHATSAPP · PLN MATI",
+    waMessage: "Baterai cadangan aktif. Data aman 3 hari.",
+    plainNarration:
       "Saat listrik PLN padam tengah malam, baterai cadangan di dalam kotak langsung menyambung seketika tanpa membuat alat mati. Catatan kondisi air disimpan aman sampai 3 hari dan dikirim ke WhatsApp saat listrik menyala lagi.",
     recommendedPreset: "ups_power",
     petambakTarget: [-1.45, 0.55],
@@ -232,7 +252,7 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
     ph: "6,62",
     tempC: "29,6°C",
     tdsPpm: "548 (Agak Pekat)",
-    doEst: "3,4 → 6,1 (Pulih)",
+    doEst: "3,4 ke 6,1 (Pulih)",
     relayStateText: "Aerator & pompa menyala",
     littleFsText: "Kirim peringatan ke WhatsApp",
     fishBehaviorText: "Lele mulai naik mencari udara lalu tenang saat aerator menyala",
@@ -240,8 +260,10 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
     lcdLine2: "AERATOR MENYALA ",
     voltmeterIn: "12.0",
     voltmeterOut: "5.00",
-    weningBotNarration:
-      "Simulasi jam 2 dini hari: udara di dalam air berkurang sehingga ikan lele mulai naik ke permukaan. Alat langsung menyalakan gelembung aerator secara otomatis untuk mengembalikan oksigen kolam!",
+    waTitle: "PERINGATAN WA · OKSIGEN",
+    waMessage: "Oksigen turun! Aerator nyala otomatis.",
+    plainNarration:
+      "Simulasi jam 2 dini hari: udara di dalam air berkurang sehingga ikan lele mulai naik ke permukaan. Alat langsung menyalakan gelembung aerator secara otomatis untuk mengembalikan oksigen kolam.",
     recommendedPreset: "underwater_lele",
     petambakTarget: [-0.8, 2.35],
   },
@@ -266,8 +288,10 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
     lcdLine2: "ABAIKAN+INFO WA ",
     voltmeterIn: "12.1",
     voltmeterOut: "5.00",
-    weningBotNarration:
-      "Sensor kekeruhan Kolam 2 tertutup lumut tebal! Alat otomatis mengenali bacaan yang tidak wajar dan mengabaikannya sementara supaya pompa tidak salah menyala, lalu mengingatkan Anda lewat WhatsApp untuk membilas sensor.",
+    waTitle: "PENGINGAT WA · BILAS SENSOR",
+    waMessage: "Sensor Kolam 2 kotor lumut. Pompa aman.",
+    plainNarration:
+      "Sensor kekeruhan Kolam 2 tertutup lumut tebal. Alat otomatis mengenali bacaan yang tidak wajar dan mengabaikannya sementara supaya pompa tidak salah menyala, lalu mengingatkan Anda lewat WhatsApp untuk membilas sensor.",
     recommendedPreset: "underwater_lele",
     petambakTarget: [-1.15, 2.25],
   },
@@ -292,7 +316,9 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
     lcdLine2: "pH TETAP AKURAT ",
     voltmeterIn: "12.1",
     voltmeterOut: "5.00",
-    weningBotNarration:
+    waTitle: "STATUS WA · SENSOR AWET",
+    waMessage: "Mode anti-karat aktif. Bacaan pH bersih.",
+    plainNarration:
       "Alat biasa sering rusak dalam 2 minggu karena besi sensor terus dialiri listrik di dalam air sampai berkarat. Di BanyuWening, sensor kepekatan air hanya dinyalakan sekejap saat mengukur supaya awet berbulan-bulan dan tidak mengganggu sensor pH.",
     recommendedPreset: "pondsensor_pcb",
     petambakTarget: [-2.25, 1.85],
@@ -300,7 +326,7 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
   feeder_cloud: {
     id: "feeder_cloud",
     label: "Pakan Otomatis & Perkiraan Air 1–3 Jam",
-    shortLabel: "Pakan & Perkiraan",
+    shortLabel: "Pakan & Kabar WA",
     tone: "brand",
     badgeText: "PAKAN OTOMATIS · PERKIRAAN AIR 1–3 JAM",
     powerSource: "Listrik PLN + Penebar Pakan Otomatis",
@@ -318,8 +344,10 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
     lcdLine2: "3 JAM DEPAN:AMAN",
     voltmeterIn: "12.1",
     voltmeterOut: "5.00",
-    weningBotNarration:
-      "Kotak kendali siap dihubungkan ke alat penebar pakan otomatis untuk 4 kolam sekaligus, sambil memperkirakan kondisi air 1–3 jam ke depan dan memberi kabar ke WhatsApp sebelum ikan sempat stres.",
+    waTitle: "WHATSAPP · PAKAN & PREDIKSI",
+    waMessage: "Pakan 4 kolam ditebar. 3 jam ke depan aman.",
+    plainNarration:
+      "Kotak kendali siap dihubungkan ke alat penebar pakan otomatis untuk 4 kolam sekaligus, sambil memperkirakan kondisi air 1 sampai 3 jam ke depan dan memberi kabar ke WhatsApp sebelum ikan sempat stres.",
     recommendedPreset: "feeder_cloud",
     petambakTarget: [1.5, 1.15],
   },
@@ -327,154 +355,364 @@ export const SIMULATION_SCENARIOS: Record<SimulationScenarioId, SimulationScenar
 
 export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
   {
-    id: "u1_esp32",
-    designator: "Otak Alat",
-    shortLabel: "Otak Pengendali Utama",
+    id: "box_ip65",
+    designator: "Kotak Utama",
+    categoryLabel: "KOTAK KENDALI UTAMA",
+    shortLabel: "Kotak Kendali Tahan Hujan",
     board: "corehub",
-    anchorType: "hub_pcb",
-    localPos: [-0.28, 0.24, -0.22],
-    cameraPreset: "corehub_pcb",
-    petambakTarget: [-0.35, 0.95],
+    anchorType: "hub_box",
+    localPos: [0, 0.25, 0.55],
+    cameraPreset: "petambak_arena",
+    petambakTarget: [0.0, 1.15],
+    mainFunction:
+      "Melindungi seluruh mesin pengendali kolam dari hujan, panas matahari, cipratan air, dan debu di area tambak.",
     clientPitch:
-      "Otak utama BanyuWening yang membaca kondisi 4 kolam dan langsung menyalakan aerator atau pompa sendiri di pinggir kolam—tetap bekerja penuh walau WiFi mati.",
-    technicalSpec:
-      "Dipasang memakai dudukan khusus agar mudah dicabut-pasang bila perlu perawatan, dengan sinyal WiFi yang kuat dan penyimpanan data cadangan hingga 3 hari.",
+      "Cukup pasang 1 kotak utama ini di pinggir kolam untuk mengatur sampai 4 kolam lele sekaligus, sehingga biaya jauh lebih hemat dan pemasangan rapi.",
+    plainDetail:
+      "Dilengkapi karet penutup rapat, pengunci samping, tombol darurat merah di samping kotak untuk mematikan semua saklar seketika, dan colokan putar kedap air di bagian depan.",
     relatedScenario: "normal",
-  },
-  {
-    id: "u2_u4_ads1115",
-    designator: "Pembaca Sensor",
-    shortLabel: "Pembaca Sensor 4 Kolam",
-    board: "corehub",
-    anchorType: "hub_pcb",
-    localPos: [0.12, 0.16, 0.44],
-    cameraPreset: "corehub_pcb",
-    petambakTarget: [-0.15, 0.98],
-    clientPitch:
-      "Tiga pembaca sensor berketelitian tinggi untuk memantau pH, kepekatan air, dan kekeruhan di 4 kolam sekaligus secara terpisah sehingga angkanya tidak tercampur.",
-    technicalSpec:
-      "Memiliki 12 jalur pembacaan terpisah yang bebas gangguan sinyal WiFi sehingga angka kondisi air tetap stabil siang dan malam.",
-    relatedScenario: "mud_watchdog",
-  },
-  {
-    id: "ups_oring",
-    designator: "Baterai Cadangan",
-    shortLabel: "Baterai Anti Mati Listrik",
-    board: "corehub",
-    anchorType: "hub_pcb",
-    localPos: [-0.95, 0.18, -0.25],
-    cameraPreset: "ups_power",
-    petambakTarget: [-1.45, 0.55],
-    clientPitch:
-      "Saat listrik PLN padam tengah malam, baterai cadangan langsung menyambung seketika tanpa membuat alat mati, lalu otomatis mengisi ulang saat listrik menyala lagi.",
-    technicalSpec:
-      "Dilengkapi pengisi daya otomatis dan pendeteksi listrik padam yang langsung memberi kabar ke WhatsApp bila listrik tambak mati atau baterai menipis.",
-    relatedScenario: "power_outage",
-  },
-  {
-    id: "lm2596_u9",
-    designator: "Penstabil Listrik",
-    shortLabel: "Penstabil Arus & Layar Tegangan",
-    board: "corehub",
-    anchorType: "hub_power",
-    localPos: [-0.82, 0.18, 0.25],
-    cameraPreset: "ups_power",
-    petambakTarget: [-1.45, 0.55],
-    clientPitch:
-      "Menjaga aliran listrik di dalam kotak selalu stabil dan aman walau listrik PLN naik-turun, lengkap dengan layar angka tegangan supaya mudah dicek.",
-    technicalSpec:
-      "Jalur listrik untuk otak alat dan saklar dipisah sehingga alat tidak pernah mati mendadak saat aerator atau pompa baru menyala.",
-    relatedScenario: "power_outage",
-  },
-  {
-    id: "u5_u10_relays",
-    designator: "Saklar Otomatis",
-    shortLabel: "8 Saklar Aerator & Pompa",
-    board: "corehub",
-    anchorType: "hub_power",
-    localPos: [0.42, 0.22, -0.18],
-    cameraPreset: "corehub_pcb",
-    petambakTarget: [0.45, 0.95],
-    clientPitch:
-      "Menyalakan hingga 4 aerator dan 4 pompa listrik rumah (220V) secara otomatis dan aman, disertai pengaman agar pompa tidak salah menyala saat alat baru dihidupkan.",
-    technicalSpec:
-      "Dilengkapi pemisah arus listrik demi keamanan petambak dan satu tombol darurat untuk mematikan semua saklar seketika bila diperlukan.",
-    relatedScenario: "low_do_fuzzy",
+    showPin: true,
+    requiresBoxOpen: false,
   },
   {
     id: "u6_rtc_lcd",
-    designator: "Layar & Memori",
-    shortLabel: "Layar Angka & Simpan Data 3 Hari",
+    designator: "Layar Angka",
+    categoryLabel: "KOTAK KENDALI UTAMA",
+    shortLabel: "Layar Angka & Memori 3 Hari",
     board: "corehub",
     anchorType: "hub_lid",
     localPos: [0.0, 0.16, 0.0],
     cameraPreset: "corehub_pcb",
     petambakTarget: [0.0, 1.15],
+    mainFunction:
+      "Menampilkan pH, suhu, kepekatan air, dan status listrik secara langsung di tutup kotak pinggir kolam.",
     clientPitch:
-      "Petambak bisa langsung melihat pH, suhu, kepekatan air, dan status listrik di layar kotak pinggir kolam tanpa harus membuka HP, plus jam internal untuk simpan data 3 hari.",
-    technicalSpec:
-      "Tersedia juga colokan cadangan bila suatu saat petambak ingin menambahkan sensor oksigen tambahan.",
-    relatedScenario: "power_outage",
+      "Petambak bisa langsung membaca kondisi kolam sambil berjalan keliling tanpa harus selalu membuka HP.",
+    plainDetail:
+      "Di dalamnya juga ada jam internal dan penyimpanan cadangan hingga 3 hari. Kalau internet di tambak mati, semua catatan air tetap aman dan terkirim otomatis begitu WiFi menyala lagi.",
+    relatedScenario: "normal",
+    showPin: true,
+    requiresBoxOpen: false,
   },
   {
-    id: "silo_feeder_port",
-    designator: "Jalur Pakan",
-    shortLabel: "Sambungan Alat Pakan Otomatis",
+    id: "u1_esp32",
+    designator: "Otak Alat",
+    categoryLabel: "ISI KOTAK UTAMA",
+    shortLabel: "Otak Pengendali Otomatis",
     board: "corehub",
     anchorType: "hub_pcb",
-    localPos: [1.05, 0.2, 0.05],
-    cameraPreset: "feeder_cloud",
-    petambakTarget: [1.45, 1.05],
+    localPos: [-0.26, 0.24, -0.22],
+    cameraPreset: "corehub_pcb",
+    petambakTarget: [-0.35, 0.95],
+    mainFunction:
+      "Mengatur seluruh pembacaan sensor 4 kolam dan memutuskan kapan aerator atau pompa harus menyala secara otomatis.",
     clientPitch:
-      "Kotak kendali sudah siap disambungkan ke alat penebar pakan otomatis dan tangki pakan cadangan kapan saja tanpa perlu mengganti kotak utama.",
-    technicalSpec:
-      "Tersedia lampu penanda khusus saat jadwal pakan berjalan serta pengaman agar pakan tidak macet atau tumpah berlebihan.",
-    relatedScenario: "feeder_cloud",
+      "Tetap bekerja penuh menjaga kolam walau WiFi mati total tengah malam, karena keputusan aerator diambil langsung di dalam kotak.",
+    plainDetail:
+      "Dipasang dengan dudukan soket yang mudah dilepas-pasang bila suatu saat perlu diservis, sehingga perawatan bisa dilakukan cepat oleh teknisi lokal.",
+    relatedScenario: "normal",
+    showPin: true,
+    requiresBoxOpen: true,
+  },
+  {
+    id: "u2_u4_ads1115",
+    designator: "Pembaca Sensor",
+    categoryLabel: "ISI KOTAK UTAMA",
+    shortLabel: "Pembaca Sensor 4 Kolam",
+    board: "corehub",
+    anchorType: "hub_pcb",
+    localPos: [0.0, 0.16, 0.45],
+    cameraPreset: "corehub_pcb",
+    petambakTarget: [-0.15, 0.98],
+    mainFunction:
+      "Membaca angka pH, kepekatan air, dan kekeruhan dari 4 kolam secara terpisah dengan ketelitian tinggi.",
+    clientPitch:
+      "Hasil bacaan Kolam 1, 2, 3, dan 4 tidak akan saling bercampur, jadi petambak tahu persis kolam mana yang sedang butuh perhatian.",
+    plainDetail:
+      "Dirancang agar tahan terhadap gangguan sinyal WiFi atau mesin pompa di sekitar kolam sehingga angka yang muncul tetap stabil siang dan malam.",
+    relatedScenario: "mud_watchdog",
+    showPin: false,
+    requiresBoxOpen: true,
+  },
+  {
+    id: "u5_u10_relays",
+    designator: "Saklar Otomatis",
+    categoryLabel: "ISI KOTAK UTAMA",
+    shortLabel: "8 Saklar Aerator & Pompa",
+    board: "corehub",
+    anchorType: "hub_power",
+    localPos: [0.52, 0.22, -0.05],
+    cameraPreset: "corehub_pcb",
+    petambakTarget: [0.45, 0.95],
+    mainFunction:
+      "Menyalakan dan mematikan hingga 4 aerator dan 4 pompa air listrik rumah (220V) secara otomatis sesuai kondisi air.",
+    clientPitch:
+      "Petambak tidak perlu begadang menyalakan aerator dini hari, sekaligus menghemat tagihan listrik karena mesin hanya menyala saat dibutuhkan.",
+    plainDetail:
+      "Dilengkapi pengaman listrik agar aman disentuh dan mencegah pompa menyala keliru saat listrik baru hidup kembali setelah padam.",
+    relatedScenario: "low_do_fuzzy",
+    showPin: true,
+    requiresBoxOpen: true,
+  },
+  {
+    id: "ups_oring",
+    designator: "Baterai Cadangan",
+    categoryLabel: "ISI KOTAK UTAMA",
+    shortLabel: "Baterai Anti Mati Listrik",
+    board: "corehub",
+    anchorType: "hub_power",
+    localPos: [-0.88, 0.22, -0.45],
+    cameraPreset: "ups_power",
+    petambakTarget: [-1.45, 0.55],
+    mainFunction:
+      "Menjadi sumber tenaga cadangan otomatis di dalam kotak saat listrik PLN di area tambak padam.",
+    clientPitch:
+      "Saat listrik mati tengah malam, alat tidak ikut mati dan langsung mengirim kabar ke WhatsApp agar petambak cepat tahu.",
+    plainDetail:
+      "Begitu listrik PLN kembali menyala, baterai cadangan langsung terisi ulang secara otomatis tanpa perlu dicabut atau dicas terpisah.",
+    relatedScenario: "power_outage",
+    showPin: true,
+    requiresBoxOpen: true,
+  },
+  {
+    id: "lm2596_u9",
+    designator: "Penstabil Listrik",
+    categoryLabel: "ISI KOTAK UTAMA",
+    shortLabel: "Penstabil Arus & Layar Tegangan",
+    board: "corehub",
+    anchorType: "hub_power",
+    localPos: [-0.84, 0.18, 0.38],
+    cameraPreset: "ups_power",
+    petambakTarget: [-1.45, 0.55],
+    mainFunction:
+      "Menjaga aliran listrik di dalam kotak selalu rata dan aman meskipun tegangan listrik tambak sering naik-turun.",
+    clientPitch:
+      "Mencegah alat rusak atau mati mendadak saat aerator dan pompa besar baru saja menyala.",
+    plainDetail:
+      "Dilengkapi layar angka tegangan kecil di dalamnya agar teknisi atau pemilik tambak mudah mengecek kesehatan listrik dan baterai.",
+    relatedScenario: "power_outage",
+    showPin: false,
+    requiresBoxOpen: true,
+  },
+  {
+    id: "pln_power_in",
+    designator: "Kabel Listrik PLN",
+    categoryLabel: "SUMBER LISTRIK",
+    shortLabel: "Kabel Listrik Utama (PLN)",
+    board: "corehub",
+    anchorType: "pln_cable",
+    localPos: [-1.72, 0.06, -0.35],
+    cameraPreset: "ups_power",
+    petambakTarget: [-1.55, 0.55],
+    mainFunction:
+      "Menyalurkan listrik harian dari stopkontak tambak untuk menyalakan alat dan mengisi baterai cadangan.",
+    clientPitch:
+      "Hanya memakai adaptor tegangan rendah yang aman di area lembap dekat air kolam.",
+    plainDetail:
+      "Lampu hijau menandakan listrik PLN aktif. Saat listrik padam, warna berubah merah dan kotak otomatis beralih ke baterai cadangan tanpa jeda.",
+    relatedScenario: "power_outage",
+    showPin: false,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "waterproof_cables",
+    designator: "Kabel 4 Kolam",
+    categoryLabel: "SAMBUNGAN KOLAM",
+    shortLabel: "Colokan & Kabel Kedap Air (3–5m)",
+    board: "corehub",
+    anchorType: "pond_cables",
+    localPos: [-0.55, -0.42, 1.35],
+    cameraPreset: "petambak_arena",
+    petambakTarget: [-0.6, 1.45],
+    mainFunction:
+      "Menghubungkan kotak kendali utama ke masing-masing kolam (Kolam 1 sampai 4) dengan 1 kabel rapi per kolam.",
+    clientPitch:
+      "Pinggiran kolam tidak semrawut oleh kabel berserakan, dan colokan putarnya rapat sehingga aman dari hujan lebat.",
+    plainDetail:
+      "Titik cahaya yang mengalir sepanjang kabel menggambarkan data pH, suhu, kekeruhan, dan ketinggian air yang dikirim terus-menerus dari kolam ke kotak utama.",
+    relatedScenario: "normal",
+    showPin: false,
+    requiresBoxOpen: false,
   },
   {
     id: "pondsensor_pcb",
     designator: "Kotak Pinggir Kolam",
-    shortLabel: "Kotak Sambung Kedap Air Tiap Kolam",
+    categoryLabel: "PINGGIR KOLAM",
+    shortLabel: "Kotak Sensor Kedap Air Tiap Kolam",
     board: "pondsensor",
     anchorType: "pondsensor_pcb",
     localPos: [0.0, 0.28, 0.0],
     cameraPreset: "pondsensor_pcb",
     petambakTarget: [-2.25, 1.85],
+    mainFunction:
+      "Menggabungkan 5 kabel sensor di setiap kolam menjadi 1 jalur kabel utama yang rapi dan tahan cipratan air.",
     clientPitch:
-      "Kotak kecil tahan hujan di pinggir tiap kolam yang merapikan 5 kabel sensor menjadi 1 kabel utama dengan colokan putar kedap air, mudah dicabut saat kolam dikuras.",
-    technicalSpec:
-      "Tertutup rapat tahan cipratan air dan hujan, dirancang rapi tanpa kabel semrawut sehingga mudah dirawat petambak maupun teknisi lokal.",
+      "Saat kolam hendak dikuras atau panen lele, petambak cukup memutar dan melepas 1 colokan tanpa membongkar kabel satu per satu.",
+    plainDetail:
+      "Dipasang tepat di atas pipa pelindung sensor dengan penutup kedap air dan peredam gangguan listrik dari pompa kolam.",
     relatedScenario: "tds_pulse",
+    showPin: true,
+    requiresBoxOpen: false,
   },
   {
     id: "q_tds_filters",
     designator: "Pengawet Sensor",
+    categoryLabel: "PINGGIR KOLAM",
     shortLabel: "Pelindung Anti-Karat Sensor",
     board: "pondsensor",
     anchorType: "pondsensor_pcb",
     localPos: [0.22, 0.16, 0.12],
     cameraPreset: "pondsensor_pcb",
     petambakTarget: [-2.25, 1.85],
+    mainFunction:
+      "Mencegah batang sensor kepekatan air cepat berkarat sekaligus menjaga bacaan pH tidak terganggu arus listrik.",
     clientPitch:
-      "Mencegah batang sensor kepekatan air cepat berkarat sekaligus menjaga angka pH tetap akurat dan tidak terganggu oleh getaran listrik pompa air.",
-    technicalSpec:
-      "Menyalakan sensor kepekatan air hanya sekejap saat mengambil angka dan dilengkapi peredam gangguan riak air pada pelampung.",
+      "Menghemat biaya perawatan karena batang sensor tahan berbulan-bulan, bukan rusak dalam 2 minggu seperti alat biasa.",
+    plainDetail:
+      "Cara kerjanya sederhana: sensor kepekatan air hanya dinyalakan sekejap saat mengambil angka lalu dimatikan lagi sampai jadwal ukur berikutnya.",
     relatedScenario: "tds_pulse",
+    showPin: false,
+    requiresBoxOpen: false,
   },
   {
     id: "stilling_well_lele",
     designator: "Pipa & 5 Sensor",
-    shortLabel: "Pipa Pelindung, 5 Sensor & Ikan Lele",
+    categoryLabel: "DALAM KOLAM LELE",
+    shortLabel: "Pipa Pelindung & 5 Sensor Air",
     board: "pond",
     anchorType: "pond_underwater",
-    localPos: [0.05, 0.26, -0.05],
+    localPos: [0.0, 0.24, -0.26],
     cameraPreset: "underwater_lele",
     petambakTarget: [-0.85, 2.35],
+    mainFunction:
+      "Melindungi 5 sensor air (pH, suhu, kepekatan air, kekeruhan, dan pelampung batas air) di dalam pipa berlubang.",
     clientPitch:
-      "Pipa berlubang melindungi sensor pH, suhu, kepekatan air, kekeruhan, dan pelampung ketinggian air agar tidak rusak tertabrak ikan lele sekaligus mencegah pompa menyala saat air surut.",
-    technicalSpec:
-      "Air kolam mengalir tenang masuk ke dalam pipa sehingga pembacaan lebih stabil dan sensor mudah diangkat untuk dibilas seminggu sekali.",
+      "Sensor aman dari benturan gerombolan ikan lele yang aktif, dan pompa otomatis berhenti jika air kolam surut terlalu rendah.",
+    plainDetail:
+      "Air kolam masuk perlahan lewat celah lubang pipa sehingga bacaan lebih tenang. Untuk perawatan mingguan, pipa dan sensor tinggal diangkat lalu dibilas air bersih.",
+    relatedScenario: "mud_watchdog",
+    showPin: true,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "tarpaulin_ponds",
+    designator: "Kolam Terpal",
+    categoryLabel: "AREA KOLAM LELE",
+    shortLabel: "Kolam Terpal Bundar (1–4 Kolam)",
+    board: "pond",
+    anchorType: "pond_basin",
+    localPos: [0.0, 0.12, 0.35],
+    cameraPreset: "petambak_arena",
+    petambakTarget: [0.0, 2.15],
+    mainFunction:
+      "Wadah budidaya lele bundar dengan rangka besi wiremesh, pipa ring penguat atas, dan saluran pembuangan tengah.",
+    clientPitch:
+      "BanyuWening mendukung mulai dari 1 kolam, 2 kolam, hingga 4 kolam sekaligus tanpa perlu mengganti kotak kendali utama.",
+    plainDetail:
+      "Dinding kolam pada simulasi dibuat bening agar Anda dapat langsung melihat cara kerja pipa sensor, gelembung aerator, dan gerak ikan lele di dalam air.",
+    relatedScenario: "normal",
+    showPin: false,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "aerator_diffuser",
+    designator: "Gelembung Aerator",
+    categoryLabel: "DALAM KOLAM LELE",
+    shortLabel: "Selang & Batu Gelembung Aerator",
+    board: "pond",
+    anchorType: "pond_aerator",
+    localPos: [0.0, -0.1, 0.16],
+    cameraPreset: "underwater_lele",
+    petambakTarget: [-0.85, 2.35],
+    mainFunction:
+      "Menyemburkan gelembung udara halus dari dasar kolam untuk menambah oksigen terlarut di dalam air.",
+    clientPitch:
+      "Menyala otomatis terutama saat dini hari ketika oksigen air turun, mencegah ikan lele stres atau mati lemas.",
+    plainDetail:
+      "Saat simulasi Oksigen Turun aktif, Anda bisa melihat semburan gelembung aerator langsung meningkat deras untuk memulihkan kualitas air.",
     relatedScenario: "low_do_fuzzy",
+    showPin: false,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "swimming_catfish",
+    designator: "Ikan Lele",
+    categoryLabel: "DALAM KOLAM LELE",
+    shortLabel: "Ikan Lele Budidaya",
+    board: "pond",
+    anchorType: "pond_fish",
+    localPos: [0.18, 0.02, 0.14],
+    cameraPreset: "underwater_lele",
+    petambakTarget: [-0.85, 2.35],
+    mainFunction:
+      "Menunjukkan reaksi alami ikan lele terhadap perubahan kondisi air di dalam kolam.",
+    clientPitch:
+      "Membantu petambak memahami tanda awal stres ikan: lele berenang tenang saat air sehat, dan mulai naik ke permukaan saat oksigen menipis.",
+    plainDetail:
+      "Coba tekan tombol simulasi Oksigen Turun atau Pakan & Kabar WA di bawah untuk melihat perubahan perilaku renang ikan lele secara langsung.",
+    relatedScenario: "low_do_fuzzy",
+    showPin: false,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "silo_feeder_gantry",
+    designator: "Pakan Otomatis",
+    categoryLabel: "PAKAN OTOMATIS",
+    shortLabel: "Tangki & Rel Penebar Pakan",
+    board: "cloud",
+    anchorType: "feeder_gantry",
+    localPos: [3.25, 1.05, 2.25],
+    cameraPreset: "feeder_cloud",
+    petambakTarget: [1.85, 1.35],
+    mainFunction:
+      "Menyimpan stok pelet di tangki tertutup dan menebarkan pakan secara merata ke atas 4 kolam sesuai jadwal.",
+    clientPitch:
+      "Mengurangi pakan terbuang yang bisa merusak air kolam, serta meringankan tenaga petambak untuk pemberian pakan rutin.",
+    plainDetail:
+      "Kotak kendali utama sudah menyediakan sambungan siap pakai ke rel penebar pakan ini, sehingga petambak bisa menambahkannya kapan saja.",
+    relatedScenario: "feeder_cloud",
+    showPin: true,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "whatsapp_cloud_signal",
+    designator: "Kabar WhatsApp",
+    categoryLabel: "KABAR WHATSAPP & PREDIKSI",
+    shortLabel: "Pemancar Sinyal & Kabar WhatsApp",
+    board: "cloud",
+    anchorType: "cloud_signal",
+    localPos: [0.0, 0.45, 0.0],
+    cameraPreset: "feeder_cloud",
+    petambakTarget: [0.45, 1.15],
+    mainFunction:
+      "Mengirim laporan kondisi kolam dan peringatan dini 1 sampai 3 jam sebelum air memburuk langsung ke WhatsApp HP Anda.",
+    clientPitch:
+      "Petambak bisa bertindak lebih cepat sebelum ikan sempat sakit, serta mendapat pengingat rutin untuk membersihkan sensor atau mengecek listrik padam.",
+    plainDetail:
+      "Jika internet sedang putus, alat tetap bekerja otomatis di pinggir kolam tanpa terkunci, dan semua catatan air akan menyusul dikirim saat sinyal kembali.",
+    relatedScenario: "feeder_cloud",
+    showPin: true,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "petambak_character",
+    designator: "Petambak",
+    categoryLabel: "KARAKTER PETAMBAK",
+    shortLabel: "Petambak Lele (Karakter Anda)",
+    board: "arena",
+    anchorType: "petambak",
+    localPos: [0.0, 1.18, 0.0],
+    cameraPreset: "petambak_arena",
+    petambakTarget: [0.1, 1.35],
+    mainFunction:
+      "Karakter petambak interaktif yang berjaga di dek kolam sambil memantau kondisi 4 kolam dari HP.",
+    clientPitch:
+      "Anda bisa menggerakkan petambak berkeliling area tambak memakai tombol bulat (joystick) di kiri bawah, tombol W/A/S/D, atau klik lantai kayu dek.",
+    plainDetail:
+      "Saat petambak berjalan mendekati lingkaran penanda di dek, tombol pintas akan muncul untuk langsung melihat detail bagian alat di dekatnya.",
+    relatedScenario: "normal",
+    showPin: false,
+    requiresBoxOpen: false,
   },
 ];
 
@@ -488,7 +726,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
       "Satu kotak utama tahan air melayani hingga 4 kolam terpal yang berdekatan milik satu petambak. Kabel dan colokan kedap air sepanjang 3–5 meter menjaga hasil bacaan tetap rapi dan akurat.",
     specs: "4 colokan kedap air · 1–4 pipa pelindung sensor · Jangkauan 3–5 meter",
     clientPitch:
-      "Cukup beli 1 kotak utama untuk menjaga sampai 4 kolam sekaligus—biaya pemasangan jauh lebih hemat dibanding membeli alat terpisah untuk tiap kolam.",
+      "Cukup beli 1 kotak utama untuk menjaga sampai 4 kolam sekaligus, sehingga biaya pemasangan jauh lebih hemat dibanding membeli alat terpisah untuk tiap kolam.",
     defaultScenario: "normal",
     defaultCameraPreset: "petambak_arena",
     stationName: "Area 4 Kolam Lele",
@@ -499,7 +737,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
         desc: "Setiap kolam terhubung lewat 1 kabel rapi tahan hujan menuju kotak sensor di pinggir kolam sehingga pinggiran kolam tidak penuh kabel.",
       },
       {
-        title: "Bisa Mulai Bertahap (1 Kolam → 2 Kolam → 4 Kolam)",
+        title: "Bisa Mulai Bertahap (1 Kolam, 2 Kolam, lalu 4 Kolam)",
         desc: "Petambak bisa mulai dari 1 atau 2 kolam dulu, lalu menambah sensor untuk kolam ke-3 dan ke-4 kapan saja tanpa perlu mengganti kotak utama.",
       },
       {
@@ -507,7 +745,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
         desc: "Komponen di dalamnya disusun rapi dan mudah diganti apabila ada kerusakan, tanpa harus mengirim alat jauh ke luar kota.",
       },
     ],
-    bomHotspotIds: ["u1_esp32", "pondsensor_pcb", "stilling_well_lele"],
+    bomHotspotIds: ["box_ip65", "waterproof_cables", "tarpaulin_ponds"],
   },
   {
     phase: 1,
@@ -552,7 +790,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
       "Saat listrik PLN padam, baterai cadangan di dalam kotak langsung menyambung seketika tanpa membuat alat mati. Bila WiFi terputus, alat tetap menyimpan catatan air hingga 3 hari dan fungsi utama gratis selamanya.",
     specs: "Baterai cadangan otomatis · Simpan data 3 hari · Gratis tanpa langganan",
     clientPitch:
-      "Listrik padam dan WiFi mati tengah malam tidak lagi bikin panik—alat tetap hidup, mencatat data 3 hari, dan tidak pernah terkunci meski tanpa langganan.",
+      "Listrik padam dan WiFi mati tengah malam tidak lagi bikin panik: alat tetap hidup, mencatat data 3 hari, dan tidak pernah terkunci meski tanpa langganan.",
     defaultScenario: "power_outage",
     defaultCameraPreset: "ups_power",
     stationName: "Baterai Cadangan & Listrik",
@@ -575,7 +813,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
         desc: "Data air disimpan rapi di dalam alat hingga 3 hari saat WiFi mati lalu dikirim otomatis begitu internet menyala lagi. Fungsi utama gratis selamanya.",
       },
     ],
-    bomHotspotIds: ["ups_oring", "lm2596_u9", "u6_rtc_lcd"],
+    bomHotspotIds: ["ups_oring", "lm2596_u9", "pln_power_in"],
   },
   {
     phase: 3,
@@ -586,7 +824,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
       "Kotak kedap air di pinggir tiap kolam menyatukan 5 sensor ke 1 kabel utama, dilengkapi pengawet sensor agar batang sensor kepekatan air tidak cepat berkarat dan bacaan pH tetap bersih.",
     specs: "Kotak tahan hujan tiap kolam · Cegah sensor karatan · Tahan gangguan pompa",
     clientPitch:
-      "Alat biasa sering rusak dalam 2 minggu karena sensor karatan dan mengacaukan angka pH—BanyuWening mencegah karat langsung dari cara kerja alatnya.",
+      "Alat biasa sering rusak dalam 2 minggu karena sensor karatan dan mengacaukan angka pH. BanyuWening mencegah karat langsung dari cara kerja alatnya.",
     defaultScenario: "tds_pulse",
     defaultCameraPreset: "pondsensor_pcb",
     stationName: "Kolam 1 · Kotak Sensor Kedap Air",
@@ -616,7 +854,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
       "Pipa berlubang melindungi 5 sensor dari tabrakan ikan lele, pemeriksaan sensor otomatis mengabaikan bacaan saat sensor kotor tertutup lumut, dan aerator langsung menyala seketika saat oksigen turun.",
     specs: "Pipa pelindung sensor · Deteksi sensor kotor · Aerator menyala seketika",
     clientPitch:
-      "Dirancang khusus untuk kondisi nyata kolam lele yang keruh, berlumpur, dan ikannya aktif—bukan hanya alat percobaan untuk air jernih.",
+      "Dirancang khusus untuk kondisi nyata kolam lele yang keruh, berlumpur, dan ikannya aktif, bukan hanya alat percobaan untuk air jernih.",
     defaultScenario: "low_do_fuzzy",
     defaultCameraPreset: "underwater_lele",
     stationName: "Dalam Kolam Lele & Pipa Sensor",
@@ -635,7 +873,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
         desc: "Karena lele bisa mengambil napas di permukaan air, pembacaan alat sudah dicocokkan dengan alat ukur oksigen dan tes amonia agar aerator menyala tepat waktu.",
       },
     ],
-    bomHotspotIds: ["stilling_well_lele", "u5_u10_relays", "u2_u4_ads1115"],
+    bomHotspotIds: ["stilling_well_lele", "aerator_diffuser", "swimming_catfish"],
   },
   {
     phase: 5,
@@ -646,7 +884,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
       "Kotak kendali siap disambungkan ke alat tebar pakan otomatis untuk 4 kolam, sekaligus mengirim data dengan aman ke server 24 jam untuk memperkirakan kondisi air 1–3 jam ke depan dan memberi kabar lewat WhatsApp.",
     specs: "Siap pakan otomatis · Perkiraan air 1–3 jam · Kabar WhatsApp · Diawasi teknisi",
     clientPitch:
-      "Bukan hanya memberi tahu saat air sudah buruk—BanyuWening memberi peringatan 1–3 jam SEBELUM ikan stres langsung ke WhatsApp dan siap ditambah pakan otomatis.",
+      "Bukan hanya memberi tahu saat air sudah buruk, BanyuWening memberi peringatan 1–3 jam sebelum ikan stres langsung ke WhatsApp dan siap ditambah pakan otomatis.",
     defaultScenario: "feeder_cloud",
     defaultCameraPreset: "feeder_cloud",
     stationName: "Pakan Otomatis & Kabar WhatsApp",
@@ -661,10 +899,10 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
         desc: "Server yang aktif 24 jam mempelajari pola air masing-masing kolam agar petambak bisa bertindak lebih awal sebelum ikan stres.",
       },
       {
-        title: "Diawasi Teknisi & Kabar Hemat lewat WeningBot WA",
-        desc: "Setiap perubahan pengaturan dan pembaruan alat diperiksa teknisi terlebih dahulu dan bisa dibatalkan bila bermasalah. Pesan WeningBot di WhatsApp cepat dan hemat biaya.",
+        title: "Diawasi Teknisi & Kabar Cepat lewat WhatsApp",
+        desc: "Setiap perubahan pengaturan dan pembaruan alat diperiksa teknisi terlebih dahulu dan bisa dibatalkan bila bermasalah. Pesan peringatan WhatsApp cepat dan hemat biaya.",
       },
     ],
-    bomHotspotIds: ["silo_feeder_port", "u1_esp32", "u6_rtc_lcd"],
+    bomHotspotIds: ["silo_feeder_gantry", "whatsapp_cloud_signal", "petambak_character"],
   },
 ];
