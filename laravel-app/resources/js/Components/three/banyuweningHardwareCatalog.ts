@@ -744,9 +744,9 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
     cameraPreset: "petambak_closeup",
     petambakTarget: [0.1, 1.38],
     mainFunction:
-      "Karakter petambak yang bisa Anda ajak jalan keliling dek kayu untuk mengecek 4 kolam lele.",
+      "Karakter petambak bebas jalan tanpa batas mengelilingi seluruh kawasan tambak 1:1 — dari 4 kolam bioflok, rumah jaga, pematang kolam tanah, hingga jembatan kayu irigasi.",
     clientPitch:
-      "Cukup klik lantai kayu, geser tombol bulat di kiri bawah, atau tekan tombol W/A/S/D untuk berjalan!",
+      "Klik lantai/tanah/pematang mana saja, geser joystick, atau tekan W/A/S/D (+ Shift untuk jalan cepat) sambil scroll / cubit touchpad untuk zoom!",
     plainDetail:
       "Anda juga bisa mengganti topinya (Caping Petambak atau Peci Hitam) dan melihat wajahnya dari dekat lewat tombol di atas.",
     relatedScenario: "normal",

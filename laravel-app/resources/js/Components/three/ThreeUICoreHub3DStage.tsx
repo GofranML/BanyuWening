@@ -354,6 +354,82 @@ function createCorrugatedRoofTexture(THREE: any, maxAniso: number) {
 }
 
 /**
+ * Natural Fissured Tropical Tree Bark Texture (512x512).
+ */
+function createTreeBarkTexture(THREE: any, maxAniso: number) {
+  const S = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d")!;
+
+  ctx.fillStyle = "#5A422D";
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 220; i++) {
+    const x = (i * 73) % S;
+    const w = 4 + (i % 10);
+    ctx.fillStyle = i % 3 === 0 ? "rgba(42, 28, 18, 0.42)" : "rgba(112, 86, 62, 0.25)";
+    ctx.fillRect(x, 0, w, S);
+  }
+  for (let y = 0; y < S; y += 26) {
+    ctx.fillStyle = "rgba(35, 24, 16, 0.22)";
+    ctx.fillRect(0, y, S, 4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  tex.anisotropy = Math.min(8, maxAniso || 1);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Builds a gracefully arched, V-folded 3D tropical leaf/frond BufferGeometry
+ * (used for realistic drooping Banana Fronds & Coconut Palm Fronds — zero flat plank boxes!).
+ */
+function createArchedLeafGeo(
+  THREE: any,
+  length: number,
+  maxWidth: number,
+  archHeight: number,
+  droopEnd: number,
+  segments = 10
+) {
+  const verts: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const z = t * length;
+    // Graceful upward arch then natural gravity droop toward tip
+    const y = Math.sin(t * Math.PI * 0.85) * archHeight - t * t * droopEnd;
+    // Tapered organic leaf silhouette: narrow petiole base -> broad mid-blade -> pointed tip
+    const widthEnv = t < 0.14 ? lerp(0.06, 0.55, t / 0.14) : Math.sin(Math.pow((t - 0.1) / 0.9, 0.72) * Math.PI);
+    const halfW = Math.max(0.012, maxWidth * 0.5 * clamp(widthEnv, 0, 1));
+    // Subtle V-fold along center midrib
+    const vDrop = halfW * 0.18;
+    verts.push(-halfW, y - vDrop, z); // left edge
+    verts.push(0, y + 0.015, z); // center midrib
+    verts.push(halfW, y - vDrop, z); // right edge
+  }
+  for (let i = 0; i < segments; i++) {
+    const r0 = i * 3;
+    const r1 = (i + 1) * 3;
+    // Left half blade
+    indices.push(r0, r1, r0 + 1, r0 + 1, r1, r1 + 1);
+    // Right half blade
+    indices.push(r0 + 1, r1 + 1, r0 + 2, r0 + 2, r1 + 1, r1 + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
  * Generates clean, color-coded, easy-to-read CoreHub PCB Texture.
  */
 function createCoreHubV4PcbTexture(THREE: any, maxAniso: number) {
@@ -1143,23 +1219,24 @@ function createRobloxPetambakAvatar(
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  // Sculpted 3D side ears matching warm skin tone
+  // Flush sculpted rounded 3D side ears matching warm skin tone
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.032, 0.068, 0.044, 0.014, 0.008), skinMat);
-    ear.position.set(side * 0.146, 0.132, -0.008);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), skinMat);
+    ear.scale.set(0.55, 1.15, 0.85);
+    ear.position.set(side * 0.142, 0.132, -0.012);
     headGroup.add(ear);
   }
 
-  // Neat dark short hair framing back & temples (leaves forehead & eyebrows 100% crisp)
-  const hairBack = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.272, 0.155, 0.155, 0.036, 0.012), hairMat);
-  hairBack.position.set(0, 0.165, -0.066);
-  const hairTop = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.258, 0.055, 0.23, 0.04, 0.012), hairMat);
-  hairTop.position.set(0, 0.252, -0.012);
-  const hairSideL = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.036, 0.105, 0.095, 0.012, 0.006), hairMat);
-  hairSideL.position.set(-0.138, 0.168, -0.022);
-  const hairSideR = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.036, 0.105, 0.095, 0.012, 0.006), hairMat);
-  hairSideR.position.set(0.138, 0.168, -0.022);
-  headGroup.add(hairBack, hairTop, hairSideL, hairSideR);
+  // Smooth wraparound sculpted dark hair cap (clean 360-degree side & back profile, zero blocky sideburns!)
+  const hairBackCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.148, 0.146, 0.165, 28, 1, false, Math.PI * 0.42, Math.PI * 1.16),
+    hairMat
+  );
+  hairBackCap.position.set(0, 0.168, -0.002);
+  const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.148, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46), hairMat);
+  hairCrown.scale.set(1.0, 0.65, 1.0);
+  hairCrown.position.set(0, 0.214, -0.006);
+  headGroup.add(hairBackCap, hairCrown);
 
   // Hat Option 1: Woven Bamboo Caping tilted back & castShadow=false so 100% of Prabowo's face is bright & shadow-free!
   const capingHatGroup = new THREE.Group();
@@ -1173,8 +1250,9 @@ function createRobloxPetambakAvatar(
   const capingOuterRim = new THREE.Mesh(new THREE.TorusGeometry(0.336, 0.013, 10, 32), rattanMat);
   capingOuterRim.rotation.x = Math.PI / 2;
   capingOuterRim.position.y = 0.002;
-  const capingInnerBand = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.154, 0.038, 20), vestSolidMat);
-  capingInnerBand.position.y = -0.006;
+  const capingInnerBand = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.014, 8, 24), rattanMat);
+  capingInnerBand.rotation.x = Math.PI / 2;
+  capingInnerBand.position.y = -0.004;
   capingHatGroup.add(capingCone, capingApex, capingOuterRim, capingInnerBand);
   headGroup.add(capingHatGroup);
 
@@ -1306,7 +1384,7 @@ export function ThreeUICoreHub3DStage({
     targetX: 0.0,
     targetZ: 1.48,
     autoWalk: false,
-    keys: { w: false, a: false, s: false, d: false },
+    keys: { w: false, a: false, s: false, d: false, shift: false },
     joyX: 0,
     joyY: 0,
     joyActive: false,
@@ -1350,8 +1428,9 @@ export function ThreeUICoreHub3DStage({
   }, []);
 
   const walkPetambakTo = useCallback((tx: number, tz: number, showRing = false) => {
-    const cx = clamp(tx, -8.2, 8.2);
-    const cz = clamp(tz, -4.0, 6.8);
+    // Unrestricted full-world exploration across the entire 90x90m tambak landscape!
+    const cx = clamp(tx, -43.0, 43.0);
+    const cz = clamp(tz, -43.0, 43.0);
     petambakControlRef.current.targetX = cx;
     petambakControlRef.current.targetZ = cz;
     petambakControlRef.current.autoWalk = true;
@@ -1723,8 +1802,10 @@ export function ThreeUICoreHub3DStage({
         petambakControlRef.current.keys[k as "w" | "a" | "s" | "d"] = true;
         if (presetRef.current !== "petambak_arena") {
           setCameraPreset("petambak_arena");
-          orbitRef.current.targetDist = 6.8;
+          orbitRef.current.targetDist = Math.max(orbitRef.current.targetDist, 7.5);
         }
+      } else if (event.key === "Shift") {
+        petambakControlRef.current.keys.shift = true;
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         orbitRef.current.targetYaw -= 0.16;
@@ -1749,6 +1830,8 @@ export function ThreeUICoreHub3DStage({
     const k = event.key.toLowerCase();
     if (k === "w" || k === "a" || k === "s" || k === "d") {
       petambakControlRef.current.keys[k as "w" | "a" | "s" | "d"] = false;
+    } else if (event.key === "Shift") {
+      petambakControlRef.current.keys.shift = false;
     }
   }, []);
 
@@ -1837,6 +1920,7 @@ export function ThreeUICoreHub3DStage({
     const wiremeshTex = createWiremeshTexture(THREE, maxAniso);
     const paranetTex = createParanetTexture(THREE, maxAniso);
     const roofTex = createCorrugatedRoofTexture(THREE, maxAniso);
+    const barkTex = createTreeBarkTexture(THREE, maxAniso);
     const corePcbTex = createCoreHubV4PcbTexture(THREE, maxAniso);
     const pondPcbTex = createPondSensorV3PcbTexture(THREE, maxAniso);
     const signTextures: any[] = [];
@@ -2018,10 +2102,13 @@ export function ThreeUICoreHub3DStage({
       metalness: 0.45,
       envMapIntensity: 0.45,
     });
-    const foliageMat1 = new THREE.MeshStandardMaterial({ color: 0x2f6333, roughness: 0.82, envMapIntensity: 0.22 });
-    const foliageMat2 = new THREE.MeshStandardMaterial({ color: 0x417a3e, roughness: 0.8, envMapIntensity: 0.22 });
+    const foliageMat1 = new THREE.MeshStandardMaterial({ color: 0x2c5c30, roughness: 0.8, envMapIntensity: 0.22, side: THREE.DoubleSide });
+    const foliageMat2 = new THREE.MeshStandardMaterial({ color: 0x3f753a, roughness: 0.78, envMapIntensity: 0.22, side: THREE.DoubleSide });
+    const foliageMat3 = new THREE.MeshStandardMaterial({ color: 0x528842, roughness: 0.76, envMapIntensity: 0.22, side: THREE.DoubleSide });
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTex, roughness: 0.9, envMapIntensity: 0.2 });
     const earthBundMat = new THREE.MeshStandardMaterial({ color: 0x5c4b37, roughness: 0.92, envMapIntensity: 0.2 });
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x767c78, roughness: 0.86, envMapIntensity: 0.25 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x676d69, roughness: 0.86, envMapIntensity: 0.24 });
+    const darkDrainMat = new THREE.MeshStandardMaterial({ color: 0x1e2c2b, roughness: 0.35, metalness: 0.12, envMapIntensity: 0.45 });
     const sackMat = new THREE.MeshStandardMaterial({ color: 0xcab88f, roughness: 0.88, envMapIntensity: 0.22 });
     const torenOrangeMat = new THREE.MeshStandardMaterial({ color: 0xc9621e, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.35 });
     const drumBlueMat = new THREE.MeshStandardMaterial({ color: 0x16558f, roughness: 0.42, metalness: 0.06, envMapIntensity: 0.35 });
@@ -2039,182 +2126,276 @@ export function ThreeUICoreHub3DStage({
     scene.add(ruralGround);
     tagInteractive(ruralGround, "__walkway__");
 
-    // Distant Rolling Tropical Hills & Horizon Treeline Ring (eliminates any void edge!)
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x2a4536, roughness: 0.96, envMapIntensity: 0.15 });
-    for (let h = 0; h < 22; h++) {
-      const ang = (h / 22) * Math.PI * 2;
-      const dist = 36 + (h % 3) * 4.5;
-      const rad = 7.5 + (h % 4) * 2.2;
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(rad, 5.2 + (h % 3) * 2.4, 7), hillMat);
-      hill.position.set(Math.cos(ang) * dist, 1.2, Math.sin(ang) * dist);
-      hill.scale.set(1.5, 0.75, 1.2);
+    // Smooth Multi-Layered Organic Indonesian Rolling Hills & Distant Mountain Silhouettes (NO pyramid cones!)
+    const hillNearMat = new THREE.MeshStandardMaterial({ color: 0x2a4a36, roughness: 0.96, envMapIntensity: 0.14 });
+    const hillFarMat = new THREE.MeshStandardMaterial({ color: 0x233e40, roughness: 0.98, envMapIntensity: 0.12 });
+    const hillDomeGeo = new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    for (let h = 0; h < 20; h++) {
+      const ang = (h / 20) * Math.PI * 2;
+      const dist = 37 + (h % 3) * 3.5;
+      const rx = 10.5 + (h % 4) * 3.2;
+      const ry = 3.2 + (h % 3) * 1.4;
+      const rz = 7.5 + (h % 3) * 2.4;
+      const hill = new THREE.Mesh(hillDomeGeo, hillNearMat);
+      hill.position.set(Math.cos(ang) * dist, -0.95, Math.sin(ang) * dist);
+      hill.scale.set(rx, ry, rz);
+      hill.rotation.y = ang + 0.4;
       scene.add(hill);
     }
+    for (let m = 0; m < 14; m++) {
+      const ang = (m / 14) * Math.PI * 2 + 0.18;
+      const dist = 54 + (m % 2) * 5.0;
+      const mtn = new THREE.Mesh(hillDomeGeo, hillFarMat);
+      mtn.position.set(Math.cos(ang) * dist, -1.1, Math.sin(ang) * dist);
+      mtn.scale.set(17 + (m % 3) * 4.5, 7.2 + (m % 3) * 2.8, 12 + (m % 2) * 3);
+      mtn.rotation.y = ang;
+      scene.add(mtn);
+    }
 
-    // Main Concrete & Paving-Block Bioflok Inspection Deck (15.2 x 10.4)
+    // Main Concrete & Paving-Block Bioflok Inspection Deck (ends cleanly at z = 4.76 before the sunken drainage channel!)
     const mainWalkway = new THREE.Mesh(
-      createRoundedBoxGeo(THREE, 15.2, 0.12, 10.4, 0.25, 0.02),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, map: deckTex, roughness: 0.82, envMapIntensity: 0.25 })
+      createRoundedBoxGeo(THREE, 15.0, 0.12, 8.8, 0.22, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, map: deckTex, roughness: 0.82, envMapIntensity: 0.24 })
     );
-    mainWalkway.position.set(0, -0.84, 1.25);
+    mainWalkway.position.set(0, -0.84, 0.36);
     mainWalkway.receiveShadow = true;
     scene.add(mainWalkway);
     tagInteractive(mainWalkway, "__walkway__");
 
-    // Front Concrete Drainage Trench (Selokan Pembuangan Air Kolam) with Steel Grating
+    // Front Walk Apron South of Drainage Trench (z = 5.42..6.55)
+    const southApron = new THREE.Mesh(
+      createRoundedBoxGeo(THREE, 15.0, 0.12, 1.12, 0.16, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, map: deckTex, roughness: 0.84, envMapIntensity: 0.24 })
+    );
+    southApron.position.set(0, -0.84, 5.98);
+    southApron.receiveShadow = true;
+    scene.add(southApron);
+    tagInteractive(southApron, "__walkway__");
+
+    // True Recessed Concrete Drainage Channel (Selokan Pembuangan Air Kolam) with Dark Water & Galvanized Grate Panels!
     const trenchGroup = new THREE.Group();
-    const trenchBase = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.06, 0.52), darkMetalMat);
-    trenchBase.position.set(0.3, -0.85, 4.95);
-    const trenchCurbL = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.12, 0.08), concreteMat);
-    trenchCurbL.position.set(0.3, -0.81, 4.66);
-    const trenchCurbR = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.12, 0.08), concreteMat);
-    trenchCurbR.position.set(0.3, -0.81, 5.24);
-    trenchGroup.add(trenchBase, trenchCurbL, trenchCurbR);
-    for (let g = 0; g < 18; g++) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.48), galvanizedMat);
-      bar.position.set(-5.4 + g * 0.66, -0.78, 4.95);
+    const trenchWater = new THREE.Mesh(new THREE.PlaneGeometry(14.8, 0.56), darkDrainMat);
+    trenchWater.rotation.x = -Math.PI / 2;
+    trenchWater.position.set(0.3, -0.855, 5.09);
+    const trenchWallN = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.13, 0.10), concreteMat);
+    trenchWallN.position.set(0.0, -0.825, 4.78);
+    const trenchWallS = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.13, 0.10), concreteMat);
+    trenchWallS.position.set(0.0, -0.825, 5.40);
+    trenchGroup.add(trenchWater, trenchWallN, trenchWallS);
+    // Steel angle rails + dense galvanized drainage grate bars spanning cleanly over the dark channel
+    const grateRailN = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.025, 0.04), darkMetalMat);
+    grateRailN.position.set(0.2, -0.785, 4.84);
+    const grateRailS = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.025, 0.04), darkMetalMat);
+    grateRailS.position.set(0.2, -0.785, 5.34);
+    trenchGroup.add(grateRailN, grateRailS);
+    for (let g = 0; g < 36; g++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.018, 0.48), galvanizedMat);
+      bar.position.set(-6.45 + g * 0.38, -0.78, 5.09);
       trenchGroup.add(bar);
     }
     scene.add(trenchGroup);
 
-    // Side Irrigation & Settling Canal (Saluran Irigasi & Pintu Air) along East Flank
+    // Side Irrigation & Settling Canal (Saluran Irigasi & Pintu Air) + Walkable Wooden Footbridge!
     const canalWaterMat = new THREE.MeshStandardMaterial({
-      color: 0x2c4e48,
-      roughness: 0.22,
-      metalness: 0.12,
-      envMapIntensity: 0.65,
+      color: 0x264742,
+      roughness: 0.2,
+      metalness: 0.14,
+      envMapIntensity: 0.62,
     });
-    const canalBed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 24.0), earthBundMat);
+    const canalBed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 28.0), earthBundMat);
     canalBed.position.set(8.8, -0.92, 1.0);
-    const canalWater = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 23.6), canalWaterMat);
+    const canalWater = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 27.6), canalWaterMat);
     canalWater.rotation.x = -Math.PI / 2;
     canalWater.position.set(8.8, -0.84, 1.0);
-    const canalWallL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 24.0), concreteMat);
-    canalWallL.position.set(7.78, -0.82, 1.0);
-    const canalWallR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 24.0), concreteMat);
-    canalWallR.position.set(9.82, -0.82, 1.0);
+    const canalWallL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 28.0), concreteMat);
+    canalWallL.position.set(7.78, -0.81, 1.0);
+    const canalWallR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 28.0), concreteMat);
+    canalWallR.position.set(9.82, -0.81, 1.0);
     // Wooden Sluice Gate (Pintu Air Tambak)
-    const sluicePostL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.1, 0.14), woodPostMat);
-    sluicePostL.position.set(7.88, -0.35, 4.95);
-    const sluicePostR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.1, 0.14), woodPostMat);
-    sluicePostR.position.set(9.72, -0.35, 4.95);
+    const sluicePostL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.14), woodPostMat);
+    sluicePostL.position.set(7.88, -0.32, 5.09);
+    const sluicePostR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.14), woodPostMat);
+    sluicePostR.position.set(9.72, -0.32, 5.09);
     const sluiceBeam = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.12, 0.14), woodPostMat);
-    sluiceBeam.position.set(8.8, 0.16, 4.95);
-    const sluiceGateBoard = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.46, 0.06), bambooMat);
-    sluiceGateBoard.position.set(8.8, -0.62, 4.95);
+    sluiceBeam.position.set(8.8, 0.2, 5.09);
+    const sluiceGateBoard = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.48, 0.06), bambooMat);
+    sluiceGateBoard.position.set(8.8, -0.6, 5.09);
     scene.add(canalBed, canalWater, canalWallL, canalWallR, sluicePostL, sluicePostR, sluiceBeam, sluiceGateBoard);
 
-    // Neighboring Traditional Rectangular Earthen Tambak Ponds (Kolam Tanah Pematang Lele)
+    // Walkable Wooden Footbridge (Jembatan Kayu Irigasi) across Canal so Petambak can roam freely East!
+    const bridgeGroup = new THREE.Group();
+    bridgeGroup.position.set(8.8, -0.68, 1.4);
+    for (let b = 0; b < 7; b++) {
+      const plank = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.55, 0.07, 0.24, 0.02, 0.008), woodPostMat);
+      plank.position.set(0, 0, -0.84 + b * 0.28);
+      plank.receiveShadow = true;
+      plank.castShadow = true;
+      bridgeGroup.add(plank);
+    }
+    for (const sideZ of [-0.96, 0.96]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.06, 0.06), bambooMat);
+      rail.position.set(0, 0.62, sideZ);
+      bridgeGroup.add(rail);
+      for (const px of [-1.1, 0, 1.1]) {
+        const bp = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.72, 0.07), woodPostMat);
+        bp.position.set(px, 0.32, sideZ);
+        bridgeGroup.add(bp);
+      }
+    }
+    scene.add(bridgeGroup);
+    tagInteractive(bridgeGroup, "__walkway__");
+
+    // Neighboring Traditional Rectangular Earthen Tambak Ponds (Kolam Tanah Pematang Lele — Walkable Bunds!)
     const earthenPondWaterMat = new THREE.MeshStandardMaterial({
-      color: 0x2f543d,
-      roughness: 0.2,
-      metalness: 0.1,
-      envMapIntensity: 0.6,
+      color: 0x264c38,
+      roughness: 0.18,
+      metalness: 0.14,
+      envMapIntensity: 0.62,
     });
+    const earthenPondRects: Array<{ x: number; z: number; hw: number; hd: number; bundT: number }> = [];
     const addEarthenPond = (px: number, pz: number, w: number, d: number) => {
       const grp = new THREE.Group();
       grp.position.set(px, -0.88, pz);
-      // 4 sloped earthen embankments (pematang tanah)
-      const bundH = 0.44;
-      const bundT = 0.65;
-      const topB = new THREE.Mesh(new THREE.BoxGeometry(w + bundT * 2, bundH, bundT), earthBundMat);
+      const bundH = 0.42;
+      const bundT = 0.85;
+      earthenPondRects.push({ x: px, z: pz, hw: w * 0.5, hd: d * 0.5, bundT });
+      const bundGrp = new THREE.Group();
+      const topB = new THREE.Mesh(createRoundedBoxGeo(THREE, w + bundT * 2, bundH, bundT, 0.08, 0.04), earthBundMat);
       topB.position.set(0, bundH * 0.5, -d * 0.5 - bundT * 0.5);
-      const botB = new THREE.Mesh(new THREE.BoxGeometry(w + bundT * 2, bundH, bundT), earthBundMat);
+      const botB = new THREE.Mesh(createRoundedBoxGeo(THREE, w + bundT * 2, bundH, bundT, 0.08, 0.04), earthBundMat);
       botB.position.set(0, bundH * 0.5, d * 0.5 + bundT * 0.5);
-      const leftB = new THREE.Mesh(new THREE.BoxGeometry(bundT, bundH, d), earthBundMat);
+      const leftB = new THREE.Mesh(createRoundedBoxGeo(THREE, bundT, bundH, d, 0.08, 0.04), earthBundMat);
       leftB.position.set(-w * 0.5 - bundT * 0.5, bundH * 0.5, 0);
-      const rightB = new THREE.Mesh(new THREE.BoxGeometry(bundT, bundH, d), earthBundMat);
+      const rightB = new THREE.Mesh(createRoundedBoxGeo(THREE, bundT, bundH, d, 0.08, 0.04), earthBundMat);
       rightB.position.set(w * 0.5 + bundT * 0.5, bundH * 0.5, 0);
-      // Realistic olive-green catfish pond water surface
+      [topB, botB, leftB, rightB].forEach((m) => {
+        m.receiveShadow = true;
+        m.castShadow = true;
+      });
+      bundGrp.add(topB, botB, leftB, rightB);
+      tagInteractive(bundGrp, "__walkway__");
+
       const water = new THREE.Mesh(new THREE.PlaneGeometry(w, d), earthenPondWaterMat);
       water.rotation.x = -Math.PI / 2;
-      water.position.y = 0.24;
-      // PVC monik / outlet standpipe & bamboo inspection plank
+      water.position.y = 0.25;
+      // Floating water hyacinth / kangkung air cluster at pond corner
+      for (let k = 0; k < 5; k++) {
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.18 + (k % 2) * 0.06, 0.16, 0.03, 10), foliageMat2);
+        pad.position.set(-w * 0.34 + (k % 3) * 0.26, 0.265, -d * 0.32 + Math.floor(k / 3) * 0.24);
+        grp.add(pad);
+      }
+      // PVC monik standpipe & bamboo feeding jetty (ancak pakan)
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.65, 10), pvcGreyMat);
       pipe.position.set(w * 0.36, 0.42, d * 0.36);
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 1.35), bambooMat);
-      plank.position.set(0, 0.46, d * 0.5 + 0.15);
-      grp.add(topB, botB, leftB, rightB, water, pipe, plank);
+      const jetty = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 1.55), bambooMat);
+      jetty.position.set(0, 0.44, d * 0.5 + 0.12);
+      grp.add(bundGrp, water, pipe, jetty);
       scene.add(grp);
     };
-    addEarthenPond(-12.2, 2.2, 5.4, 7.6);
-    addEarthenPond(-12.2, -7.2, 5.4, 5.6);
-    addEarthenPond(14.0, 2.0, 5.6, 8.2);
-    addEarthenPond(0.0, -9.2, 11.4, 5.2);
+    addEarthenPond(-12.4, 2.2, 5.4, 7.6);
+    addEarthenPond(-12.4, -7.2, 5.4, 5.6);
+    addEarthenPond(14.2, 2.0, 5.6, 8.2);
+    addEarthenPond(0.0, -9.4, 11.4, 5.2);
 
-    // High-Clearance Galvanized Steel Pipe Truss & Black Woven Paranet Shading Canopy (y = 3.75)
+    // High-Clearance Galvanized Steel Pipe Truss & Adaptive Paranet Shading Canopy (cleanly over Bioflok Ponds z=0.95..5.10, y=4.15)
     const paranetCanopyGroup = new THREE.Group();
-    const canopyY = 3.75;
+    const canopyY = 4.15;
     const canopyPosts: Array<[number, number]> = [
-      [-5.65, 0.55],
-      [0.0, 0.55],
-      [5.65, 0.55],
-      [-5.65, 4.72],
-      [0.0, 4.72],
-      [5.65, 4.72],
+      [-6.15, 0.95],
+      [0.0, 0.95],
+      [6.15, 0.95],
+      [-6.15, 5.10],
+      [0.0, 5.10],
+      [6.15, 5.10],
     ];
     for (const [px, pz] of canopyPosts) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, canopyY + 0.85, 10), galvanizedMat);
-      pole.position.set(px, (canopyY - 0.85) * 0.5, pz);
+      // Concrete pedestal footing + steel baseplate
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.28), concreteMat);
+      foot.position.set(px, -0.74, pz);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, canopyY + 0.78, 12), galvanizedMat);
+      pole.position.set(px, (canopyY - 0.78) * 0.5, pz);
       pole.castShadow = true;
-      paranetCanopyGroup.add(pole);
+      paranetCanopyGroup.add(foot, pole);
     }
-    // Longitudinal & transverse steel truss beams
-    for (const bz of [0.55, 2.65, 4.72]) {
-      const beamX = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 11.45, 8), galvanizedMat);
+    // Longitudinal & transverse steel truss beams + 45-degree corner knee-braces
+    for (const bz of [0.95, 3.02, 5.10]) {
+      const beamX = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 12.45, 10), galvanizedMat);
       beamX.rotation.z = Math.PI / 2;
       beamX.position.set(0, canopyY, bz);
       paranetCanopyGroup.add(beamX);
     }
-    for (const bx of [-5.65, -2.82, 0.0, 2.82, 5.65]) {
-      const beamZ = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 4.25, 8), galvanizedMat);
+    for (const bx of [-6.15, -3.08, 0.0, 3.08, 6.15]) {
+      const beamZ = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 4.25, 10), galvanizedMat);
       beamZ.rotation.x = Math.PI / 2;
-      beamZ.position.set(bx, canopyY, 2.64);
+      beamZ.position.set(bx, canopyY, 3.025);
       paranetCanopyGroup.add(beamZ);
     }
-    // Stretched 70% Black Woven Paranet Mesh overhead (castShadow=false for clean lighting underneath)
-    const paranetSheet = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 4.25), paranetMat);
+    for (const [kx, kz, dirX] of [
+      [-6.15, 0.95, 1],
+      [6.15, 0.95, -1],
+      [-6.15, 5.10, 1],
+      [6.15, 5.10, -1],
+    ]) {
+      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.78, 8), galvanizedMat);
+      brace.position.set(kx + dirX * 0.28, canopyY - 0.28, kz);
+      brace.rotation.z = dirX * (Math.PI / 4);
+      paranetCanopyGroup.add(brace);
+    }
+    // Stretched 70% Black Woven Paranet Mesh overhead (fades smoothly at top-down pitch so ponds stay crystal clear!)
+    const paranetSheet = new THREE.Mesh(new THREE.PlaneGeometry(12.35, 4.2), paranetMat);
     paranetSheet.rotation.x = -Math.PI / 2;
-    paranetSheet.position.set(0, canopyY + 0.03, 2.64);
+    paranetSheet.position.set(0, canopyY + 0.03, 3.025);
     paranetSheet.castShadow = false;
     paranetCanopyGroup.add(paranetSheet);
     scene.add(paranetCanopyGroup);
 
-    // Elevated Water Reservoir Tower (Menara Toren Air 2000L + Pipa Suplai Air Bersih)
+    // Elevated Water Reservoir Tower (Menara Toren Air 2000L + Cross-Bracing + Overhead Fresh-Water Header Pipe!)
     const torenGroup = new THREE.Group();
-    torenGroup.position.set(-6.1, -0.82, -1.75);
+    torenGroup.position.set(-6.35, -0.82, -1.85);
     for (const [lx, lz] of [
       [-0.62, -0.62],
       [0.62, -0.62],
       [-0.62, 0.62],
       [0.62, 0.62],
     ]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.45, 0.09), galvanizedMat);
-      leg.position.set(lx, 1.22, lz);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.55, 0.09), galvanizedMat);
+      leg.position.set(lx, 1.27, lz);
       leg.castShadow = true;
       torenGroup.add(leg);
     }
-    const torenDeck = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.1, 1.48), darkMetalMat);
-    torenDeck.position.y = 2.42;
-    const torenTank = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 1.45, 24), torenOrangeMat);
-    torenTank.position.y = 3.2;
+    // Horizontal cross-ties on tower frame
+    for (const hy of [0.85, 1.72]) {
+      const tieF = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.05, 0.05), galvanizedMat);
+      tieF.position.set(0, hy, 0.62);
+      const tieB = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.05, 0.05), galvanizedMat);
+      tieB.position.set(0, hy, -0.62);
+      const tieL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.32), galvanizedMat);
+      tieL.position.set(-0.62, hy, 0);
+      const tieR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.32), galvanizedMat);
+      tieR.position.set(0.62, hy, 0);
+      torenGroup.add(tieF, tieB, tieL, tieR);
+    }
+    const torenDeck = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.1, 1.52), darkMetalMat);
+    torenDeck.position.y = 2.52;
+    const torenTank = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 1.48, 24), torenOrangeMat);
+    torenTank.position.y = 3.3;
     torenTank.castShadow = true;
-    for (const ry of [2.85, 3.2, 3.55]) {
+    for (const ry of [2.95, 3.3, 3.65]) {
       const rib = new THREE.Mesh(new THREE.TorusGeometry(0.635, 0.022, 8, 24), torenOrangeMat);
       rib.rotation.x = Math.PI / 2;
       rib.position.y = ry;
       torenGroup.add(rib);
     }
     const torenLid = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.16, 16), blackPlasticMat);
-    torenLid.position.y = 3.98;
-    const torenDownpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.55, 10), pvcPipeMat);
-    torenDownpipe.position.set(0.52, 1.28, 0.52);
+    torenLid.position.y = 4.08;
+    const torenDownpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.65, 10), pvcPipeMat);
+    torenDownpipe.position.set(0.52, 1.32, 0.52);
     const torenValve = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.06), redEmergencyMat);
-    torenValve.position.set(0.52, 0.72, 0.58);
+    torenValve.position.set(0.52, 0.78, 0.58);
     torenGroup.add(torenDeck, torenTank, torenLid, torenDownpipe, torenValve);
     scene.add(torenGroup);
 
-    // Click-to-Walk Glowing Target Ring on Deck
+    // Click-to-Walk Glowing Target Ring on Ground
     const walkTargetMat = new THREE.MeshBasicMaterial({
       color: 0xe6c35c,
       transparent: true,
@@ -2226,57 +2407,193 @@ export function ThreeUICoreHub3DStage({
     walkTargetRing.position.set(0, -0.77, 1.48);
     scene.add(walkTargetRing);
 
-    // Realistic Multi-Tier Tropical Trees & Banana Clusters around Tambak Perimeter
-    const addTropicalTree = (tx: number, tz: number, s: number, isBanana = false) => {
-      const tg = new THREE.Group();
-      tg.position.set(tx, -0.88, tz);
-      tg.scale.setScalar(s);
-      if (isBanana) {
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 1.85, 8), foliageMat2);
-        stem.position.y = 0.92;
-        stem.castShadow = true;
-        tg.add(stem);
-        for (let l = 0; l < 6; l++) {
-          const ang = (l / 6) * Math.PI * 2;
-          const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 1.35), l % 2 === 0 ? foliageMat1 : foliageMat2);
-          leaf.position.set(Math.sin(ang) * 0.55, 1.82, Math.cos(ang) * 0.55);
-          leaf.rotation.set(0.38, ang, 0);
-          tg.add(leaf);
-        }
-      } else {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 2.35, 8), woodPostMat);
-        trunk.position.y = 1.18;
-        trunk.castShadow = true;
-        tg.add(trunk);
-        const canopies: Array<[number, number, number, number, any]> = [
-          [0, 2.65, 0, 1.15, foliageMat1],
-          [0.68, 2.32, 0.42, 0.78, foliageMat2],
-          [-0.65, 2.28, -0.35, 0.82, foliageMat2],
-          [0.2, 2.95, -0.45, 0.72, foliageMat1],
-        ];
-        for (const [cx, cy, cz, cr, cm] of canopies) {
-          const c = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 1), cm);
-          c.position.set(cx, cy, cz);
-          c.scale.y = 0.68;
-          c.castShadow = true;
-          tg.add(c);
-        }
-      }
-      scene.add(tg);
-    };
-    addTropicalTree(-8.4, -4.6, 1.25);
-    addTropicalTree(7.4, -4.8, 1.15);
-    addTropicalTree(-8.6, 6.2, 1.05, true);
-    addTropicalTree(-7.6, 6.6, 0.92, true);
-    addTropicalTree(10.8, -4.2, 1.12, true);
-    addTropicalTree(11.2, 7.2, 1.2);
-    addTropicalTree(-16.5, -2.5, 1.45);
-    addTropicalTree(17.5, -5.5, 1.4);
+    // =========================================================================
+    // ULTRA-DETAILED TROPICAL TREES: COCONUT PALMS, CURVED BANANA CLUSTERS,
+    // BRANCHING BROADLEAF SHADE TREES & EMBANKMENT FOLIAGE
+    // =========================================================================
+    const sharedBananaLeafGeo = createArchedLeafGeo(THREE, 1.65, 0.48, 0.42, 0.58, 10);
+    const sharedPalmFrondGeo = createArchedLeafGeo(THREE, 2.45, 0.58, 0.52, 0.92, 12);
+    const bananaStemMat = new THREE.MeshStandardMaterial({ color: 0x5b7c3c, roughness: 0.78, envMapIntensity: 0.22 });
+    const blossomMat = new THREE.MeshStandardMaterial({ color: 0x6b2232, roughness: 0.65 });
+    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x5c3c1e, roughness: 0.8 });
 
-    // Wooden Pallet + Stacked "PAKAN LELE 781-2" Feed Sacks + Blue Probiotic Bioflok Drums + Landing Net
+    // 1. Realistic Curved-Frond Banana Tree Cluster (Pohon Pisang + Jantung Pisang)
+    const addBananaCluster = (tx: number, tz: number, s: number) => {
+      const grp = new THREE.Group();
+      grp.position.set(tx, -0.88, tz);
+      grp.scale.setScalar(s);
+      const stems: Array<[number, number, number, number]> = [
+        [0, 0, 1.95, 1.0],
+        [0.42, 0.28, 1.35, 0.74],
+        [-0.36, 0.34, 1.1, 0.62],
+      ];
+      for (const [sx, sz, sh, ss] of stems) {
+        const st = new THREE.Group();
+        st.position.set(sx, 0, sz);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * ss, 0.14 * ss, sh, 10), bananaStemMat);
+        trunk.position.y = sh * 0.5;
+        trunk.castShadow = true;
+        st.add(trunk);
+        // 8 gracefully arched 3D banana fronds radiating at staggered heights & angles
+        const leafCount = ss > 0.8 ? 9 : 6;
+        for (let l = 0; l < leafCount; l++) {
+          const ang = (l / leafCount) * Math.PI * 2 + sx * 2.1;
+          const lf = new THREE.Mesh(sharedBananaLeafGeo, l % 3 === 0 ? foliageMat1 : l % 2 === 0 ? foliageMat2 : foliageMat3);
+          lf.scale.setScalar(ss * (0.85 + (l % 3) * 0.1));
+          lf.position.set(0, sh * 0.88 + (l % 3) * 0.08, 0);
+          lf.rotation.set(-0.18 - (l % 3) * 0.14, ang, 0);
+          lf.castShadow = true;
+          st.add(lf);
+        }
+        // Hanging maroon Jantung Pisang + green banana bunch on main stem
+        if (ss > 0.9) {
+          const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.52, 6), bananaStemMat);
+          stalk.position.set(0.24, sh * 0.76, 0.18);
+          stalk.rotation.z = -0.35;
+          const bunch = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.26, 8), foliageMat3);
+          bunch.position.set(0.32, sh * 0.64, 0.22);
+          const heart = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.22, 8), blossomMat);
+          heart.rotation.x = Math.PI;
+          heart.position.set(0.35, sh * 0.44, 0.24);
+          st.add(stalk, bunch, heart);
+        }
+        grp.add(st);
+      }
+      scene.add(grp);
+    };
+
+    // 2. Iconic Leaning Tropical Coconut Palm (Pohon Kelapa + Buah Kelapa + 13 Pelepah Lengkung)
+    const addCoconutPalm = (tx: number, tz: number, s: number, leanAngle: number) => {
+      const grp = new THREE.Group();
+      grp.position.set(tx, -0.88, tz);
+      grp.scale.setScalar(s);
+      const leanX = Math.cos(leanAngle) * 1.15;
+      const leanZ = Math.sin(leanAngle) * 1.15;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(leanX * 0.35, 1.85, leanZ * 0.35),
+        new THREE.Vector3(leanX * 0.78, 3.65, leanZ * 0.78),
+        new THREE.Vector3(leanX, 5.2, leanZ),
+      ]);
+      const trunkGeo = new THREE.TubeGeometry(curve, 14, 0.14, 8, false);
+      const trunkMesh = new THREE.Mesh(trunkGeo, barkMat);
+      trunkMesh.castShadow = true;
+      grp.add(trunkMesh);
+      // Flared root base
+      const rootBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 0.45, 10), barkMat);
+      rootBase.position.y = 0.22;
+      grp.add(rootBase);
+      // Crown cluster of coconuts + 13 arching pinnate fronds
+      const crown = new THREE.Group();
+      crown.position.set(leanX, 5.18, leanZ);
+      for (let c = 0; c < 5; c++) {
+        const ca = (c / 5) * Math.PI * 2;
+        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), c % 2 === 0 ? coconutMat : foliageMat2);
+        nut.position.set(Math.cos(ca) * 0.16, -0.14, Math.sin(ca) * 0.16);
+        crown.add(nut);
+      }
+      for (let f = 0; f < 13; f++) {
+        const ang = (f / 13) * Math.PI * 2;
+        const tier = f % 3;
+        const frond = new THREE.Mesh(sharedPalmFrondGeo, tier === 0 ? foliageMat1 : tier === 1 ? foliageMat2 : foliageMat3);
+        frond.scale.set(0.95, 1.0, 0.88 + tier * 0.12);
+        frond.rotation.set(-0.26 + tier * 0.22, ang, 0);
+        frond.castShadow = true;
+        crown.add(frond);
+      }
+      grp.add(crown);
+      scene.add(grp);
+    };
+
+    // 3. Detailed Branching Broadleaf Shade Tree (Pohon Ketapang / Mangga Rindang)
+    const addBranchingShadeTree = (tx: number, tz: number, s: number) => {
+      const grp = new THREE.Group();
+      grp.position.set(tx, -0.88, tz);
+      grp.scale.setScalar(s);
+      // Flared root trunk + bark texture
+      const mainTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.28, 2.25, 10), barkMat);
+      mainTrunk.position.y = 1.12;
+      mainTrunk.castShadow = true;
+      grp.add(mainTrunk);
+      // 4 diverging woody branches supporting layered multi-hue foliage clusters
+      const branchDirs: Array<[number, number, number, number]> = [
+        [0.95, 3.05, 0.55, 1.05],
+        [-0.92, 2.95, 0.42, 0.98],
+        [0.35, 3.35, -0.88, 0.95],
+        [-0.45, 3.2, -0.78, 0.92],
+      ];
+      const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+      for (let bi = 0; bi < branchDirs.length; bi++) {
+        const [bx, by, bz, br] = branchDirs[bi];
+        const bCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 1.75, 0),
+          new THREE.Vector3(bx * 0.55, 2.42, bz * 0.55),
+          new THREE.Vector3(bx, by, bz),
+        ]);
+        const bMesh = new THREE.Mesh(new THREE.TubeGeometry(bCurve, 6, 0.07, 7, false), barkMat);
+        bMesh.castShadow = true;
+        grp.add(bMesh);
+        // 3 overlapping organic leaf puffs per branch tip
+        const c1 = new THREE.Mesh(puffGeo, bi % 2 === 0 ? foliageMat1 : foliageMat2);
+        c1.position.set(bx, by + 0.15, bz);
+        c1.scale.set(br * 1.12, br * 0.68, br * 1.04);
+        c1.castShadow = true;
+        const c2 = new THREE.Mesh(puffGeo, foliageMat3);
+        c2.position.set(bx * 0.72, by + 0.52, bz * 0.72);
+        c2.scale.set(br * 0.85, br * 0.58, br * 0.85);
+        grp.add(c1, c2);
+      }
+      // Central upper crown puff
+      const crownTop = new THREE.Mesh(puffGeo, foliageMat2);
+      crownTop.position.set(0, 3.65, 0);
+      crownTop.scale.set(1.25, 0.74, 1.18);
+      crownTop.castShadow = true;
+      grp.add(crownTop);
+      scene.add(grp);
+    };
+
+    // Place rich, varied tropical tambak vegetation around the compound
+    addCoconutPalm(-8.8, -5.2, 1.15, 0.65);
+    addCoconutPalm(-16.8, 7.2, 1.28, -0.4);
+    addCoconutPalm(11.4, -5.8, 1.18, 2.3);
+    addCoconutPalm(17.8, 6.8, 1.24, 2.9);
+    addCoconutPalm(-4.5, -14.8, 1.22, 1.2);
+    addCoconutPalm(7.2, -14.2, 1.14, 1.8);
+
+    addBananaCluster(-8.5, 6.4, 1.05);
+    addBananaCluster(10.8, -2.4, 1.0);
+    addBananaCluster(11.2, 7.2, 1.08);
+    addBananaCluster(-16.4, -2.8, 1.12);
+
+    addBranchingShadeTree(-9.6, -11.5, 1.25);
+    addBranchingShadeTree(10.2, -11.2, 1.18);
+    addBranchingShadeTree(18.5, -3.5, 1.32);
+    addBranchingShadeTree(-17.8, -9.8, 1.28);
+
+    // Embankment Grass Tufts & Pandan Shrubs along perimeter & canal banks
+    const shrubGeo = new THREE.IcosahedronGeometry(0.32, 1);
+    const shrubSpots: Array<[number, number, number]> = [
+      [-7.6, -3.6, 1.0],
+      [-7.8, 4.8, 0.9],
+      [7.4, -3.8, 0.95],
+      [10.2, 5.4, 1.1],
+      [10.3, -1.2, 0.85],
+      [-6.8, 6.8, 1.05],
+      [5.4, 7.2, 0.9],
+      [-1.5, 7.4, 0.8],
+    ];
+    for (let si = 0; si < shrubSpots.length; si++) {
+      const [sx, sz, ss] = shrubSpots[si];
+      const sh = new THREE.Mesh(shrubGeo, si % 2 === 0 ? foliageMat1 : foliageMat2);
+      sh.position.set(sx, -0.74, sz);
+      sh.scale.set(ss * 1.25, ss * 0.72, ss * 1.1);
+      scene.add(sh);
+    }
+
+    // Wooden Pallet + Stacked "PAKAN LELE 781-2" Feed Sacks + Blue Probiotic Drums + Timber Tool Rack w/ Mesh Net Bag
     const farmPropsGrp = new THREE.Group();
-    farmPropsGrp.position.set(4.55, -0.78, -1.1);
-    const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.95), woodPostMat);
+    farmPropsGrp.position.set(4.15, -0.78, -1.35);
+    const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 0.96), woodPostMat);
     pallet.position.y = 0.04;
     farmPropsGrp.add(pallet);
     for (let s = 0; s < 4; s++) {
@@ -2295,14 +2612,22 @@ export function ThreeUICoreHub3DStage({
       dLid.position.set(0.95 + d * 0.56, 0.77, 0.08 - d * 0.18);
       farmPropsGrp.add(drum, dLid);
     }
-    // Bamboo-Handle Landing Net (Serok / Seser Ikan Lele) leaning near Rumah Jaga
-    const netPole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.55, 8), bambooMat);
-    netPole.position.set(-0.78, 0.72, 0.35);
-    netPole.rotation.z = 0.24;
-    const netRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.015, 8, 20), galvanizedMat);
-    netRing.position.set(-0.98, 1.48, 0.35);
-    netRing.rotation.y = 0.4;
-    farmPropsGrp.add(netPole, netRing);
+    // Proper Landing Net (Serok Ikan Lele) with Conical Woven Mesh Bag + Sorting Bucket (no floating empty ring!)
+    const netPole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.38, 8), bambooMat);
+    netPole.position.set(-0.82, 0.68, -0.15);
+    netPole.rotation.z = 0.18;
+    const netRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.014, 8, 20), galvanizedMat);
+    netRing.position.set(-0.95, 1.36, -0.15);
+    netRing.rotation.x = Math.PI / 2;
+    const netBag = new THREE.Mesh(
+      new THREE.ConeGeometry(0.195, 0.34, 14, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x243b37, wireframe: true, transparent: true, opacity: 0.78 })
+    );
+    netBag.rotation.x = Math.PI;
+    netBag.position.set(-0.95, 1.19, -0.15);
+    const sortBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.3, 16), drumBlueMat);
+    sortBucket.position.set(-0.72, 0.15, 0.32);
+    farmPropsGrp.add(netPole, netRing, netBag, sortBucket);
     scene.add(farmPropsGrp);
     tagInteractive(farmPropsGrp, "silo_feeder_gantry");
 
@@ -2329,7 +2654,7 @@ export function ThreeUICoreHub3DStage({
     }
 
     // =========================================================================
-    // 2. RUMAH JAGA / SAUNG KONTROL + COREHUB SMART BOX + PLN POLE + HI-BLOW MANIFOLD
+    // 2. RUMAH JAGA / SAUNG KONTROL (PROPER TRUSSES & BEAMS) + COREHUB + PLN POLE
     // =========================================================================
     const rootGroup = new THREE.Group();
     scene.add(rootGroup);
@@ -2338,37 +2663,65 @@ export function ThreeUICoreHub3DStage({
     hubGroup.position.set(0, -0.16, -0.85);
     rootGroup.add(hubGroup);
 
-    // Authentic Timber & Corrugated-Roof Rumah Jaga Tambak (lifts smoothly when box opens!)
+    // Authentic Timber & Corrugated-Roof Rumah Jaga Tambak (posts terminate cleanly into blandar beams!)
     const saungGroup = new THREE.Group();
     hubGroup.add(saungGroup);
-    const saungDeck = new THREE.Mesh(createRoundedBoxGeo(THREE, 4.4, 0.14, 3.2, 0.08, 0.02), concreteMat);
-    saungDeck.position.set(0, -0.62, 0);
+    const saungDeck = new THREE.Mesh(createRoundedBoxGeo(THREE, 4.4, 0.16, 3.2, 0.08, 0.02), concreteMat);
+    saungDeck.position.set(0, -0.61, 0);
     saungDeck.receiveShadow = true;
     saungGroup.add(saungDeck);
+    // 4 Timber posts cleanly terminating at y = 1.54 (beneath blandar tie beams, NEVER poking through roof!)
     for (const [px, pz] of [
-      [-1.98, -1.35],
-      [1.98, -1.35],
-      [-1.98, 1.35],
-      [1.98, 1.35],
+      [-1.96, -1.32],
+      [1.96, -1.32],
+      [-1.96, 1.32],
+      [1.96, 1.32],
     ]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 2.45, 0.13), woodPostMat);
-      post.position.set(px, 0.56, pz);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 2.08, 0.13), woodPostMat);
+      post.position.set(px, 0.50, pz);
       post.castShadow = true;
       saungGroup.add(post);
     }
+    // Horizontal perimeter tie-beams (blandar) + half-height rear timber wainscot wall
+    for (const tz of [-1.32, 1.32]) {
+      const beamX = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.11, 0.11), woodPostMat);
+      beamX.position.set(0, 1.58, tz);
+      saungGroup.add(beamX);
+    }
+    for (const tx of [-1.96, 1.96]) {
+      const beamZ = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 2.78), woodPostMat);
+      beamZ.position.set(tx, 1.58, 0);
+      saungGroup.add(beamZ);
+    }
+    const rearWall = new THREE.Mesh(new THREE.BoxGeometry(3.86, 0.86, 0.08), woodPostMat);
+    rearWall.position.set(0, -0.1, -1.32);
+    saungGroup.add(rearWall);
+
     const saungRoof = new THREE.Group();
-    saungRoof.position.y = 1.72;
-    const roofSlopeL = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.65, 0.08, 3.45, 0.03, 0.015), roofTileMat);
-    roofSlopeL.position.set(-1.14, 0.34, 0);
+    saungRoof.position.y = 1.66;
+    // Front & rear triangular wooden king-post roof trusses (kuda-kuda kayu)
+    for (const kz of [-1.26, 0, 1.26]) {
+      const kingPost = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.72, 0.09), woodPostMat);
+      kingPost.position.set(0, 0.36, kz);
+      const rafterL = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.08, 0.08), woodPostMat);
+      rafterL.position.set(-1.05, 0.36, kz);
+      rafterL.rotation.z = 0.32;
+      const rafterR = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.08, 0.08), woodPostMat);
+      rafterR.position.set(1.05, 0.36, kz);
+      rafterR.rotation.z = -0.32;
+      saungRoof.add(kingPost, rafterL, rafterR);
+    }
+    const roofSlopeL = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.68, 0.07, 3.45, 0.02, 0.012), roofTileMat);
+    roofSlopeL.position.set(-1.14, 0.42, 0);
     roofSlopeL.rotation.z = 0.32;
     roofSlopeL.castShadow = true;
-    const roofSlopeR = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.65, 0.08, 3.45, 0.03, 0.015), roofTileMat);
-    roofSlopeR.position.set(1.14, 0.34, 0);
+    const roofSlopeR = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.68, 0.07, 3.45, 0.02, 0.012), roofTileMat);
+    roofSlopeR.position.set(1.14, 0.42, 0);
     roofSlopeR.rotation.z = -0.32;
     roofSlopeR.castShadow = true;
-    const ridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.55, 10), darkMetalMat);
+    const ridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.55, 12), darkMetalMat);
     ridgeCap.rotation.x = Math.PI / 2;
-    ridgeCap.position.y = 0.76;
+    ridgeCap.position.y = 0.84;
     saungRoof.add(roofSlopeL, roofSlopeR, ridgeCap);
     saungGroup.add(saungRoof);
 
@@ -2443,31 +2796,40 @@ export function ThreeUICoreHub3DStage({
     baseTray.add(gxPortsGroup);
     tagInteractive(gxPortsGroup, "waterproof_cables");
 
-    // Mini Tiang Listrik PLN + Glowing Lampu Taman on Left Side
+    // Relocated Tiang Listrik PLN (clear of Rumah Jaga roof eave!) + Ceramic Insulators + KWh Box
     const plnPowerGroup = new THREE.Group();
-    const plnPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.35, 12), darkMetalMat);
-    plnPole.position.set(-2.55, 0.52, -0.35);
+    const plnPole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.105, 2.95, 12), concreteMat);
+    plnPole.position.set(-3.35, 0.82, -0.35);
     plnPole.castShadow = true;
-    const plnArm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.06), darkMetalMat);
-    plnArm.position.set(-2.35, 1.62, -0.35);
+    const plnCrossArm = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.06), galvanizedMat);
+    plnCrossArm.position.set(-3.35, 2.15, -0.35);
+    for (const ix of [-0.26, 0, 0.26]) {
+      const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.09, 8), pvcPipeMat);
+      ins.position.set(-3.35 + ix, 2.22, -0.35);
+      plnPowerGroup.add(ins);
+    }
+    const kwhBox = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.28, 0.36, 0.16, 0.02, 0.008), creamBoxMat);
+    kwhBox.position.set(-3.2, 0.55, -0.25);
+    const plnArm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.055, 0.055), darkMetalMat);
+    plnArm.position.set(-3.06, 1.72, -0.35);
     const plnBulbMat = new THREE.MeshStandardMaterial({
       color: 0xffe066,
       emissive: 0xffc933,
-      emissiveIntensity: 1.2,
+      emissiveIntensity: 1.15,
       roughness: 0.2,
     });
-    const plnBulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), plnBulbMat);
-    plnBulb.position.set(-2.16, 1.5, -0.35);
+    const plnBulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12), plnBulbMat);
+    plnBulb.position.set(-2.82, 1.6, -0.35);
     const plnCableMat = new THREE.MeshStandardMaterial({
       color: 0x2ecc71,
       emissive: 0x27ae60,
-      emissiveIntensity: 0.75,
+      emissiveIntensity: 0.72,
       roughness: 0.3,
     });
-    const plnCable = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 1.1, 12), plnCableMat);
+    const plnCable = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.92, 12), plnCableMat);
     plnCable.rotation.z = Math.PI / 2;
-    plnCable.position.set(-1.98, -0.04, -0.35);
-    plnPowerGroup.add(plnPole, plnArm, plnBulb, plnCable);
+    plnCable.position.set(-2.38, -0.04, -0.35);
+    plnPowerGroup.add(plnPole, plnCrossArm, kwhBox, plnArm, plnBulb, plnCable);
     baseTray.add(plnPowerGroup);
     tagInteractive(plnPowerGroup, "pln_power_in");
 
@@ -2727,65 +3089,103 @@ export function ThreeUICoreHub3DStage({
       basinGrp.position.copy(end);
       pondGroup.add(basinGrp);
 
-      // Authentic 1:1 Bioflok Round Tarpaulin Pond (radius = 1.04) with Wiremesh M8 Cage & Central Drain
+      // Authentic 1:1 Bioflok Round Tarpaulin Pond (radius = 1.04) with 360° Rim, Wiremesh M8 Cage & Connected Central Drain
       const basinShellGrp = new THREE.Group();
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.16, 0.16, 36), concreteMat);
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.13, 1.18, 0.16, 36), concreteMat);
       plinth.position.y = -0.36;
       plinth.receiveShadow = true;
 
-      // Rear & side heavy-duty navy-teal PVC tarpaulin wall (leaving clear front viewing cutaway)
+      // Rear & side heavy-duty navy-teal PVC tarpaulin wall (leaving framed lower-front curved inspection window)
       const blueWall = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.03, 1.04, 0.58, 36, 1, true, Math.PI * 0.38, Math.PI * 1.24),
+        new THREE.CylinderGeometry(1.03, 1.04, 0.58, 36, 1, true, Math.PI * 0.36, Math.PI * 1.28),
         blueTarpaulinMat
       );
       blueWall.position.y = 0.01;
       blueWall.castShadow = true;
 
-      // Outer Galvanized Steel Wiremesh M8 Cage wrapping the tarpaulin wall
+      // Outer Galvanized Steel Wiremesh M8 Cage wrapping 230° + full 360° structural steel tension hoops & clamp seams!
       const wiremeshCage = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.062, 1.068, 0.56, 36, 1, true, Math.PI * 0.38, Math.PI * 1.24),
+        new THREE.CylinderGeometry(1.062, 1.068, 0.56, 36, 1, true, Math.PI * 0.36, Math.PI * 1.28),
         wiremeshMat
       );
       wiremeshCage.position.y = 0.01;
 
-      // Galvanized tension hoops & vertical clamp bars
-      const midHoop = new THREE.Mesh(new THREE.TorusGeometry(1.066, 0.014, 8, 42), galvanizedMat);
+      const topHoop = new THREE.Mesh(new THREE.TorusGeometry(1.066, 0.014, 8, 42), galvanizedMat);
+      topHoop.rotation.x = Math.PI / 2;
+      topHoop.position.y = 0.24;
+      const midHoop = new THREE.Mesh(new THREE.TorusGeometry(1.068, 0.014, 8, 42), galvanizedMat);
       midHoop.rotation.x = Math.PI / 2;
       midHoop.position.y = 0.01;
       const botHoop = new THREE.Mesh(new THREE.TorusGeometry(1.072, 0.016, 8, 42), galvanizedMat);
       botHoop.rotation.x = Math.PI / 2;
       botHoop.position.y = -0.25;
+      // 4 Vertical Galvanized Seam Clamp Bars framing the wiremesh & front viewing window
+      for (const ang of [-Math.PI * 0.36, Math.PI * 0.36, Math.PI * 0.85, -Math.PI * 0.85]) {
+        const postBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.58, 0.032), galvanizedMat);
+        postBar.position.set(Math.sin(ang) * 1.065, 0.01, Math.cos(ang) * 1.065);
+        postBar.rotation.y = ang;
+        basinShellGrp.add(postBar);
+      }
 
       const frontGlass = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.02, 1.03, 0.55, 24, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
+        new THREE.CylinderGeometry(1.02, 1.03, 0.54, 24, 1, true, -Math.PI * 0.36, Math.PI * 0.72),
         clearAcrylicMat
       );
       frontGlass.position.y = 0.01;
 
-      const topRim = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.04, 10, 42), pvcPipeMat);
+      // Full 360° Folded Dark-Blue Tarpaulin Rim Collar + 12 Black Tie Clips (never looks like a broken white half-ring!)
+      const topRim = new THREE.Mesh(new THREE.TorusGeometry(1.045, 0.044, 12, 42), blueTarpaulinMat);
       topRim.rotation.x = Math.PI / 2;
       topRim.position.y = 0.3;
+      for (let tc = 0; tc < 12; tc++) {
+        const ta = (tc / 12) * Math.PI * 2;
+        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.095, 0.055), blackPlasticMat);
+        clip.position.set(Math.sin(ta) * 1.05, 0.295, Math.cos(ta) * 1.05);
+        clip.rotation.y = ta;
+        basinShellGrp.add(clip);
+      }
 
       // Sloped conical bioflok bottom (cono) + Perforated White PVC Central Drain Strainer
       const floorPlate = new THREE.Mesh(
         new THREE.CylinderGeometry(1.01, 0.16, 0.06, 36),
-        new THREE.MeshStandardMaterial({ color: 0x14455e, roughness: 0.78, envMapIntensity: 0.25 })
+        new THREE.MeshStandardMaterial({ color: 0x133e54, roughness: 0.78, envMapIntensity: 0.24 })
       );
       floorPlate.position.y = -0.26;
       const centralDrain = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.1, 14), pvcPipeMat);
       centralDrain.position.set(0, -0.22, 0);
 
-      // Exterior L-shaped PVC Standpipe (Pipa Kontrol Ketinggian Air / Leher Angsa) toward drainage gutter
-      const drainOutHoriz = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.38, 10), pvcGreyMat);
-      drainOutHoriz.rotation.x = Math.PI / 2;
-      drainOutHoriz.position.set(0.32, -0.24, 1.12);
-      const drainStandpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.56, 10), pvcGreyMat);
-      drainStandpipe.position.set(0.32, 0.02, 1.29);
-      const drainCap = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.012, 8, 14), redEmergencyMat);
-      drainCap.rotation.x = Math.PI / 2;
-      drainCap.position.set(0.32, 0.29, 1.29);
+      // Extended Central Drain PVC Pipe -> Exterior Level-Control Standpipe (Leher Angsa) -> Discharging INTO Sunken Trench (z=5.09)!
+      const trenchDistZ = Math.max(1.35, 5.04 - end.z);
+      const drainUnderPipe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.034, 0.034, trenchDistZ - 0.95, 10),
+        pvcGreyMat
+      );
+      drainUnderPipe.rotation.x = Math.PI / 2;
+      drainUnderPipe.position.set(0.28, -0.34, 0.95 + (trenchDistZ - 0.95) * 0.5);
+      const drainStandpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.62, 10), pvcGreyMat);
+      drainStandpipe.position.set(0.28, -0.04, trenchDistZ - 0.22);
+      const drainValve = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.05), redEmergencyMat);
+      drainValve.position.set(0.28, -0.24, trenchDistZ - 0.12);
+      const drainSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.28, 10), pvcGreyMat);
+      drainSpout.rotation.x = Math.PI / 2;
+      drainSpout.position.set(0.28, 0.22, trenchDistZ - 0.08);
 
-      // Numbered Metal/Wooden Signboard ("KOLAM 1" .. "KOLAM 4")
+      // Rim-Clamped Galvanized Bracket holding PondSensor Stilling-Well to Rear Wall (never floating!)
+      const rimBracket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.68), galvanizedMat);
+      rimBracket.position.set(0, 0.34, -0.72);
+      const rimClampVert = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.05), galvanizedMat);
+      rimClampVert.position.set(0, 0.24, -1.04);
+
+      // Fresh-Water Inlet Drop Spout + Red Ball Valve poised over Rear Pond Rim
+      const inletSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.36, 8), pvcPipeMat);
+      inletSpout.position.set(-0.42, 0.44, -0.96);
+      const inletElbow = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.22, 8), pvcPipeMat);
+      inletElbow.rotation.x = Math.PI / 2;
+      inletElbow.position.set(-0.42, 0.48, -0.86);
+      const inletValve = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.045, 0.04), redEmergencyMat);
+      inletValve.position.set(-0.42, 0.56, -0.96);
+
+      // Numbered Signboard ("KOLAM 1" .. "KOLAM 4")
       const signTex = createPondSignTexture(THREE, `KOLAM ${i + 1}`);
       signTextures.push(signTex);
       const signStake = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.48, 8), galvanizedMat);
@@ -2801,20 +3201,41 @@ export function ThreeUICoreHub3DStage({
         plinth,
         blueWall,
         wiremeshCage,
+        topHoop,
         midHoop,
         botHoop,
         frontGlass,
         topRim,
         floorPlate,
         centralDrain,
-        drainOutHoriz,
+        drainUnderPipe,
         drainStandpipe,
-        drainCap,
+        drainValve,
+        drainSpout,
+        rimBracket,
+        rimClampVert,
+        inletSpout,
+        inletElbow,
+        inletValve,
         signStake,
         signBoard
       );
       basinGrp.add(basinShellGrp);
       tagInteractive(basinShellGrp, "tarpaulin_ponds");
+
+      // Flexible Blue Aeration Hose from Hi-Blow Manifold into this Pond's Uniring Diffuser!
+      const airStart = new THREE.Vector3(2.39 + i * 0.175, -0.52, -0.22);
+      const airCurve = new THREE.CatmullRomCurve3([
+        airStart,
+        new THREE.Vector3(lerp(airStart.x, end.x, 0.45), -0.74, lerp(airStart.z, end.z - 0.9, 0.45)),
+        new THREE.Vector3(end.x + 0.35, -0.02, end.z - 1.02),
+        new THREE.Vector3(end.x + 0.15, -0.5, end.z + 0.12),
+      ]);
+      const airHoseMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(airCurve, 22, 0.016, 6, false),
+        blueTermMat
+      );
+      cablesGroup.add(airHoseMesh);
 
       // Realistic Bioflok Olive-Teal Water Surface Shader (natural aquaculture look, never neon!)
       const waterUniforms = {
@@ -3067,7 +3488,7 @@ export function ThreeUICoreHub3DStage({
     pondGroup.add(pelletInst);
 
     // =========================================================================
-    // 4. GALVANIZED STEEL SMART FEEDER GANTRY & SILO + 3D WHATSAPP BILLBOARD
+    // 4. GALVANIZED STEEL SMART FEEDER GANTRY & GROUNDED SILO + 2-SIDED WHATSAPP BILLBOARD
     // =========================================================================
     const gantryGroup = new THREE.Group();
     rootGroup.add(gantryGroup);
@@ -3079,19 +3500,48 @@ export function ThreeUICoreHub3DStage({
     const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 2.58, 12), railMat);
     postR.position.set(4.8, 0.43, 2.9);
 
+    // Grounded 4-Legged Steel Silo Frame + Auger Conveyor Pipe to Feeder Rail (NO floating silo!)
+    const siloX = 5.25;
+    const siloZ = 2.28;
+    for (const [slx, slz] of [
+      [-0.3, -0.3],
+      [0.3, -0.3],
+      [-0.3, 0.3],
+      [0.3, 0.3],
+    ]) {
+      const sLeg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.48, 0.055), galvanizedMat);
+      sLeg.position.set(siloX + slx, -0.04, siloZ + slz);
+      sLeg.castShadow = true;
+      const sFoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.14), darkMetalMat);
+      sFoot.position.set(siloX + slx, -0.76, siloZ + slz);
+      gantryGroup.add(sLeg, sFoot);
+    }
+    const siloBrace1 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.04), galvanizedMat);
+    siloBrace1.position.set(siloX, -0.36, siloZ + 0.3);
+    const siloBrace2 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.04), galvanizedMat);
+    siloBrace2.position.set(siloX, -0.36, siloZ - 0.3);
+    // Inclined Auger Screw Conveyor Tube connecting Silo Cone up to Gantry Rail
+    const augerCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(siloX, 0.16, siloZ),
+      new THREE.Vector3(siloX - 0.25, 0.95, 2.65),
+      new THREE.Vector3(4.55, 1.66, 2.9),
+    ]);
+    const augerTube = new THREE.Mesh(new THREE.TubeGeometry(augerCurve, 12, 0.048, 8, false), aluminumMat);
+    gantryGroup.add(siloBrace1, siloBrace2, augerTube);
+
     const siloTank = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.95, 20), tealAccentMat);
-    siloTank.position.set(5.15, 0.92, 2.35);
+    siloTank.position.set(siloX, 0.92, siloZ);
     siloTank.castShadow = true;
     const siloLid = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.43, 0.08, 20), yellowCapMat);
-    siloLid.position.set(5.15, 1.42, 2.35);
+    siloLid.position.set(siloX, 1.42, siloZ);
     const siloWindow = new THREE.Mesh(
       new THREE.BoxGeometry(0.14, 0.48, 0.04),
       new THREE.MeshStandardMaterial({ color: 0xb06b2b, roughness: 0.6 })
     );
-    siloWindow.position.set(5.15, 0.92, 2.76);
+    siloWindow.position.set(siloX, 0.92, siloZ + 0.41);
     const siloCone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.32, 20), brassMat);
     siloCone.rotation.x = Math.PI;
-    siloCone.position.set(5.15, 0.28, 2.35);
+    siloCone.position.set(siloX, 0.28, siloZ);
 
     const feederCarriage = new THREE.Group();
     feederCarriage.position.set(3.85, 1.62, 2.9);
@@ -3103,9 +3553,9 @@ export function ThreeUICoreHub3DStage({
     gantryGroup.add(railTop, postL, postR, siloTank, siloLid, siloWindow, siloCone, feederCarriage);
     tagInteractive(gantryGroup, "silo_feeder_gantry");
 
-    // Floating 3D WhatsApp Notification Billboard
+    // Crisp Double-Sided 3D WhatsApp Notification Billboard (elevated cleanly ABOVE Rumah Jaga ridge, ZERO clipping!)
     const cloudGroup = new THREE.Group();
-    cloudGroup.position.set(-0.35, 2.75, -1.25);
+    cloudGroup.position.set(-0.35, 3.24, -0.85);
     rootGroup.add(cloudGroup);
 
     const waCardCanvas = document.createElement("canvas");
@@ -3115,32 +3565,33 @@ export function ThreeUICoreHub3DStage({
     const waCardTex = new THREE.CanvasTexture(waCardCanvas);
     waCardTex.encoding = THREE.sRGBEncoding;
 
-    const waCardFrame = new THREE.Mesh(createRoundedBoxGeo(THREE, 1.82, 0.66, 0.08, 0.1, 0.014), creamBoxMat);
+    // Sleek thin dark-slate bezel (Z extent ±0.028) so BOTH front (+0.034) and back (-0.034) screens are 100% visible!
+    const waCardFrame = new THREE.Mesh(createRoundedBoxGeo(THREE, 1.84, 0.66, 0.044, 0.08, 0.006), darkMetalMat);
     const waCardScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.7, 0.56),
+      new THREE.PlaneGeometry(1.72, 0.56),
       new THREE.MeshBasicMaterial({ map: waCardTex })
     );
-    waCardScreen.position.z = 0.044;
+    waCardScreen.position.z = 0.034;
     const waCardBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.7, 0.56),
+      new THREE.PlaneGeometry(1.72, 0.56),
       new THREE.MeshBasicMaterial({ map: waCardTex })
     );
     waCardBack.rotation.y = Math.PI;
-    waCardBack.position.z = -0.044;
+    waCardBack.position.z = -0.034;
     cloudGroup.add(waCardFrame, waCardScreen, waCardBack);
 
     const signalArcs: any[] = [];
     for (let r = 0; r < 3; r++) {
       const arc = new THREE.Mesh(
-        new THREE.TorusGeometry(0.24 + r * 0.14, 0.018, 8, 28, Math.PI * 0.75),
+        new THREE.TorusGeometry(0.22 + r * 0.12, 0.016, 8, 28, Math.PI * 0.75),
         new THREE.MeshBasicMaterial({
-          color: r === 0 ? 0x25d366 : 0xffffff,
+          color: r === 0 ? 0x25d366 : 0x7fd3a0,
           transparent: true,
           opacity: 0.85 - r * 0.18,
         })
       );
       arc.rotation.z = Math.PI * 0.125;
-      arc.position.y = -0.58;
+      arc.position.y = -0.44;
       cloudGroup.add(arc);
       signalArcs.push(arc);
     }
@@ -3300,11 +3751,11 @@ export function ThreeUICoreHub3DStage({
           cl.grp.position.x = ((cl.baseX + elapsed * cl.speed + 16) % 32) - 16;
         }
 
-        // 1. Roblox R15 Petambak Movement & Expressive Animation
+        // 1. Unrestricted Full-World Petambak Movement (WASD + Shift / Joystick / Click Anywhere!)
         const ctrl = petambakControlRef.current;
         let vx = 0;
         let vz = 0;
-        const moveSpeed = 2.15;
+        const moveSpeed = ctrl.keys.shift ? 4.2 : 2.65;
         const camYaw = orbitRef.current.yaw;
         const fwdX = -Math.sin(camYaw);
         const fwdZ = -Math.cos(camYaw);
@@ -3321,8 +3772,8 @@ export function ThreeUICoreHub3DStage({
           const dx = ctrl.targetX - petambak.x;
           const dz = ctrl.targetZ - petambak.z;
           const d = Math.hypot(dx, dz);
-          if (d > 0.07) {
-            const stepSpd = Math.min(2.25, d * 2.9);
+          if (d > 0.08) {
+            const stepSpd = Math.min(3.4, Math.max(1.2, d * 2.6));
             vx = (dx / d) * stepSpd;
             vz = (dz / d) * stepSpd;
           } else {
@@ -3333,8 +3784,11 @@ export function ThreeUICoreHub3DStage({
         const speedMag = Math.hypot(vx, vz);
         const isWalking = speedMag > 0.02;
         if (isWalking) {
-          let nx = clamp(petambak.x + vx * dt, -8.2, 8.2);
-          let nz = clamp(petambak.z + vz * dt, -4.0, 6.8);
+          // Unrestricted roaming across the entire 86x86m tambak world!
+          let nx = clamp(petambak.x + vx * dt, -43.0, 43.0);
+          let nz = clamp(petambak.z + vz * dt, -43.0, 43.0);
+
+          // Gentle sliding collision ONLY around solid 3D bioflok ponds, CoreHub table, Toren & water interiors
           for (const ob of pondObstacles) {
             const dx = nx - ob.x;
             const dz = nz - ob.z;
@@ -3344,13 +3798,39 @@ export function ThreeUICoreHub3DStage({
               nz = ob.z + (dz / d) * ob.r;
             }
           }
-          // Avoid Rumah Jaga Smart Box core footprint & Toren Tower legs
-          if (Math.abs(nx) < 1.95 && nz > -2.15 && nz < 0.55) {
-            nz = 0.55;
+          // CoreHub pedestal/box table footprint inside Rumah Jaga
+          if (Math.abs(nx) < 1.65 && nz > -2.05 && nz < 0.35) {
+            const dFront = Math.abs(nz - 0.35);
+            const dBack = Math.abs(nz - -2.05);
+            const dLeft = Math.abs(nx - -1.65);
+            const dRight = Math.abs(nx - 1.65);
+            const m = Math.min(dFront, dBack, dLeft, dRight);
+            if (m === dFront) nz = 0.35;
+            else if (m === dBack) nz = -2.05;
+            else if (m === dLeft) nx = -1.65;
+            else nx = 1.65;
           }
-          if (nx < -5.1 && nx > -7.1 && nz > -2.7 && nz < -0.8) {
-            nx = -5.1;
+          // Toren tower legs
+          if (nx < -5.5 && nx > -7.2 && nz > -2.65 && nz < -1.05) {
+            nx = nx > -6.35 ? -5.5 : -7.2;
           }
+          // Canal water avoidance (EXCEPT on the walkable wooden footbridge z in [0.45, 2.35]!)
+          const onCanalBridge = nz >= 0.45 && nz <= 2.35;
+          if (!onCanalBridge && nx > 7.75 && nx < 9.85 && nz > -13.0 && nz < 15.0) {
+            nx = nx < 8.8 ? 7.75 : 9.85;
+          }
+          // Earthen pond water interiors (walkable all around on pematang bunds!)
+          for (const ep of earthenPondRects) {
+            const dx = nx - ep.x;
+            const dz = nz - ep.z;
+            if (Math.abs(dx) < ep.hw - 0.15 && Math.abs(dz) < ep.hd - 0.15) {
+              const penX = ep.hw - 0.15 - Math.abs(dx);
+              const penZ = ep.hd - 0.15 - Math.abs(dz);
+              if (penX < penZ) nx = ep.x + (dx >= 0 ? ep.hw - 0.15 : -(ep.hw - 0.15));
+              else nz = ep.z + (dz >= 0 ? ep.hd - 0.15 : -(ep.hd - 0.15));
+            }
+          }
+
           petambak.x = nx;
           petambak.z = nz;
           const targetRot = Math.atan2(vx, vz);
@@ -3358,7 +3838,7 @@ export function ThreeUICoreHub3DStage({
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
           petambak.rotY += diff * Math.min(1, dt * 10);
-          petambak.walkCycle += dt * 10.5;
+          petambak.walkCycle += dt * (ctrl.keys.shift ? 13.5 : 10.5);
         } else {
           petambak.walkCycle = lerp(petambak.walkCycle, 0, Math.min(1, dt * 8));
           // In closeup mode, smoothly turn Petambak to face camera so face is front & center!
@@ -3370,6 +3850,26 @@ export function ThreeUICoreHub3DStage({
             petambak.rotY += diff * Math.min(1, dt * 6);
           }
         }
+
+        // Smooth ground height adaptation (rural grass / concrete deck / canal bridge / earthen pematang bunds!)
+        let surfaceY = -0.88;
+        if (Math.abs(petambak.x) <= 7.5 && petambak.z >= -4.1 && petambak.z <= 6.55) {
+          surfaceY = -0.78;
+        }
+        if (Math.abs(petambak.x) <= 2.2 && petambak.z >= -2.45 && petambak.z <= 0.75) {
+          surfaceY = -0.7;
+        }
+        if (petambak.x >= 7.5 && petambak.x <= 10.1 && petambak.z >= 0.45 && petambak.z <= 2.35) {
+          surfaceY = -0.64;
+        }
+        for (const ep of earthenPondRects) {
+          const dx = Math.abs(petambak.x - ep.x);
+          const dz = Math.abs(petambak.z - ep.z);
+          if (dx <= ep.hw + ep.bundT && dz <= ep.hd + ep.bundT && (dx >= ep.hw - 0.2 || dz >= ep.hd - 0.2)) {
+            surfaceY = Math.max(surfaceY, -0.46);
+          }
+        }
+        const smoothY = lerp(petambak.root.position.y, surfaceY, Math.min(1, dt * 12));
 
         const isWaving = now < actionAnimRef.current.waveUntil;
         const wSin = isWalking ? Math.sin(petambak.walkCycle) : 0;
@@ -3402,11 +3902,11 @@ export function ThreeUICoreHub3DStage({
         petambak.lowerTorso.position.y =
           0.46 + (isWalking ? Math.abs(wSin) * 0.042 : Math.sin(elapsed * 2.2) * 0.01);
 
-        petambak.root.position.set(petambak.x, -0.8, petambak.z);
+        petambak.root.position.set(petambak.x, smoothY, petambak.z);
         petambak.root.rotation.y = petambak.rotY;
 
         // Gentle face fill light tracks Petambak softly (no blowout glare!)
-        faceFillLight.position.set(petambak.x + 0.4, 0.72, petambak.z + 1.25);
+        faceFillLight.position.set(petambak.x + 0.4, smoothY + 1.52, petambak.z + 1.25);
 
         // Click-to-walk target ring pulse
         if (now < actionAnimRef.current.walkMarkerUntil) {
@@ -3469,7 +3969,11 @@ export function ThreeUICoreHub3DStage({
         upsShieldMat.opacity = smoothOutage * (0.45 + 0.25 * Math.sin(elapsed * 7));
         upsShield.rotation.y = elapsed * 1.4;
 
-        // 3. Camera Smooth Orbit + Follow Petambak (head-centered closeup!)
+        // Adaptive Paranet Opacity: realistic shade canopy at eye level, ultra-sheer from top-down so ponds stay crystal clear!
+        const topDownFade = clamp((orbitRef.current.pitch - 0.56) / 0.46, 0, 1);
+        paranetMat.opacity = lerp(0.56, 0.11, topDownFade);
+
+        // 3. Camera Smooth Orbit + 1:1 Free-Roam Petambak Follow
         if (!isReduced && !dragStateRef.current.dragging && preset.id === "corehub_pcb") {
           orbitRef.current.targetYaw += dt * 0.06;
         }
@@ -3478,20 +3982,18 @@ export function ThreeUICoreHub3DStage({
         orbitRef.current.dist = lerp(orbitRef.current.dist, orbitRef.current.targetDist, isReduced ? 1 : 0.14);
 
         const targetLookX =
-          preset.id === "petambak_closeup"
+          preset.id === "petambak_closeup" || preset.followPetambak
             ? petambak.x
-            : preset.followPetambak
-            ? lerp(0, petambak.x, 0.38)
             : preset.lookAt[0];
         const targetLookY =
           preset.id === "petambak_closeup"
             ? petambak.root.position.y + 1.24
+            : preset.followPetambak
+            ? petambak.root.position.y + 1.02
             : preset.lookAt[1];
         const targetLookZ =
-          preset.id === "petambak_closeup"
+          preset.id === "petambak_closeup" || preset.followPetambak
             ? petambak.z
-            : preset.followPetambak
-            ? lerp(1.35, petambak.z, 0.38)
             : preset.lookAt[2];
         orbitRef.current.lookX = lerp(orbitRef.current.lookX, targetLookX, k);
         orbitRef.current.lookY = lerp(orbitRef.current.lookY, targetLookY, k);
@@ -3715,8 +4217,8 @@ export function ThreeUICoreHub3DStage({
           pelletInst.instanceMatrix.needsUpdate = true;
         }
 
-        // WhatsApp Notification Billboard Float
-        cloudGroup.position.y = 2.75 + smoothHubExplode * 0.55 + Math.sin(elapsed * 1.9) * 0.06;
+        // WhatsApp Notification Billboard Float (cleanly above Rumah Jaga ridge!)
+        cloudGroup.position.y = 3.24 + smoothHubExplode * 0.55 + Math.sin(elapsed * 1.9) * 0.05;
         cloudGroup.rotation.y = Math.sin(elapsed * 0.55) * 0.12;
         signalArcs.forEach((arc, idx) => {
           arc.scale.setScalar(0.86 + 0.2 * Math.sin(elapsed * 3.4 - idx * 0.9));
@@ -3756,8 +4258,12 @@ export function ThreeUICoreHub3DStage({
           }
         };
 
-        tmpVec.set(petambak.x, 0.86, petambak.z);
-        projectAndPlace(petambakTagRef.current, tmpVec, preset.id !== "petambak_closeup");
+        tmpVec.set(petambak.x, petambak.root.position.y + 1.72, petambak.z);
+        const showPetambakBadge =
+          preset.id !== "petambak_closeup" &&
+          orbitRef.current.dist < 15.5 &&
+          orbitRef.current.pitch < 0.92;
+        projectAndPlace(petambakTagRef.current, tmpVec, showPetambakBadge);
 
         const pinsEnabled = showPinsRef.current && preset.id !== "petambak_closeup";
         for (const hs of HARDWARE_HOTSPOTS) {
@@ -3900,6 +4406,7 @@ export function ThreeUICoreHub3DStage({
       wiremeshTex.dispose();
       paranetTex.dispose();
       roofTex.dispose();
+      barkTex.dispose();
       corePcbTex.dispose();
       pondPcbTex.dispose();
       lcdTex.dispose();
@@ -3927,7 +4434,7 @@ export function ThreeUICoreHub3DStage({
       onFocus={() => setStageFocused(true)}
       onBlur={() => {
         setStageFocused(false);
-        petambakControlRef.current.keys = { w: false, a: false, s: false, d: false };
+        petambakControlRef.current.keys = { w: false, a: false, s: false, d: false, shift: false };
       }}
       aria-label="Simulasi 3D Tambak Ikan Lele & Alat BanyuWening"
       className={`relative h-full w-full overflow-hidden bg-[#132527] text-[#EDEAE2] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#38B2A3] ${
