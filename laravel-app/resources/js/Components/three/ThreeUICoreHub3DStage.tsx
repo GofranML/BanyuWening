@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Layers, MapPin, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Play, X } from "lucide-react";
+import {
+  ChevronDown,
+  Layers,
+  MapPin,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Play,
+  Sparkles,
+  User,
+  X,
+} from "lucide-react";
 import {
   ARCH_CHAPTERS,
   CAMERA_PRESETS,
@@ -42,21 +54,22 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function createStudioEnv(THREE: any, renderer: any): any {
+function createDaylightEnv(THREE: any, renderer: any): any {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const roomMat = new THREE.MeshBasicMaterial({ color: 0x101a19, side: THREE.BackSide });
-  const room = new THREE.Mesh(boxGeo, roomMat);
-  room.scale.set(28, 22, 28);
-  envScene.add(room);
+  const skyRoom = new THREE.Mesh(
+    boxGeo,
+    new THREE.MeshBasicMaterial({ color: 0xb7e4f5, side: THREE.BackSide })
+  );
+  skyRoom.scale.set(28, 22, 28);
+  envScene.add(skyRoom);
 
   const panels: Array<[number, number, number, number, number, number, number, number]> = [
-    [-8.5, 7.2, 7.8, 7.0, 4.5, 0.2, 1.4, 0xf2efe7],
-    [9.2, 5.6, -5.8, 5.8, 4.4, 0.2, 1.2, 0x8cc2ba],
-    [0, 9.6, 0.8, 7.0, 0.2, 7.0, 1.32, 0xd6c39a],
-    [-4.8, 2.8, -8.5, 4.8, 2.6, 0.2, 0.92, 0x33706a],
-    [5.8, 3.4, 8.2, 4.4, 2.4, 0.2, 0.96, 0xf2efe7],
+    [6, 10, 8, 8, 5, 0.2, 1.45, 0xfff8e6],
+    [-9, 6, -6, 7, 4.5, 0.2, 1.15, 0xc8f0ff],
+    [0, -9, 0, 14, 0.2, 14, 0.72, 0x5ab863],
+    [7, 4, -8, 6, 3.2, 0.2, 1.05, 0xf2efe7],
   ];
   const panelMats: any[] = [];
   for (const [x, y, z, sx, sy, sz, intensity, tint] of panels) {
@@ -71,7 +84,7 @@ function createStudioEnv(THREE: any, renderer: any): any {
   }
   const rt = pmrem.fromScene(envScene, 0.035);
   boxGeo.dispose();
-  roomMat.dispose();
+  (skyRoom.material as any).dispose();
   panelMats.forEach((m) => m.dispose());
   pmrem.dispose();
   return rt;
@@ -112,46 +125,87 @@ function createRoundedBoxGeo(
 }
 
 /**
- * Procedural wood-composite boardwalk plank texture for the tambak walkway deck.
+ * Cheerful HD 1024x1024 Mowed Green Grass Meadow Texture for the Toy Farm Island.
  */
-function createBoardwalkDeckTexture(THREE: any, maxAniso: number) {
-  const W = 512;
-  const H = 512;
+function createMeadowGrassTexture(THREE: any, maxAniso: number) {
+  const S = 1024;
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = S;
+  canvas.height = S;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = "#1E302E";
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#56B856";
+  ctx.fillRect(0, 0, S, S);
+
+  // Subtle mowed lawn stripes
+  for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "rgba(116, 214, 98, 0.24)" : "rgba(44, 128, 52, 0.14)";
+    ctx.fillRect(0, i * 64, S, 64);
+  }
+
+  // Cheerful stylized clover/grass blades & tiny wildflower dots
+  for (let i = 0; i < 240; i++) {
+    const gx = (i * 197) % S;
+    const gy = (i * 313) % S;
+    ctx.fillStyle = i % 3 === 0 ? "rgba(178, 240, 146, 0.42)" : "rgba(38, 118, 48, 0.26)";
+    ctx.fillRect(gx, gy, 6, 14);
+    if (i % 19 === 0) {
+      ctx.fillStyle = i % 38 === 0 ? "#FFF3A1" : "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(gx + 10, gy + 5, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.anisotropy = Math.min(8, maxAniso || 1);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Warm HD 1024x1024 Honey-Teak Wooden Boardwalk Plank Texture.
+ */
+function createHoneyBoardwalkTexture(THREE: any, maxAniso: number) {
+  const S = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d")!;
+
+  ctx.fillStyle = "#C78649";
+  ctx.fillRect(0, 0, S, S);
 
   const planks = 12;
-  const plankH = H / planks;
+  const plankH = S / planks;
   for (let i = 0; i < planks; i++) {
     const y = i * plankH;
-    const toneShift = (i % 3) * 5 - 4;
-    ctx.fillStyle = `rgb(${29 + toneShift}, ${48 + toneShift}, ${45 + toneShift})`;
-    ctx.fillRect(0, y + 2, W, plankH - 4);
+    const shift = ((i * 17) % 18) - 9;
+    ctx.fillStyle = `rgb(${212 + shift}, ${148 + shift}, ${86 + shift})`;
+    ctx.fillRect(0, y + 3, S, plankH - 6);
 
-    // Subtle wood grain lines
-    ctx.strokeStyle = "rgba(140, 194, 186, 0.055)";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(130, 74, 28, 0.16)";
+    ctx.lineWidth = 2;
     for (let g = 0; g < 4; g++) {
       ctx.beginPath();
-      ctx.moveTo(0, y + 7 + g * 8);
-      ctx.bezierCurveTo(W * 0.3, y + 5 + g * 8, W * 0.7, y + 10 + g * 8, W, y + 7 + g * 8);
+      ctx.moveTo(0, y + 14 + g * 18);
+      ctx.bezierCurveTo(S * 0.3, y + 10 + g * 18, S * 0.7, y + 20 + g * 18, S, y + 14 + g * 18);
       ctx.stroke();
     }
 
-    // Plank seam
-    ctx.fillStyle = "#0F1B1A";
-    ctx.fillRect(0, y, W, 3);
+    // Crisp plank seam
+    ctx.fillStyle = "#7D4C22";
+    ctx.fillRect(0, y, S, 4);
 
-    // Recessed stainless deck screw heads
-    ctx.fillStyle = "rgba(210, 224, 220, 0.24)";
-    for (const sx of [32, 168, 344, 480]) {
+    // Warm brass nail dots
+    ctx.fillStyle = "rgba(92, 54, 24, 0.45)";
+    for (const sx of [56, 336, 688, 968]) {
       ctx.beginPath();
-      ctx.arc(sx, y + plankH * 0.5, 2.2, 0, Math.PI * 2);
+      ctx.arc(sx, y + plankH * 0.5, 4.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -167,7 +221,7 @@ function createBoardwalkDeckTexture(THREE: any, maxAniso: number) {
 }
 
 /**
- * Generates high-DPI Double-Layer FR-4 Texture for BanyuWening CoreHub PCB.
+ * Generates clean, color-coded, easy-to-read CoreHub PCB Texture.
  */
 function createCoreHubV4PcbTexture(THREE: any, maxAniso: number) {
   const W = 1024;
@@ -177,140 +231,49 @@ function createCoreHubV4PcbTexture(THREE: any, maxAniso: number) {
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = "#0C3B2E";
+  ctx.fillStyle = "#125E49";
   ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(42, 168, 130, 0.28)";
+  ctx.fillRect(16, 16, W - 32, H - 32);
 
-  ctx.fillStyle = "rgba(24, 102, 78, 0.42)";
-  ctx.fillRect(14, 14, W - 28, H - 28);
-
-  // Wi-Fi Antenna keepout cutout
-  ctx.fillStyle = "#08221A";
-  ctx.fillRect(325, 14, 195, 76);
-  ctx.strokeStyle = "rgba(214, 195, 154, 0.55)";
-  ctx.setLineDash([6, 4]);
-  ctx.lineWidth = 2;
-  ctx.strokeRect(325, 14, 195, 76);
-  ctx.setLineDash([]);
-
-  ctx.strokeStyle = "#1E785D";
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 24; i++) {
-    const y0 = 110 + i * 22;
+  // Clean gold traces
+  ctx.strokeStyle = "#E8C678";
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 16; i++) {
+    const y0 = 110 + i * 32;
     ctx.beginPath();
-    ctx.moveTo(46, y0);
-    const knee = 200 + ((i * 53) % 480);
-    const dir = i % 2 === 0 ? 22 : -22;
+    ctx.moveTo(52, y0);
+    const knee = 220 + ((i * 61) % 440);
     ctx.lineTo(knee, y0);
-    ctx.lineTo(knee + 22, y0 + dir);
-    ctx.lineTo(W - 46, y0 + dir);
+    ctx.lineTo(knee + 24, y0 + (i % 2 === 0 ? 18 : -18));
+    ctx.lineTo(W - 52, y0 + (i % 2 === 0 ? 18 : -18));
     ctx.stroke();
   }
 
-  ctx.strokeStyle = "#CFAF76";
-  ctx.lineWidth = 4.5;
-  const powerPaths: Array<Array<[number, number]>> = [
-    [
-      [68, 220],
-      [148, 220],
-      [172, 244],
-      [172, 415],
-      [92, 415],
-    ],
-    [
-      [68, 305],
-      [142, 305],
-      [172, 275],
-    ],
-    [
-      [255, 620],
-      [340, 560],
-      [640, 560],
-      [790, 620],
-    ],
-    [
-      [840, 180],
-      [940, 180],
-      [960, 200],
-      [960, 460],
-    ],
+  // Friendly, clear section boxes
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 3;
+  const boxes: Array<[number, number, number, number, string, string]> = [
+    [315, 92, 215, 290, "OTAK ALAT", "#22A699"],
+    [255, 505, 535, 80, "PEMBACA 4 KOLAM", "#2C82C9"],
+    [570, 110, 115, 365, "SAKLAR", "#F2994A"],
+    [46, 140, 215, 340, "LISTRIK & BATERAI", "#F2C94C"],
+    [835, 110, 145, 390, "JALUR PAKAN", "#27AE60"],
   ];
-  for (const pts of powerPaths) {
-    ctx.beginPath();
-    pts.forEach(([px, py], idx) => {
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.stroke();
-  }
-
-  for (let i = 0; i < 120; i++) {
-    const vx = 68 + ((i * 137) % (W - 136));
-    const vy = 98 + ((i * 89) % (H - 160));
-    ctx.fillStyle = "#DEC690";
-    ctx.beginPath();
-    ctx.arc(vx, vy, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#081412";
-    ctx.beginPath();
-    ctx.arc(vx, vy, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  for (const [mx, my] of [
-    [32, 32],
-    [W - 32, 32],
-    [32, H - 32],
-    [W - 32, H - 32],
-  ]) {
-    ctx.fillStyle = "#E4CFA0";
-    ctx.beginPath();
-    ctx.arc(mx, my, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#091312";
-    ctx.beginPath();
-    ctx.arc(mx, my, 9.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.strokeStyle = "rgba(244, 242, 234, 0.82)";
-  ctx.lineWidth = 2;
-  const silkBoxes: Array<[number, number, number, number, string]> = [
-    [315, 92, 215, 290, "OTAK ALAT UTAMA"],
-    [255, 510, 155, 72, "BACA SENSOR 1"],
-    [445, 510, 155, 72, "BACA SENSOR 2"],
-    [635, 510, 155, 72, "BACA SENSOR 3"],
-    [575, 110, 95, 175, "SAKLAR 1"],
-    [575, 305, 95, 175, "SAKLAR 2"],
-    [360, 405, 100, 75, "JAM & MEMORI"],
-    [475, 405, 85, 75, "LAYAR"],
-    [46, 175, 86, 66, "LISTRIK PLN"],
-    [46, 265, 86, 66, "BATERAI"],
-    [46, 365, 74, 125, "STABILIZER"],
-    [150, 120, 105, 65, "PENGISI BATERAI"],
-    [150, 215, 110, 88, "ANTI MATI"],
-    [150, 330, 85, 55, "ARUS AMAN"],
-    [245, 622, 130, 44, "KOLAM 1"],
-    [400, 622, 130, 44, "KOLAM 2"],
-    [555, 622, 130, 44, "KOLAM 3"],
-    [710, 622, 130, 44, "KOLAM 4"],
-    [710, 105, 88, 360, "AERATOR/POMPA"],
-    [840, 105, 145, 145, "JALUR PAKAN"],
-    [840, 275, 145, 140, "TANGKI PAKAN"],
-    [840, 435, 145, 145, "CADANGAN"],
-  ];
-  ctx.fillStyle = "#F4F2EA";
-  ctx.font = "bold 13px monospace";
-  for (const [bx, by, bw, bh, lbl] of silkBoxes) {
+  ctx.font = "bold 20px sans-serif";
+  for (const [bx, by, bw, bh, lbl, col] of boxes) {
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.globalAlpha = 1;
     ctx.strokeRect(bx, by, bw, bh);
-    ctx.fillText(lbl, bx + 6, by + 16);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(lbl, bx + 10, by + 28);
   }
 
   ctx.fillStyle = "#FFFFFF";
-  ctx.font = "bold 19px monospace";
-  ctx.fillText("PAPAN UTAMA BANYUWENING (1-4 KOLAM)", 68, 44);
-  ctx.font = "600 14px monospace";
-  ctx.fillStyle = "#CFE8E2";
-  ctx.fillText("KOTAK KENDALI OTOMATIS · RAPI & MUDAH DIRAWAT · Tim BanyuWening", 68, 678);
+  ctx.font = "bold 24px sans-serif";
+  ctx.fillText("PAPAN PINTAR BANYUWENING (1-4 KOLAM)", 56, 52);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = Math.min(8, maxAniso || 1);
@@ -319,9 +282,6 @@ function createCoreHubV4PcbTexture(THREE: any, maxAniso: number) {
   return tex;
 }
 
-/**
- * Generates high-DPI Double-Layer FR-4 Texture for PondSensor PCB.
- */
 function createPondSensorV3PcbTexture(THREE: any, maxAniso: number) {
   const W = 512;
   const H = 384;
@@ -330,176 +290,22 @@ function createPondSensorV3PcbTexture(THREE: any, maxAniso: number) {
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = "#0D4234";
+  ctx.fillStyle = "#166D55";
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "rgba(28, 118, 92, 0.35)";
-  ctx.fillRect(10, 10, W - 20, H - 20);
-
-  ctx.strokeStyle = "#CFAF76";
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 8; i++) {
-    const y0 = 76 + i * 32;
-    ctx.beginPath();
-    ctx.moveTo(54, y0);
-    ctx.lineTo(205, y0);
-    ctx.lineTo(228, y0 + (i % 2 === 0 ? 16 : -16));
-    ctx.lineTo(445, y0 + (i % 2 === 0 ? 16 : -16));
-    ctx.stroke();
-  }
-
-  for (let i = 0; i < 13; i++) {
-    const vx = 110 + ((i * 71) % 300);
-    const vy = 70 + ((i * 53) % 240);
-    ctx.fillStyle = "#E5CFA0";
-    ctx.beginPath();
-    ctx.arc(vx, vy, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#081412";
-    ctx.beginPath();
-    ctx.arc(vx, vy, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  for (const [mx, my] of [
-    [24, 24],
-    [W - 24, 24],
-    [24, H - 24],
-    [W - 24, H - 24],
-  ]) {
-    ctx.fillStyle = "#E4CFA0";
-    ctx.beginPath();
-    ctx.arc(mx, my, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#091312";
-    ctx.beginPath();
-    ctx.arc(mx, my, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.strokeStyle = "rgba(244, 242, 234, 0.85)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(420, 62, 56, 250);
-  ctx.strokeRect(32, 62, 62, 235);
-  ctx.strokeRect(128, 66, 250, 125);
-  ctx.strokeRect(128, 210, 250, 96);
-
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = "bold 15px monospace";
-  ctx.fillText("PAPAN SENSOR PINGGIR KOLAM", 44, 34);
-  ctx.font = "bold 12px monospace";
-  ctx.fillText("SENSOR AIR", 36, 56);
-  ctx.fillText("PEREDAM GANGGUAN", 136, 84);
-  ctx.fillText("PENGAWET ANTI-KARAT", 136, 228);
-  ctx.fillText("KABEL", 422, 56);
-  ctx.fillText("SUHU AIR     PELAMPUNG", 110, 366);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.anisotropy = Math.min(8, maxAniso || 1);
-  tex.encoding = THREE.sRGBEncoding;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * High-DPI Roblox Face Decal Texture (512x512) for the classic beveled-cylinder Roblox head.
- */
-function createRobloxFaceTexture(THREE: any, maxAniso: number) {
-  const S = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext("2d")!;
-
-  // Warm Indonesian farmer skin base
-  ctx.fillStyle = "#DEA77B";
-  ctx.fillRect(0, 0, S, S);
-
-  // Subtle top/bottom ambient shading around cylinder
-  const grad = ctx.createLinearGradient(0, 0, 0, S);
-  grad.addColorStop(0, "rgba(110, 68, 38, 0.14)");
-  grad.addColorStop(0.25, "rgba(255, 235, 210, 0.08)");
-  grad.addColorStop(0.75, "rgba(255, 235, 210, 0)");
-  grad.addColorStop(1, "rgba(110, 68, 38, 0.22)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, S, S);
-
-  // Front face centered around u = 0.5 (x = 256)
-  const cx = 256;
-  const eyeY = 236;
-  const eyeOffset = 38;
-
-  // Soft warm cheek blush
-  for (const side of [-1, 1]) {
-    const cg = ctx.createRadialGradient(cx + side * 58, eyeY + 34, 4, cx + side * 58, eyeY + 34, 24);
-    cg.addColorStop(0, "rgba(218, 118, 96, 0.34)");
-    cg.addColorStop(1, "rgba(218, 118, 96, 0)");
-    ctx.fillStyle = cg;
-    ctx.beginPath();
-    ctx.arc(cx + side * 58, eyeY + 34, 24, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Friendly curved eyebrows
-  ctx.strokeStyle = "#241913";
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(cx + side * (eyeOffset - 16), eyeY - 30);
-    ctx.quadraticCurveTo(cx + side * eyeOffset, eyeY - 39, cx + side * (eyeOffset + 16), eyeY - 28);
-    ctx.stroke();
-  }
-
-  // Expressive glossy Roblox eyes with specular catchlights
-  for (const side of [-1, 1]) {
-    const ex = cx + side * eyeOffset;
-    // Eye socket outer oval
-    ctx.fillStyle = "#161412";
-    ctx.beginPath();
-    ctx.ellipse(ex, eyeY, 13.5, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle iris highlight ring
-    ctx.fillStyle = "#3A281E";
-    ctx.beginPath();
-    ctx.ellipse(ex, eyeY + 4, 8, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Main crisp white catchlight
-    ctx.fillStyle = "#FFFFFF";
-    ctx.beginPath();
-    ctx.arc(ex - 4.5, eyeY - 6, 4.6, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Secondary micro catchlight
-    ctx.beginPath();
-    ctx.arc(ex + 4, eyeY + 6, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Subtle nose bridge accent
-  ctx.strokeStyle = "rgba(130, 78, 44, 0.38)";
+  ctx.strokeStyle = "#F2D184";
   ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(cx, eyeY + 14);
-  ctx.quadraticCurveTo(cx + 4, eyeY + 24, cx - 2, eyeY + 28);
-  ctx.stroke();
-
-  // Confident, warm Roblox smile
-  ctx.strokeStyle = "#2A1A14";
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(cx - 32, eyeY + 46);
-  ctx.quadraticCurveTo(cx, eyeY + 72, cx + 32, eyeY + 46);
-  ctx.stroke();
-
-  // Smile dimples
-  ctx.fillStyle = "rgba(120, 68, 40, 0.35)";
-  ctx.beginPath();
-  ctx.arc(cx - 35, eyeY + 44, 3, 0, Math.PI * 2);
-  ctx.arc(cx + 35, eyeY + 44, 3, 0, Math.PI * 2);
-  ctx.fill();
+  for (let i = 0; i < 6; i++) {
+    const y0 = 90 + i * 40;
+    ctx.beginPath();
+    ctx.moveTo(45, y0);
+    ctx.lineTo(465, y0);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText("PAPAN SENSOR KOLAM", 42, 46);
+  ctx.font = "bold 16px sans-serif";
+  ctx.fillText("PENGAWET ANTI-KARAT", 42, 345);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = Math.min(8, maxAniso || 1);
@@ -508,9 +314,26 @@ function createRobloxFaceTexture(THREE: any, maxAniso: number) {
   return tex;
 }
 
-/**
- * Woven Bamboo Caping Texture (512x512) for the Roblox HatAttachment accessory.
- */
+function createPondSignTexture(THREE: any, label: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 112;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#FFF8E7";
+  ctx.fillRect(0, 0, 256, 112);
+  ctx.strokeStyle = "#1976D2";
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 246, 102);
+  ctx.fillStyle = "#14302D";
+  ctx.font = "bold 40px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(label, 128, 70);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createCapingWeaveTexture(THREE: any, maxAniso: number) {
   const S = 512;
   const canvas = document.createElement("canvas");
@@ -518,32 +341,27 @@ function createCapingWeaveTexture(THREE: any, maxAniso: number) {
   canvas.height = S;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = "#D9B875";
+  ctx.fillStyle = "#E4C178";
   ctx.fillRect(0, 0, S, S);
-
-  // Diagonal bamboo plait strips
   for (let i = -S; i < S * 2; i += 18) {
-    ctx.strokeStyle = "rgba(155, 114, 52, 0.42)";
+    ctx.strokeStyle = "rgba(168, 120, 48, 0.44)";
     ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.moveTo(i, 0);
     ctx.lineTo(i + S, S);
     ctx.stroke();
 
-    ctx.strokeStyle = "rgba(245, 224, 174, 0.36)";
+    ctx.strokeStyle = "rgba(255, 238, 192, 0.42)";
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(i + 9, 0);
     ctx.lineTo(i - S + 9, S);
     ctx.stroke();
   }
-
-  // Concentric rattan ribs
   for (let y = 24; y < S; y += 36) {
-    ctx.fillStyle = "rgba(130, 92, 38, 0.45)";
+    ctx.fillStyle = "rgba(138, 96, 36, 0.42)";
     ctx.fillRect(0, y, S, 4);
   }
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -554,9 +372,6 @@ function createCapingWeaveTexture(THREE: any, maxAniso: number) {
   return tex;
 }
 
-/**
- * High-DPI Roblox Classic Shirt + Aqua-Pine BanyuWening Field Vest Texture (512x512).
- */
 function createPetambakVestTexture(THREE: any, maxAniso: number) {
   const S = 512;
   const canvas = document.createElement("canvas");
@@ -564,18 +379,11 @@ function createPetambakVestTexture(THREE: any, maxAniso: number) {
   canvas.height = S;
   const ctx = canvas.getContext("2d")!;
 
-  // Aqua-Pine utility vest fabric
-  ctx.fillStyle = "#19685E";
+  ctx.fillStyle = "#187E71";
   ctx.fillRect(0, 0, S, S);
 
-  // Subtle woven canvas texture
-  ctx.fillStyle = "rgba(255,255,255,0.03)";
-  for (let y = 0; y < S; y += 8) {
-    ctx.fillRect(0, y, S, 2);
-  }
-
-  // Center cream shirt V-neck opening & zipper placket
-  ctx.fillStyle = "#F2EFE7";
+  // Cream shirt V-neck collar opening
+  ctx.fillStyle = "#FAF6EC";
   ctx.beginPath();
   ctx.moveTo(192, 0);
   ctx.lineTo(320, 0);
@@ -583,36 +391,31 @@ function createPetambakVestTexture(THREE: any, maxAniso: number) {
   ctx.closePath();
   ctx.fill();
 
-  // Center heavy-duty vest zipper track
-  ctx.fillStyle = "#0F2925";
+  // Center zipper
+  ctx.fillStyle = "#0F2F2B";
   ctx.fillRect(248, 120, 16, 392);
-  ctx.fillStyle = "#D6C39A";
+  ctx.fillStyle = "#F2D184";
   for (let z = 132; z < 500; z += 18) {
     ctx.fillRect(252, z, 8, 8);
   }
 
-  // High-visibility sage reflective trim bands
-  ctx.fillStyle = "#8CC2BA";
-  ctx.fillRect(24, 315, 206, 20);
-  ctx.fillRect(282, 315, 206, 20);
+  // Cheerful bright reflective trim bands
+  ctx.fillStyle = "#A9F2E8";
+  ctx.fillRect(24, 315, 206, 22);
+  ctx.fillRect(282, 315, 206, 22);
 
-  // Left & Right stitched chest pocket outlines
-  ctx.strokeStyle = "#0F3D37";
+  // Stitched pockets
+  ctx.strokeStyle = "#0E4A43";
   ctx.lineWidth = 6;
   ctx.strokeRect(52, 160, 150, 122);
   ctx.strokeRect(310, 160, 150, 122);
 
-  // Pocket flaps
-  ctx.fillStyle = "#13524A";
-  ctx.fillRect(52, 160, 150, 34);
-  ctx.fillRect(310, 160, 150, 34);
-
-  // BanyuWening water-drop emblem on right chest
-  ctx.fillStyle = "#A9F2E8";
+  // Water-drop BanyuWening badge
+  ctx.fillStyle = "#FFE58F";
   ctx.beginPath();
-  ctx.moveTo(385, 212);
-  ctx.bezierCurveTo(405, 236, 405, 260, 385, 264);
-  ctx.bezierCurveTo(365, 260, 365, 236, 385, 212);
+  ctx.moveTo(385, 210);
+  ctx.bezierCurveTo(408, 236, 408, 262, 385, 266);
+  ctx.bezierCurveTo(362, 262, 362, 236, 385, 210);
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -622,38 +425,28 @@ function createPetambakVestTexture(THREE: any, maxAniso: number) {
   return tex;
 }
 
-/**
- * Live Smartphone Pond Monitor Screen Texture carried by the Roblox Petambak.
- */
 function createPhoneScreenTexture(THREE: any) {
   const canvas = document.createElement("canvas");
   canvas.width = 128;
   canvas.height = 192;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#0D2421";
+  ctx.fillStyle = "#0E2D29";
   ctx.fillRect(0, 0, 128, 192);
-  ctx.fillStyle = "#19685E";
-  ctx.fillRect(0, 0, 128, 34);
-  ctx.fillStyle = "#E8F7F4";
+  ctx.fillStyle = "#1DA895";
+  ctx.fillRect(0, 0, 128, 36);
+  ctx.fillStyle = "#FFFFFF";
   ctx.font = "bold 14px sans-serif";
-  ctx.fillText("BanyuWening", 14, 22);
+  ctx.fillText("BanyuWening", 14, 24);
   ctx.fillStyle = "#7FD3A0";
-  ctx.fillRect(12, 48, 104, 34);
+  ctx.fillRect(12, 48, 104, 36);
   ctx.fillStyle = "#0D2421";
-  ctx.font = "bold 13px monospace";
-  ctx.fillText("4 KOLAM AMAN", 18, 70);
-  ctx.fillStyle = "#1C3A36";
-  ctx.fillRect(12, 94, 48, 40);
-  ctx.fillRect(68, 94, 48, 40);
-  ctx.fillStyle = "#A9F2E8";
-  ctx.font = "bold 12px monospace";
-  ctx.fillText("pH 7.2", 16, 118);
-  ctx.fillText("28.3C", 74, 118);
+  ctx.font = "bold 13px sans-serif";
+  ctx.fillText("4 KOLAM AMAN", 15, 70);
   ctx.fillStyle = "#25D366";
-  ctx.fillRect(12, 146, 104, 32);
-  ctx.fillStyle = "#0A1E12";
-  ctx.font = "bold 11px sans-serif";
-  ctx.fillText("WA: Terhubung", 22, 166);
+  ctx.fillRect(12, 136, 104, 38);
+  ctx.fillStyle = "#082112";
+  ctx.font = "bold 12px sans-serif";
+  ctx.fillText("WA: Aktif!", 30, 160);
   const tex = new THREE.CanvasTexture(canvas);
   tex.encoding = THREE.sRGBEncoding;
   tex.needsUpdate = true;
@@ -661,8 +454,7 @@ function createPhoneScreenTexture(THREE: any) {
 }
 
 /**
- * Builds an articulated 3D Catfish (Clarias gariepinus / Ikan Lele) with 8 kumis/barbels,
- * dorsal/anal ribbon fins, caudal paddle tail, and real-time undulating swimming deformation.
+ * Plump, lively 3D Catfish (Ikan Lele) with expressive eyes & 8 barbels.
  */
 interface CatfishRig {
   root: any;
@@ -681,7 +473,7 @@ interface CatfishRig {
 
 function createOrganicCatfish(
   THREE: any,
-  mats: { skin: any; fin: any; barbel: any; eye: any },
+  mats: { skin: any; fin: any; barbel: any; eye: any; pupil: any },
   scale: number,
   colorVariant: number,
   pondIdx: number,
@@ -709,41 +501,41 @@ function createOrganicCatfish(
 
     if (u < 0.08) {
       const k = Math.sqrt(u / 0.08);
-      rx = 0.02 + 0.095 * k;
-      ry = 0.014 + 0.044 * k;
+      rx = 0.025 + 0.105 * k;
+      ry = 0.018 + 0.05 * k;
       yCenter = -0.01 * (1 - k);
     } else if (u < 0.28) {
       const k = (u - 0.08) / 0.2;
-      rx = lerp(0.115, 0.132, Math.sin(k * Math.PI * 0.5));
-      ry = lerp(0.058, 0.09, k);
+      rx = lerp(0.13, 0.148, Math.sin(k * Math.PI * 0.5));
+      ry = lerp(0.068, 0.1, k);
       yCenter = lerp(-0.004, 0.008, k);
     } else if (u < 0.85) {
       const k = (u - 0.28) / 0.57;
-      rx = lerp(0.132, 0.016, Math.pow(k, 1.15));
-      ry = lerp(0.09, 0.036, Math.pow(k, 0.85));
+      rx = lerp(0.148, 0.018, Math.pow(k, 1.15));
+      ry = lerp(0.1, 0.04, Math.pow(k, 0.85));
       yCenter = lerp(0.008, 0, k);
     } else {
       const k = (u - 0.85) / 0.15;
       const lobe = Math.sin(clamp(k * 0.95, 0, 1) * Math.PI);
-      rx = lerp(0.016, 0.004, k);
-      ry = 0.036 + lobe * 0.074 * (1 - k * 0.2);
+      rx = lerp(0.018, 0.005, k);
+      ry = 0.04 + lobe * 0.082 * (1 - k * 0.2);
     }
 
     for (let j = 0; j < R_SEGS; j++) {
       const theta = (j / R_SEGS) * Math.PI * 2;
       const cosT = Math.cos(theta);
       const sinT = Math.sin(theta);
-      const bellyFlatten = sinT < 0 ? 0.78 : 1.04;
+      const bellyFlatten = sinT < 0 ? 0.8 : 1.05;
       const px = cosT * rx;
       let py = yCenter + sinT * ry * bellyFlatten;
 
       if (sinT > 0.86 && u > 0.28 && u < 0.88) {
         const dEnv = Math.sin(((u - 0.28) / 0.6) * Math.PI);
-        py += dEnv * 0.038 * Math.pow((sinT - 0.86) / 0.14, 1.3);
+        py += dEnv * 0.042 * Math.pow((sinT - 0.86) / 0.14, 1.3);
       }
       if (sinT < -0.86 && u > 0.48 && u < 0.88) {
         const aEnv = Math.sin(((u - 0.48) / 0.4) * Math.PI);
-        py -= aEnv * 0.028 * Math.pow((-sinT - 0.86) / 0.14, 1.3);
+        py -= aEnv * 0.03 * Math.pow((-sinT - 0.86) / 0.14, 1.3);
       }
 
       verts.push(px, py, z);
@@ -752,12 +544,12 @@ function createOrganicCatfish(
       const mottle =
         0.5 + 0.5 * Math.sin(u * 21 + colorVariant * 2.1 + Math.cos(theta * 3 + u * 10) * 1.3);
       const dorsalWeight = clamp((sinT + 0.45) / 1.45, 0, 1);
-      const backR = lerp(0.05, 0.11, mottle);
-      const backG = lerp(0.08, 0.16, mottle);
-      const backB = lerp(0.08, 0.14, mottle);
-      const bellyR = 0.48;
-      const bellyG = 0.51;
-      const bellyB = 0.46;
+      const backR = lerp(0.12, 0.2, mottle);
+      const backG = lerp(0.18, 0.28, mottle);
+      const backB = lerp(0.22, 0.34, mottle);
+      const bellyR = 0.72;
+      const bellyG = 0.76;
+      const bellyB = 0.72;
       const dBlend = Math.pow(dorsalWeight, 0.72);
       colors.push(lerp(bellyR, backR, dBlend), lerp(bellyG, backG, dBlend), lerp(bellyB, backB, dBlend));
     }
@@ -777,7 +569,7 @@ function createOrganicCatfish(
   const snoutCenterIdx = verts.length / 3;
   verts.push(0, -0.008, zSnout + 0.008);
   uList.push(0);
-  colors.push(0.08, 0.12, 0.11);
+  colors.push(0.16, 0.24, 0.28);
   for (let j = 0; j < R_SEGS; j++) {
     const nextJ = (j + 1) % R_SEGS;
     indices.push(snoutCenterIdx, j, nextJ);
@@ -786,7 +578,7 @@ function createOrganicCatfish(
   const tailTipIdx = verts.length / 3;
   verts.push(0, 0, zSnout - totalLen - 0.01);
   uList.push(1);
-  colors.push(0.09, 0.14, 0.13);
+  colors.push(0.16, 0.24, 0.28);
   const lastRingStart = L_SEGS * R_SEGS;
   for (let j = 0; j < R_SEGS; j++) {
     const nextJ = (j + 1) % R_SEGS;
@@ -808,10 +600,13 @@ function createOrganicCatfish(
   const headAnchor = new THREE.Group();
   root.add(headAnchor);
 
+  // Cute expressive eyes (white sclera + dark pupil)
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), mats.eye);
-    eye.position.set(side * 0.088, 0.032, 0.33);
-    headAnchor.add(eye);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), mats.eye);
+    eye.position.set(side * 0.095, 0.042, 0.33);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), mats.pupil);
+    pupil.position.set(side * 0.106, 0.046, 0.344);
+    headAnchor.add(eye, pupil);
   }
 
   const pShape = new THREE.Shape();
@@ -821,21 +616,21 @@ function createOrganicCatfish(
   const pGeo = new THREE.ShapeGeometry(pShape, 8);
   const finL = new THREE.Mesh(pGeo, mats.fin);
   finL.rotation.set(Math.PI / 2 - 0.16, 0, Math.PI - 0.22);
-  finL.position.set(-0.105, -0.018, 0.18);
+  finL.position.set(-0.115, -0.018, 0.18);
   const finR = new THREE.Mesh(pGeo, mats.fin);
   finR.rotation.set(Math.PI / 2 - 0.16, 0, 0.22);
-  finR.position.set(0.105, -0.018, 0.18);
+  finR.position.set(0.115, -0.018, 0.18);
   headAnchor.add(finL, finR);
 
   const barbelDefs = [
-    { sx: 0.085, sy: -0.004, sz: 0.39, reach: 0.32, drop: 0.04, back: 0.18, r: 0.006, side: 1 },
-    { sx: -0.085, sy: -0.004, sz: 0.39, reach: 0.32, drop: 0.04, back: 0.18, r: 0.006, side: -1 },
-    { sx: 0.045, sy: 0.024, sz: 0.395, reach: 0.16, drop: -0.02, back: 0.07, r: 0.004, side: 1 },
-    { sx: -0.045, sy: 0.024, sz: 0.395, reach: 0.16, drop: -0.02, back: 0.07, r: 0.004, side: -1 },
-    { sx: 0.056, sy: -0.025, sz: 0.37, reach: 0.17, drop: 0.06, back: 0.09, r: 0.0042, side: 1 },
-    { sx: -0.056, sy: -0.025, sz: 0.37, reach: 0.17, drop: 0.06, back: 0.09, r: 0.0042, side: -1 },
-    { sx: 0.025, sy: -0.03, sz: 0.38, reach: 0.11, drop: 0.055, back: 0.04, r: 0.0035, side: 1 },
-    { sx: -0.025, sy: -0.03, sz: 0.38, reach: 0.11, drop: 0.055, back: 0.04, r: 0.0035, side: -1 },
+    { sx: 0.09, sy: -0.004, sz: 0.39, reach: 0.32, drop: 0.04, back: 0.18, r: 0.007, side: 1 },
+    { sx: -0.09, sy: -0.004, sz: 0.39, reach: 0.32, drop: 0.04, back: 0.18, r: 0.007, side: -1 },
+    { sx: 0.05, sy: 0.024, sz: 0.395, reach: 0.16, drop: -0.02, back: 0.07, r: 0.005, side: 1 },
+    { sx: -0.05, sy: 0.024, sz: 0.395, reach: 0.16, drop: -0.02, back: 0.07, r: 0.005, side: -1 },
+    { sx: 0.06, sy: -0.025, sz: 0.37, reach: 0.17, drop: 0.06, back: 0.09, r: 0.005, side: 1 },
+    { sx: -0.06, sy: -0.025, sz: 0.37, reach: 0.17, drop: 0.06, back: 0.09, r: 0.005, side: -1 },
+    { sx: 0.028, sy: -0.03, sz: 0.38, reach: 0.11, drop: 0.055, back: 0.04, r: 0.004, side: 1 },
+    { sx: -0.028, sy: -0.03, sz: 0.38, reach: 0.11, drop: 0.055, back: 0.04, r: 0.004, side: -1 },
   ];
   for (const b of barbelDefs) {
     const curve = new THREE.CatmullRomCurve3([
@@ -858,8 +653,8 @@ function createOrganicCatfish(
     pondIdx,
     angle: idxInPond * 2.4 + pondIdx * 1.1,
     speed: 0.65 + idxInPond * 0.16,
-    radius: 0.25 + (idxInPond % 2) * 0.09,
-    baseY: -0.03 + idxInPond * 0.032,
+    radius: 0.24 + (idxInPond % 2) * 0.08,
+    baseY: -0.02 + idxInPond * 0.032,
     phaseOffset: pondIdx * 1.7 + idxInPond * 2.1,
   };
 }
@@ -886,16 +681,17 @@ function updateCatfishSwim(rig: CatfishRig, swimPhase: number, swimAmp: number, 
 }
 
 /**
- * Authentic Roblox R15-Style Articulated "Petambak" Avatar (NO WeningBot).
- * Built with classic Roblox beveled-cylinder head, high-DPI face decal, R15 multi-joint torso/limbs,
- * layered Aqua-Pine BanyuWening field vest, woven bamboo Caping hat, rolled neck towel,
- * pond-monitor smartphone, pellet feed bucket, and knee-high rubber tambak boots.
+ * Custom-Faced Roblox R15-Style Petambak Avatar using `/pics/petambak-roblox-head.png`
+ * with explicit cylindrical UV mapping (u=0.5 dead-center +Z, upright, non-mirrored)
+ * plus toggleable Woven Bamboo Caping (tilted back so 100% of face is bright) & Black Velvet Peci!
  */
 interface RobloxPetambakRig {
   root: any;
   lowerTorso: any;
   upperTorso: any;
   headGroup: any;
+  capingHatGroup: any;
+  peciHatGroup: any;
   upperLegL: any;
   lowerLegL: any;
   upperLegR: any;
@@ -911,51 +707,81 @@ interface RobloxPetambakRig {
   walkCycle: number;
 }
 
-function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetambakRig {
+function createRobloxPetambakAvatar(
+  THREE: any,
+  maxAniso: number,
+  onFaceLoaded?: () => void
+): RobloxPetambakRig {
   const root = new THREE.Group();
+  root.scale.setScalar(1.24);
 
-  const faceTex = createRobloxFaceTexture(THREE, maxAniso);
   const capingTex = createCapingWeaveTexture(THREE, maxAniso);
   const vestTex = createPetambakVestTexture(THREE, maxAniso);
   const phoneTex = createPhoneScreenTexture(THREE);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xdea77b, roughness: 0.56, metalness: 0.04 });
+  // Matched warm skin tone (#df948a) from uploaded photo so limbs & head match seamlessly
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xdf948a, roughness: 0.52, metalness: 0.02 });
   const headMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: faceTex,
-    roughness: 0.52,
-    metalness: 0.04,
+    color: 0xdf948a,
+    roughness: 0.48,
+    metalness: 0.02,
   });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1d1816, roughness: 0.78 });
+
+  const textures: any[] = [capingTex, vestTex, phoneTex];
+  const loader = new THREE.TextureLoader();
+  loader.load(
+    "/pics/petambak-roblox-head.png",
+    (loadedTex: any) => {
+      loadedTex.anisotropy = Math.min(8, maxAniso || 1);
+      loadedTex.encoding = THREE.sRGBEncoding;
+      loadedTex.needsUpdate = true;
+      headMat.color.setHex(0xffffff);
+      headMat.map = loadedTex;
+      headMat.needsUpdate = true;
+      textures.push(loadedTex);
+      onFaceLoaded?.();
+    },
+    undefined,
+    () => {
+      // Keep matched skin color if texture fails
+    }
+  );
+
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1715, roughness: 0.78 });
   const capingMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: capingTex,
-    roughness: 0.72,
+    roughness: 0.68,
     metalness: 0.04,
     side: THREE.DoubleSide,
   });
-  const rattanMat = new THREE.MeshStandardMaterial({ color: 0x8b6232, roughness: 0.75 });
+  const peciMat = new THREE.MeshStandardMaterial({
+    color: 0x141518,
+    roughness: 0.85,
+    metalness: 0.05,
+  });
+  const rattanMat = new THREE.MeshStandardMaterial({ color: 0x8b6232, roughness: 0.72 });
   const vestMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: vestTex,
-    roughness: 0.54,
-    metalness: 0.06,
+    roughness: 0.52,
+    metalness: 0.04,
   });
-  const vestSolidMat = new THREE.MeshStandardMaterial({ color: 0x176359, roughness: 0.55 });
-  const pocketMat = new THREE.MeshStandardMaterial({ color: 0x124d45, roughness: 0.58 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.62 });
-  const towelMat = new THREE.MeshStandardMaterial({ color: 0xd9e7e4, roughness: 0.85 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x22313b, roughness: 0.72 });
-  const beltMat = new THREE.MeshStandardMaterial({ color: 0x2b2019, roughness: 0.55 });
-  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xd6c39a, metalness: 0.8, roughness: 0.25 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1a2623, roughness: 0.36, metalness: 0.08 });
-  const bootStripeMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.45 });
-  const bootSoleMat = new THREE.MeshStandardMaterial({ color: 0x0f1514, roughness: 0.72 });
-  const bucketMat = new THREE.MeshStandardMaterial({ color: 0x2a8f82, roughness: 0.38, metalness: 0.1 });
-  const pelletFillMat = new THREE.MeshStandardMaterial({ color: 0x8d5b2d, roughness: 0.85 });
-  const phoneBodyMat = new THREE.MeshStandardMaterial({ color: 0x141d1c, roughness: 0.28, metalness: 0.45 });
+  const vestSolidMat = new THREE.MeshStandardMaterial({ color: 0x187e71, roughness: 0.52 });
+  const pocketMat = new THREE.MeshStandardMaterial({ color: 0x125e54, roughness: 0.55 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xfaf6ec, roughness: 0.6 });
+  const towelMat = new THREE.MeshStandardMaterial({ color: 0xe6f4f1, roughness: 0.85 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263847, roughness: 0.7 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.52 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, metalness: 0.82, roughness: 0.22 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1b2b27, roughness: 0.35, metalness: 0.08 });
+  const bootStripeMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.4 });
+  const bootSoleMat = new THREE.MeshStandardMaterial({ color: 0x101716, roughness: 0.7 });
+  const bucketMat = new THREE.MeshStandardMaterial({ color: 0x20a495, roughness: 0.35, metalness: 0.08 });
+  const pelletFillMat = new THREE.MeshStandardMaterial({ color: 0x9b6432, roughness: 0.82 });
+  const phoneBodyMat = new THREE.MeshStandardMaterial({ color: 0x141e1d, roughness: 0.25, metalness: 0.45 });
 
-  // --- LOWER TORSO (Pelvis / Waist Root at y = 0.46) ---
+  // --- LOWER TORSO ---
   const lowerTorso = new THREE.Group();
   lowerTorso.position.y = 0.46;
   root.add(lowerTorso);
@@ -964,7 +790,6 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
   pelvisMesh.castShadow = true;
   lowerTorso.add(pelvisMesh);
 
-  // Utility Belt + Brass Buckle + Side Pouch
   const belt = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.345, 0.036, 0.19, 0.02, 0.008), beltMat);
   belt.position.y = 0.036;
   const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.04, 0.024), buckleMat);
@@ -973,12 +798,11 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
   hipPouch.position.set(-0.185, 0.01, 0.01);
   lowerTorso.add(belt, buckle, hipPouch);
 
-  // --- R15 ARTICULATED LEGS (UpperLeg -> Knee -> LowerLeg Boot -> Lug Foot) ---
+  // --- R15 ARTICULATED LEGS ---
   const buildRobloxLeg = (sideX: number) => {
     const upperLeg = new THREE.Group();
     upperLeg.position.set(sideX, -0.04, 0);
 
-    // Blocky chamfered Roblox thigh with side cargo pocket
     const thigh = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.145, 0.22, 0.155, 0.022, 0.012), pantsMat);
     thigh.position.y = -0.105;
     thigh.castShadow = true;
@@ -986,7 +810,6 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
     cargoPocket.position.set(sideX < 0 ? -0.076 : 0.076, -0.1, 0.005);
     upperLeg.add(thigh, cargoPocket);
 
-    // Knee Pivot -> LowerLeg (Knee-High Rubber Tambak Boot)
     const lowerLeg = new THREE.Group();
     lowerLeg.position.set(0, -0.21, 0);
     upperLeg.add(lowerLeg);
@@ -994,7 +817,7 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
     const bootShaft = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.142, 0.19, 0.152, 0.026, 0.012), bootMat);
     bootShaft.position.y = -0.09;
     bootShaft.castShadow = true;
-    const bootTopRim = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.15, 0.022, 0.16, 0.026, 0.006), bootStripeMat);
+    const bootTopRim = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.15, 0.024, 0.16, 0.026, 0.006), bootStripeMat);
     bootTopRim.position.y = -0.004;
     const bootToe = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.146, 0.072, 0.21, 0.028, 0.012), bootMat);
     bootToe.position.set(0, -0.175, 0.028);
@@ -1010,7 +833,7 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
   const rightLeg = buildRobloxLeg(0.088);
   lowerTorso.add(leftLeg.upperLeg, rightLeg.upperLeg);
 
-  // --- UPPER TORSO (Roblox R15 Chest + Layered BanyuWening Utility Vest) ---
+  // --- UPPER TORSO ---
   const upperTorso = new THREE.Group();
   upperTorso.position.y = 0.055;
   lowerTorso.add(upperTorso);
@@ -1020,7 +843,6 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
   chestMesh.castShadow = true;
   upperTorso.add(chestMesh);
 
-  // Layered 3D utility pockets on front & back of vest
   for (const px of [-0.095, 0.095]) {
     const pocket = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.095, 0.082, 0.028, 0.01, 0.006), pocketMat);
     pocket.position.set(px, 0.105, 0.1);
@@ -1028,7 +850,7 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
     flap.position.set(px, 0.14, 0.103);
     upperTorso.add(pocket, flap);
   }
-  // Handheld digital pH test pen clipped in left breast pocket
+
   const phPen = new THREE.Mesh(
     new THREE.CylinderGeometry(0.011, 0.011, 0.085, 8),
     new THREE.MeshStandardMaterial({ color: 0x3ba7e0, roughness: 0.3 })
@@ -1039,7 +861,6 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
   phPenCap.position.set(-0.078, 0.232, 0.105);
   upperTorso.add(phPen, phPenCap);
 
-  // Shirt collar + rolled farmer neck towel (kain lap leher khas petambak)
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.092, 0.05, 14), shirtMat);
   collar.position.y = 0.295;
   const neckTowel = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.024, 10, 22), towelMat);
@@ -1050,12 +871,11 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
   towelEndL.rotation.z = 0.08;
   upperTorso.add(collar, neckTowel, towelEndL);
 
-  // --- R15 ARTICULATED ARMS (UpperArm Sleeve -> Elbow -> LowerArm -> Blocky Roblox Hand) ---
+  // --- R15 ARTICULATED ARMS ---
   const buildRobloxArm = (sideX: number, itemType: "bucket" | "phone") => {
     const upperArm = new THREE.Group();
     upperArm.position.set(sideX, 0.255, 0);
 
-    // Rolled work-shirt sleeve (blocky Roblox R15 proportion)
     const uArmMesh = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.125, 0.175, 0.125, 0.022, 0.011), shirtMat);
     uArmMesh.position.y = -0.072;
     uArmMesh.castShadow = true;
@@ -1063,7 +883,6 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
     cuff.position.y = -0.15;
     upperArm.add(uArmMesh, cuff);
 
-    // Elbow Pivot -> LowerArm + Iconic Roblox C-Grip Hand
     const lowerArm = new THREE.Group();
     lowerArm.position.set(0, -0.165, 0);
     upperArm.add(lowerArm);
@@ -1076,7 +895,6 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
     lowerArm.add(forearm, hand);
 
     if (itemType === "phone") {
-      // Detailed BanyuWening Pond-Monitor Smartphone held in right hand
       const phoneGrp = new THREE.Group();
       phoneGrp.position.set(-0.015, -0.18, 0.095);
       phoneGrp.rotation.set(-0.55, -0.12, 0.06);
@@ -1090,7 +908,6 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
       phoneGrp.add(body, screen);
       lowerArm.add(phoneGrp);
     } else {
-      // Mini Pellet Feed Bucket (Ember Pakan Lele) carried in left hand
       const bucketGrp = new THREE.Group();
       bucketGrp.position.set(-0.02, -0.28, 0.02);
       const bucketBody = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.072, 0.155, 16), bucketMat);
@@ -1117,70 +934,90 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
   const rightArm = buildRobloxArm(0.245, "phone");
   upperTorso.add(leftArm.upperArm, rightArm.upperArm);
 
-  // --- AUTHENTIC ROBLOX BEVELED-CYLINDER HEAD + LAYERED HAIR + WOVEN CAPING HAT ---
+  // --- ROBLOX BEVELED-CYLINDER HEAD WITH EXPLICIT FRONT (+Z) CYLINDRICAL UVs ---
   const headGroup = new THREE.Group();
   headGroup.position.y = 0.31;
   upperTorso.add(headGroup);
 
-  // Classic Roblox beveled-cylinder head profile via LatheGeometry
+  const headH = 0.265;
   const headPts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.09, 0.004),
-    new THREE.Vector2(0.125, 0.032),
-    new THREE.Vector2(0.132, 0.075),
-    new THREE.Vector2(0.132, 0.175),
-    new THREE.Vector2(0.125, 0.218),
-    new THREE.Vector2(0.09, 0.244),
-    new THREE.Vector2(0.0, 0.248),
+    new THREE.Vector2(0.095, 0.005),
+    new THREE.Vector2(0.132, 0.032),
+    new THREE.Vector2(0.138, 0.078),
+    new THREE.Vector2(0.138, 0.188),
+    new THREE.Vector2(0.132, 0.232),
+    new THREE.Vector2(0.095, 0.26),
+    new THREE.Vector2(0.0, headH),
   ];
-  const headGeo = new THREE.LatheGeometry(headPts, 28);
-  // Rotate so UV seam sits at back (-Z) and face texture center (u=0.5) faces +Z cleanly
-  headGeo.rotateY(-Math.PI / 2);
+  const headGeo = new THREE.LatheGeometry(headPts, 36);
+  // Explicit cylindrical UV projection: u = 0.5 dead-center at +Z (front face, upright, non-mirrored)
+  const posAttr = headGeo.attributes.position;
+  const uvArr = new Float32Array(posAttr.count * 2);
+  for (let i = 0; i < posAttr.count; i++) {
+    const vx = posAttr.getX(i);
+    const vy = posAttr.getY(i);
+    const vz = posAttr.getZ(i);
+    const angle = Math.atan2(vx, vz); // 0 at +Z, +pi/2 at +X, -pi/2 at -X
+    uvArr[i * 2] = 0.5 + angle / (Math.PI * 2);
+    uvArr[i * 2 + 1] = clamp(vy / headH, 0, 1);
+  }
+  headGeo.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
+
   const headMesh = new THREE.Mesh(headGeo, headMat);
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  // Layered Roblox blocky hair cap & side/back tufts peeking under the Caping
-  const hairBack = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.255, 0.14, 0.15, 0.03, 0.01), hairMat);
-  hairBack.position.set(0, 0.145, -0.055);
-  const hairSideL = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.05, 0.11, 0.12, 0.012, 0.006), hairMat);
-  hairSideL.position.set(-0.122, 0.14, 0.01);
-  const hairSideR = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.05, 0.11, 0.12, 0.012, 0.006), hairMat);
-  hairSideR.position.set(0.122, 0.14, 0.01);
+  // Subtle side/back Roblox hair blocks
+  const hairBack = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.255, 0.15, 0.145, 0.03, 0.01), hairMat);
+  hairBack.position.set(0, 0.155, -0.062);
+  const hairSideL = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.042, 0.11, 0.11, 0.012, 0.006), hairMat);
+  hairSideL.position.set(-0.128, 0.15, -0.01);
+  const hairSideR = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.042, 0.11, 0.11, 0.012, 0.006), hairMat);
+  hairSideR.position.set(0.128, 0.15, -0.01);
   headGroup.add(hairBack, hairSideL, hairSideR);
 
-  // HatAttachment: Woven Bamboo Caping Farmer Hat
-  const hatGroup = new THREE.Group();
-  hatGroup.position.set(0, 0.215, 0);
-  const capingCone = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.175, 28), capingMat);
-  capingCone.position.y = 0.088;
+  // Hat Option 1: Woven Bamboo Caping tilted slightly back so 100% of face is brightly visible
+  const capingHatGroup = new THREE.Group();
+  capingHatGroup.position.set(0, 0.24, -0.032);
+  capingHatGroup.rotation.x = -0.28;
+  const capingCone = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.165, 28), capingMat);
+  capingCone.position.y = 0.082;
   capingCone.castShadow = true;
-  const capingApex = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.048, 0.032, 12), rattanMat);
-  capingApex.position.y = 0.178;
-  const capingOuterRim = new THREE.Mesh(new THREE.TorusGeometry(0.356, 0.014, 10, 32), rattanMat);
+  const capingApex = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.044, 0.03, 12), rattanMat);
+  capingApex.position.y = 0.168;
+  const capingOuterRim = new THREE.Mesh(new THREE.TorusGeometry(0.326, 0.013, 10, 32), rattanMat);
   capingOuterRim.rotation.x = Math.PI / 2;
   capingOuterRim.position.y = 0.002;
-  const capingInnerBand = new THREE.Mesh(new THREE.CylinderGeometry(0.146, 0.152, 0.042, 20), vestSolidMat);
-  capingInnerBand.position.y = -0.005;
-  // Braided chin strap
-  const chinStrap = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.006, 6, 20, Math.PI), rattanMat);
-  chinStrap.rotation.z = Math.PI;
-  chinStrap.position.set(0, -0.075, 0.02);
-  hatGroup.add(capingCone, capingApex, capingOuterRim, capingInnerBand, chinStrap);
-  headGroup.add(hatGroup);
+  const capingInnerBand = new THREE.Mesh(new THREE.CylinderGeometry(0.144, 0.15, 0.038, 20), vestSolidMat);
+  capingInnerBand.position.y = -0.006;
+  capingHatGroup.add(capingCone, capingApex, capingOuterRim, capingInnerBand);
+  headGroup.add(capingHatGroup);
 
-  // Ground indicator ring underneath Petambak
+  // Hat Option 2: Iconic Black Velvet Peci (Kopiah Nasional) sitting neatly above forehead
+  const peciHatGroup = new THREE.Group();
+  peciHatGroup.position.set(0, 0.255, 0);
+  const peciBody = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.255, 0.155, 0.295, 0.08, 0.015), peciMat);
+  peciBody.position.y = 0.055;
+  peciBody.castShadow = true;
+  const peciRim = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.262, 0.025, 0.302, 0.082, 0.006), peciMat);
+  peciRim.position.y = -0.015;
+  peciHatGroup.add(peciBody, peciRim);
+  peciHatGroup.visible = false;
+  headGroup.add(peciHatGroup);
+
+  // Bright game-style player selection ring underneath Petambak
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.24, 0.3, 32),
+    new THREE.RingGeometry(0.24, 0.31, 32),
     new THREE.MeshBasicMaterial({
-      color: 0x8cc2ba,
+      color: 0xffe066,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.72,
       side: THREE.DoubleSide,
     })
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.012;
+  ring.position.y = 0.014;
   root.add(ring);
 
   return {
@@ -1188,6 +1025,8 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
     lowerTorso,
     upperTorso,
     headGroup,
+    capingHatGroup,
+    peciHatGroup,
     upperLegL: leftLeg.upperLeg,
     lowerLegL: leftLeg.lowerLeg,
     upperLegR: rightLeg.upperLeg,
@@ -1196,10 +1035,10 @@ function createRobloxPetambakAvatar(THREE: any, maxAniso: number): RobloxPetamba
     lowerArmL: leftArm.lowerArm,
     upperArmR: rightArm.upperArm,
     lowerArmR: rightArm.lowerArm,
-    textures: [faceTex, capingTex, vestTex, phoneTex],
+    textures,
     x: 0.1,
     z: 1.38,
-    rotY: 0,
+    rotY: 0.26,
     walkCycle: 0,
   };
 }
@@ -1209,7 +1048,7 @@ export function ThreeUICoreHub3DStage({
   chapters = ARCH_CHAPTERS,
   heading1 = "Fungsional.",
   heading2 = "Dari desain.",
-  asideText = "Klik langsung bagian mana saja pada model 3D, atau pilih panduan bagian untuk melihat fungsi dan cara kerjanya.",
+  asideText = "Klik benda apa saja di pulau kolam, atau tekan tombol aksi di bawah untuk bermain sambil belajar cara kerjanya!",
   className = "",
   externalScenario = null,
   focusedHotspotId = null,
@@ -1226,10 +1065,13 @@ export function ThreeUICoreHub3DStage({
   const [scenarioId, setScenarioId] = useState<SimulationScenarioId>("normal");
   const [cameraPreset, setCameraPreset] = useState<CameraFocusPresetId>("petambak_arena");
   const [manualExplode, setManualExplode] = useState<boolean>(false);
-  const [showPins, setShowPins] = useState<boolean>(true);
-  const [showGuideDrawer, setShowGuideDrawer] = useState<boolean>(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+  const [hatMode, setHatMode] = useState<"caping" | "peci">("caping");
+  const [mossCleaned, setMossCleaned] = useState<boolean>(false);
+  const [gameToast, setGameToast] = useState<string>(
+    "👋 Halo! Klik benda apa saja di kolam, atau tekan tombol main di bawah!"
   );
+  const [showPins, setShowPins] = useState<boolean>(true);
+  const [showGuideDrawer, setShowGuideDrawer] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [selectedHotspot, setSelectedHotspot] = useState<HardwareHotspotSpec | null>(null);
   const [hoveredHotspot, setHoveredHotspot] = useState<{
@@ -1244,12 +1086,22 @@ export function ThreeUICoreHub3DStage({
   const scenarioRef = useRef<SimulationScenarioId>(scenarioId);
   const presetRef = useRef<CameraFocusPresetId>(cameraPreset);
   const manualExplodeRef = useRef<boolean>(manualExplode);
+  const hatModeRef = useRef<"caping" | "peci">(hatMode);
+  const mossCleanedRef = useRef<boolean>(mossCleaned);
   const showPinsRef = useRef<boolean>(showPins);
   const pinDomRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const petambakTagRef = useRef<HTMLDivElement | null>(null);
   const manualOverrideUntilRef = useRef<number>(0);
 
-  // Raycasting references stored by the Three.js setup effect
+  // Expressive action animation timers (wave, throw pellets, clean moss)
+  const actionAnimRef = useRef({
+    waveUntil: 0,
+    splashUntil: 0,
+    walkMarkerUntil: 0,
+    walkMarkerX: 0.1,
+    walkMarkerZ: 1.38,
+  });
+
   const raycastRef = useRef<{
     pick: (clientX: number, clientY: number) => { hotspotId: string | null; point: { x: number; z: number } | null };
     setHighlight: (hotspotId: string | null) => void;
@@ -1259,6 +1111,8 @@ export function ThreeUICoreHub3DStage({
   scenarioRef.current = scenarioId;
   presetRef.current = cameraPreset;
   manualExplodeRef.current = manualExplode;
+  hatModeRef.current = hatMode;
+  mossCleanedRef.current = mossCleaned;
   showPinsRef.current = showPins;
 
   const petambakControlRef = useRef({
@@ -1279,8 +1133,8 @@ export function ThreeUICoreHub3DStage({
     pitch: CAMERA_PRESETS.petambak_arena.pitch,
     dist: CAMERA_PRESETS.petambak_arena.dist,
     lookX: 0,
-    lookY: 0.2,
-    lookZ: 0.95,
+    lookY: 0.22,
+    lookZ: 1.05,
   });
 
   const dragStateRef = useRef({
@@ -1304,24 +1158,31 @@ export function ThreeUICoreHub3DStage({
     renderOnceRef.current?.();
   }, []);
 
-  const walkPetambakTo = useCallback((tx: number, tz: number) => {
-    petambakControlRef.current.targetX = clamp(tx, -3.45, 3.45);
-    petambakControlRef.current.targetZ = clamp(tz, -0.7, 3.25);
+  const walkPetambakTo = useCallback((tx: number, tz: number, showRing = false) => {
+    const cx = clamp(tx, -3.55, 3.55);
+    const cz = clamp(tz, -0.7, 3.3);
+    petambakControlRef.current.targetX = cx;
+    petambakControlRef.current.targetZ = cz;
     petambakControlRef.current.autoWalk = true;
+    if (showRing) {
+      actionAnimRef.current.walkMarkerX = cx;
+      actionAnimRef.current.walkMarkerZ = cz;
+      actionAnimRef.current.walkMarkerUntil = performance.now() + 1800;
+    }
   }, []);
 
-  // Sync external scenario trigger if provided
   useEffect(() => {
     if (!externalScenario) return;
     manualOverrideUntilRef.current = performance.now() + 2600;
     const sc = SIMULATION_SCENARIOS[externalScenario];
     setScenarioId(externalScenario);
+    setMossCleaned(false);
+    setGameToast(sc.gameToast);
     applyCameraPreset(sc.recommendedPreset);
     walkPetambakTo(sc.petambakTarget[0], sc.petambakTarget[1]);
     setManualExplode(externalScenario === "power_outage" || externalScenario === "tds_pulse");
   }, [externalScenario, applyCameraPreset, walkPetambakTo]);
 
-  // Sync external hotspot focus if provided
   useEffect(() => {
     if (!focusedHotspotId) return;
     const hs = HARDWARE_HOTSPOTS.find((h) => h.id === focusedHotspotId);
@@ -1341,25 +1202,68 @@ export function ThreeUICoreHub3DStage({
       manualOverrideUntilRef.current = performance.now() + 3500;
       const sc = SIMULATION_SCENARIOS[id];
       setScenarioId(id);
+      setMossCleaned(false);
+      setGameToast(sc.gameToast);
       onScenarioChange?.(id);
       applyCameraPreset(sc.recommendedPreset);
       walkPetambakTo(sc.petambakTarget[0], sc.petambakTarget[1]);
       setManualExplode(id === "power_outage" || id === "tds_pulse");
+      if (id === "feeder_cloud") {
+        actionAnimRef.current.splashUntil = performance.now() + 4500;
+      }
     },
     [applyCameraPreset, onScenarioChange, walkPetambakTo]
   );
+
+  const handleCleanMoss = useCallback(() => {
+    setMossCleaned(true);
+    walkPetambakTo(-1.05, 2.25);
+    actionAnimRef.current.waveUntil = performance.now() + 1800;
+    actionAnimRef.current.splashUntil = performance.now() + 2200;
+    setGameToast("🧼 Hebat! Petambak sudah membilas lumut di Kolam 2. Sensor kembali bersih!");
+  }, [walkPetambakTo]);
+
+  const handleZoomPetambakFace = useCallback(() => {
+    manualOverrideUntilRef.current = performance.now() + 4000;
+    setManualExplode(false);
+    applyCameraPreset("petambak_closeup");
+    actionAnimRef.current.waveUntil = performance.now() + 2600;
+    setGameToast("👋 Halo! Ini karakter Petambak BanyuWening. Coba juga tombol Ganti Topi!");
+    const petHs = HARDWARE_HOTSPOTS.find((h) => h.id === "petambak_character");
+    if (petHs) setSelectedHotspot(petHs);
+  }, [applyCameraPreset]);
+
+  const handleToggleHat = useCallback(() => {
+    setHatMode((prev) => {
+      const next = prev === "caping" ? "peci" : "caping";
+      setGameToast(
+        next === "peci"
+          ? "🎩 Topi diganti jadi Peci Hitam! Keren banget!"
+          : "👒 Topi diganti jadi Caping Anyaman Petambak!"
+      );
+      actionAnimRef.current.waveUntil = performance.now() + 1500;
+      return next;
+    });
+  }, []);
 
   const handleSelectHotspot = useCallback(
     (hs: HardwareHotspotSpec) => {
       manualOverrideUntilRef.current = performance.now() + 3500;
       setSelectedHotspot(hs);
+      setGameToast(`🔍 Melihat: ${hs.shortLabel}`);
+      if (hs.id === "petambak_character") {
+        setManualExplode(false);
+        applyCameraPreset("petambak_closeup");
+        actionAnimRef.current.waveUntil = performance.now() + 2400;
+        return;
+      }
       setScenarioId(hs.relatedScenario);
       onScenarioChange?.(hs.relatedScenario);
       applyCameraPreset(hs.cameraPreset);
       walkPetambakTo(hs.petambakTarget[0], hs.petambakTarget[1]);
       if (hs.requiresBoxOpen) {
         setManualExplode(true);
-      } else if (hs.id === "box_ip65" || hs.id === "tarpaulin_ponds" || hs.id === "petambak_character") {
+      } else if (hs.id === "box_ip65" || hs.id === "tarpaulin_ponds") {
         setManualExplode(false);
       }
     },
@@ -1374,6 +1278,8 @@ export function ThreeUICoreHub3DStage({
       onClearFocusedHotspot?.();
       onSelectPhaseFrom3D?.(phase);
       setScenarioId(ch.defaultScenario);
+      setMossCleaned(false);
+      setGameToast(SIMULATION_SCENARIOS[ch.defaultScenario].gameToast);
       applyCameraPreset(ch.defaultCameraPreset);
       walkPetambakTo(ch.petambakTarget[0], ch.petambakTarget[1]);
       setManualExplode(phase === 1 || phase === 2 || phase === 3);
@@ -1395,7 +1301,7 @@ export function ThreeUICoreHub3DStage({
   }, []);
 
   const handleZoomStep = useCallback((deltaDist: number) => {
-    orbitRef.current.targetDist = clamp(orbitRef.current.targetDist + deltaDist, 2.35, 9.8);
+    orbitRef.current.targetDist = clamp(orbitRef.current.targetDist + deltaDist, 1.75, 10.2);
     renderOnceRef.current?.();
   }, []);
 
@@ -1421,7 +1327,6 @@ export function ThreeUICoreHub3DStage({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Pointer orbit + direct 3D raycast hover & click/tap picking
   const handlePointerDown = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0 && event.pointerType === "mouse") return;
     setStageFocused(true);
@@ -1449,14 +1354,13 @@ export function ThreeUICoreHub3DStage({
       dragStateRef.current.movedDist += Math.hypot(dx, dy);
       if (dragStateRef.current.movedDist > 4) {
         orbitRef.current.targetYaw -= dx * 0.008;
-        orbitRef.current.targetPitch = clamp(orbitRef.current.targetPitch + dy * 0.006, 0.14, 1.24);
+        orbitRef.current.targetPitch = clamp(orbitRef.current.targetPitch + dy * 0.006, 0.1, 1.24);
         renderOnceRef.current?.();
         setHoveredHotspot(null);
       }
       return;
     }
 
-    // Throttled hover raycasting on mouse move
     if (event.pointerType === "mouse" && raycastRef.current) {
       const now = performance.now();
       if (now - lastHoverCheckRef.current < 36) return;
@@ -1498,7 +1402,10 @@ export function ThreeUICoreHub3DStage({
       if (wasClick && raycastRef.current) {
         const hit = raycastRef.current.pick(event.clientX, event.clientY);
         if (hit.hotspotId === "__walkway__" && hit.point) {
-          walkPetambakTo(hit.point.x, hit.point.z);
+          walkPetambakTo(hit.point.x, hit.point.z, true);
+          if (presetRef.current === "petambak_closeup") {
+            applyCameraPreset("petambak_arena");
+          }
         } else if (hit.hotspotId) {
           const hs = HARDWARE_HOTSPOTS.find((h) => h.id === hit.hotspotId);
           if (hs) {
@@ -1507,10 +1414,9 @@ export function ThreeUICoreHub3DStage({
         }
       }
     },
-    [handleSelectHotspot, walkPetambakTo]
+    [applyCameraPreset, handleSelectHotspot, walkPetambakTo]
   );
 
-  // Safe WASD walking for Roblox Petambak ONLY when 3D stage is focused
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       const k = event.key.toLowerCase();
@@ -1520,7 +1426,7 @@ export function ThreeUICoreHub3DStage({
         petambakControlRef.current.keys[k as "w" | "a" | "s" | "d"] = true;
         if (presetRef.current !== "petambak_arena") {
           setCameraPreset("petambak_arena");
-          orbitRef.current.targetDist = 6.5;
+          orbitRef.current.targetDist = 6.8;
         }
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
@@ -1549,7 +1455,6 @@ export function ThreeUICoreHub3DStage({
     }
   }, []);
 
-  // Touch / Mouse Mini Analog Joystick for walking the Petambak
   const joyBaseRef = useRef<HTMLDivElement>(null);
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
 
@@ -1573,7 +1478,7 @@ export function ThreeUICoreHub3DStage({
     setJoyKnob({ x: dx * scale, y: dy * scale });
     if (presetRef.current !== "petambak_arena") {
       setCameraPreset("petambak_arena");
-      orbitRef.current.targetDist = 6.5;
+      orbitRef.current.targetDist = 6.8;
     }
   }, []);
 
@@ -1585,7 +1490,7 @@ export function ThreeUICoreHub3DStage({
   }, []);
 
   // =========================================================================
-  // THREE.JS SCENE BUILD & REAL-TIME SIMULATION ENGINE
+  // THREE.JS HD FARM-TYCOON 3D DIORAMA & INTERACTIVE GAME ENGINE
   // =========================================================================
   useEffect(() => {
     const THREE = typeof window !== "undefined" ? window.THREE : undefined;
@@ -1614,56 +1519,119 @@ export function ThreeUICoreHub3DStage({
 
     const initW = Math.max(1, host.clientWidth);
     const initH = Math.max(1, host.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.4));
     renderer.setSize(initW, initH, false);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f1a19);
-    scene.fog = new THREE.FogExp2(0x0f1a19, 0.022);
+    scene.background = new THREE.Color(0x9bdcf2);
 
-    const envRT = createStudioEnv(THREE, renderer);
+    const envRT = createDaylightEnv(THREE, renderer);
     scene.environment = envRT.texture;
     const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() || 1;
-    const deckTex = createBoardwalkDeckTexture(THREE, maxAniso);
+    const grassTex = createMeadowGrassTexture(THREE, maxAniso);
+    const deckTex = createHoneyBoardwalkTexture(THREE, maxAniso);
     const corePcbTex = createCoreHubV4PcbTexture(THREE, maxAniso);
     const pondPcbTex = createPondSensorV3PcbTexture(THREE, maxAniso);
+    const signTextures: any[] = [];
 
-    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 120);
+    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 140);
 
-    // Dynamic Studio & Farm Lighting with Soft Real-Time Shadows
-    const hemiLight = new THREE.HemisphereLight(0xf2efe7, 0x162926, 0.78);
-    const keyLight = new THREE.DirectionalLight(0xf6f3ec, 1.85);
-    keyLight.position.set(5.5, 9.8, 6.8);
+    // Dynamic Sunny Morning / Starry Twilight Sky Dome Shader
+    const skyUniforms = { uNight: { value: 0 } };
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uNight;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = clamp((normalize(vWorldPos).y + 0.15) / 1.15, 0.0, 1.0);
+          vec3 dayLow = vec3(0.86, 0.96, 0.99);
+          vec3 dayMid = vec3(0.56, 0.84, 0.96);
+          vec3 dayTop = vec3(0.30, 0.67, 0.90);
+          vec3 dayCol = mix(dayLow, mix(dayMid, dayTop, smoothstep(0.2, 0.9, h)), smoothstep(0.0, 0.6, h));
+
+          vec3 nightLow = vec3(0.14, 0.25, 0.42);
+          vec3 nightTop = vec3(0.05, 0.10, 0.20);
+          vec3 nightCol = mix(nightLow, nightTop, smoothstep(0.0, 0.85, h));
+
+          gl_FragColor = vec4(mix(dayCol, nightCol, uNight), 1.0);
+        }
+      `,
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(55, 24, 16), skyMat);
+    scene.add(skyDome);
+
+    // 5 Drifting Stylized Fluffy 3D Clouds
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.0,
+    });
+    const clouds: Array<{ grp: any; baseX: number; speed: number }> = [];
+    const cloudSpecs: Array<[number, number, number, number]> = [
+      [-9, 5.2, -10, 1.1],
+      [-2, 6.2, -13, 1.35],
+      [7, 5.5, -11, 1.05],
+      [12, 4.8, -6, 0.95],
+      [-12, 4.6, -4, 0.9],
+    ];
+    for (const [cx, cy, cz, cs] of cloudSpecs) {
+      const cg = new THREE.Group();
+      cg.position.set(cx, cy, cz);
+      cg.scale.setScalar(cs);
+      const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 10), cloudMat);
+      const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10), cloudMat);
+      p2.position.set(-0.75, -0.12, 0.08);
+      const p3 = new THREE.Mesh(new THREE.SphereGeometry(0.65, 12, 10), cloudMat);
+      p3.position.set(0.78, -0.15, -0.05);
+      cg.add(p1, p2, p3);
+      scene.add(cg);
+      clouds.push({ grp: cg, baseX: cx, speed: 0.16 + Math.abs(cz) * 0.006 });
+    }
+
+    // Bright Daylight & Dynamic Nighttime Farm Lighting (2048x2048 crisp shadows!)
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x6abf69, 0.98);
+    const keyLight = new THREE.DirectionalLight(0xfff9ec, 1.9);
+    keyLight.position.set(6.2, 11.5, 7.2);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 24;
-    keyLight.shadow.camera.left = -5.4;
-    keyLight.shadow.camera.right = 5.4;
-    keyLight.shadow.camera.top = 5.2;
-    keyLight.shadow.camera.bottom = -4.8;
-    keyLight.shadow.bias = -0.0008;
+    keyLight.shadow.camera.far = 28;
+    keyLight.shadow.camera.left = -6.5;
+    keyLight.shadow.camera.right = 6.5;
+    keyLight.shadow.camera.top = 6.2;
+    keyLight.shadow.camera.bottom = -5.5;
+    keyLight.shadow.bias = -0.0005;
 
-    const rimLight = new THREE.DirectionalLight(0x8cc2ba, 1.15);
-    rimLight.position.set(-7.5, 6, -6);
-    const upsGlowLight = new THREE.PointLight(0xf2c46b, 0, 5.5, 2);
-    upsGlowLight.position.set(-1.1, 0.8, 0.1);
-    const hubAccentLight = new THREE.PointLight(0x8cc2ba, 1.1, 8.5, 2);
-    hubAccentLight.position.set(0, 1.8, 0.6);
-    scene.add(hemiLight, keyLight, rimLight, upsGlowLight, hubAccentLight);
+    const rimLight = new THREE.DirectionalLight(0xaee6f7, 0.85);
+    rimLight.position.set(-7.5, 6.2, -5.5);
+    const faceFillLight = new THREE.PointLight(0xfff5e4, 0.72, 7, 2);
+    faceFillLight.position.set(0.5, 0.8, 3.2);
+    const upsGlowLight = new THREE.PointLight(0xffcf54, 0, 6.0, 2);
+    upsGlowLight.position.set(-1.0, 0.9, 0.0);
+    const lanternLight = new THREE.PointLight(0xffd27a, 0.4, 7.5, 2);
+    lanternLight.position.set(-2.35, 1.55, -0.35);
+    scene.add(hemiLight, keyLight, rimLight, faceFillLight, upsGlowLight, lanternLight);
 
-    // Raycast registry: maps meshes to interactive hotspot IDs
+    // Raycast Registry
     const interactiveMeshes: any[] = [];
-    const hotspotGroups: Record<string, any[]> = {};
     const tagInteractive = (obj: any, hotspotId: string) => {
-      if (!hotspotGroups[hotspotId]) hotspotGroups[hotspotId] = [];
-      hotspotGroups[hotspotId].push(obj);
       obj.traverse((child: any) => {
         if (child.isMesh) {
           child.userData.hotspotId = hotspotId;
@@ -1672,168 +1640,131 @@ export function ThreeUICoreHub3DStage({
       });
     };
 
-    // Shared PBR Materials
-    const enclosureMat = new THREE.MeshStandardMaterial({
-      color: 0x203c38,
-      metalness: 0.42,
-      roughness: 0.4,
-    });
-    const enclosureDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x122220,
-      metalness: 0.35,
-      roughness: 0.54,
-    });
-    const aluminumMat = new THREE.MeshStandardMaterial({
-      color: 0xd6e2df,
-      metalness: 0.88,
-      roughness: 0.26,
-    });
-    const brassMat = new THREE.MeshStandardMaterial({
-      color: 0xd6c39a,
-      metalness: 0.9,
-      roughness: 0.24,
-    });
-    const blackPlasticMat = new THREE.MeshStandardMaterial({
-      color: 0x181e1d,
-      metalness: 0.18,
-      roughness: 0.46,
-    });
-    const redEmergencyMat = new THREE.MeshStandardMaterial({
-      color: 0xd93832,
-      roughness: 0.32,
-      metalness: 0.12,
-    });
-    const blueTermMat = new THREE.MeshStandardMaterial({
-      color: 0x1f6aa5,
-      metalness: 0.12,
+    // Cheerful Stylized PBR Materials
+    const creamBoxMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e4, metalness: 0.1, roughness: 0.34 });
+    const tealAccentMat = new THREE.MeshStandardMaterial({ color: 0x197d70, metalness: 0.22, roughness: 0.36 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x26383b, metalness: 0.45, roughness: 0.42 });
+    const aluminumMat = new THREE.MeshStandardMaterial({ color: 0xe3ecea, metalness: 0.82, roughness: 0.24 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, metalness: 0.78, roughness: 0.25 });
+    const blackPlasticMat = new THREE.MeshStandardMaterial({ color: 0x22292b, metalness: 0.15, roughness: 0.44 });
+    const redEmergencyMat = new THREE.MeshStandardMaterial({ color: 0xeb4034, roughness: 0.28, metalness: 0.1 });
+    const blueTarpaulinMat = new THREE.MeshStandardMaterial({
+      color: 0x1b7ced,
       roughness: 0.36,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
     });
-    const greenTermMat = new THREE.MeshStandardMaterial({
-      color: 0x1f7d58,
-      metalness: 0.1,
-      roughness: 0.4,
-    });
-    const purpleModuleMat = new THREE.MeshStandardMaterial({
-      color: 0x452b73,
-      metalness: 0.2,
-      roughness: 0.42,
-    });
-    const blueModuleMat = new THREE.MeshStandardMaterial({
-      color: 0x185287,
-      metalness: 0.22,
-      roughness: 0.38,
-    });
-    const copperMat = new THREE.MeshStandardMaterial({
-      color: 0xc97b42,
-      metalness: 0.88,
-      roughness: 0.26,
-    });
-    const resistorMat = new THREE.MeshStandardMaterial({
-      color: 0x5c9bd1,
-      metalness: 0.15,
-      roughness: 0.45,
-    });
-    const yellowCapMat = new THREE.MeshStandardMaterial({
-      color: 0xe6b84c,
-      metalness: 0.1,
-      roughness: 0.35,
-    });
-    const smokedGlassMat = new THREE.MeshStandardMaterial({
-      color: 0xa4ded6,
-      metalness: 0.12,
-      roughness: 0.12,
+    const blueTermMat = new THREE.MeshStandardMaterial({ color: 0x2482d6, roughness: 0.35 });
+    const greenTermMat = new THREE.MeshStandardMaterial({ color: 0x27ae60, roughness: 0.38 });
+    const blueModuleMat = new THREE.MeshStandardMaterial({ color: 0x2176c7, roughness: 0.36 });
+    const purpleModuleMat = new THREE.MeshStandardMaterial({ color: 0x6b46c1, roughness: 0.38 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97d3a, metalness: 0.82, roughness: 0.26 });
+    const yellowCapMat = new THREE.MeshStandardMaterial({ color: 0xf6c945, roughness: 0.32 });
+    const clearAcrylicMat = new THREE.MeshStandardMaterial({
+      color: 0xd4f4ff,
+      metalness: 0.08,
+      roughness: 0.1,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.26,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const pvcPipeMat = new THREE.MeshStandardMaterial({
-      color: 0xe9e7df,
-      roughness: 0.4,
-      metalness: 0.05,
-    });
-    const wiremeshMat = new THREE.MeshStandardMaterial({
-      color: 0x9bb5b0,
-      metalness: 0.72,
-      roughness: 0.38,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.42,
-    });
+    const pvcPipeMat = new THREE.MeshStandardMaterial({ color: 0xf7f7f5, roughness: 0.32, metalness: 0.04 });
+    const woodPostMat = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.72 });
+    const roofTileMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.62 });
+    const foliageMat1 = new THREE.MeshStandardMaterial({ color: 0x3ea84b, roughness: 0.72 });
+    const foliageMat2 = new THREE.MeshStandardMaterial({ color: 0x5cc458, roughness: 0.7 });
+    const sackMat = new THREE.MeshStandardMaterial({ color: 0xead6a7, roughness: 0.85 });
 
     // =========================================================================
-    // 1. TAMBAK BOARDWALK FLOOR, PLANK DECK, PIPING & 6 STATION RINGS
+    // 1. LUSH 2-TIER FLOATING FARM ISLAND + HONEY-TEAK BOARDWALK + PROPS
     // =========================================================================
-    const floorUniforms = { uTime: { value: 0 }, uOutage: { value: 0 } };
-    const floorMat = new THREE.ShaderMaterial({
-      uniforms: floorUniforms,
-      transparent: true,
-      depthWrite: false,
-      vertexShader: `
-        varying vec2 vXZ;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vXZ = wp.xz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform float uOutage;
-        varying vec2 vXZ;
-        void main() {
-          float r = length(vXZ - vec2(0.0, 1.0));
-          float rings = 1.0 - smoothstep(0.015, 0.035, abs(fract(r * 0.34) - 0.5));
-          float pulse = exp(-pow(fract(r * 0.14 - uTime * 0.2) - 0.5, 2.0) * 85.0) * 0.36;
-          float fade = exp(-r * 0.14);
-          vec3 normalCol = mix(vec3(0.14, 0.34, 0.32), vec3(0.52, 0.74, 0.70), pulse + rings * 0.35);
-          vec3 outageCol = mix(vec3(0.32, 0.22, 0.09), vec3(0.92, 0.75, 0.40), pulse + rings * 0.35);
-          vec3 col = mix(normalCol, outageCol, uOutage);
-          float alpha = (rings * 0.28 + pulse * 0.24) * fade;
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.45));
-        }
-      `,
-    });
-    const studioFloor = new THREE.Mesh(new THREE.PlaneGeometry(28, 28), floorMat);
-    studioFloor.rotation.x = -Math.PI / 2;
-    studioFloor.position.y = -0.84;
-    scene.add(studioFloor);
+    const islandGrassTop = new THREE.Mesh(
+      createRoundedBoxGeo(THREE, 10.6, 0.26, 7.6, 0.95, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, roughness: 0.82 })
+    );
+    islandGrassTop.position.set(0, -1.0, 1.18);
+    islandGrassTop.receiveShadow = true;
+    scene.add(islandGrassTop);
+    tagInteractive(islandGrassTop, "__walkway__");
 
-    // Textured wood-composite tambak boardwalk deck with edge trim & support beams
-    const deckMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: deckTex,
-      roughness: 0.74,
-      metalness: 0.1,
-    });
-    const mainWalkway = new THREE.Mesh(createRoundedBoxGeo(THREE, 7.8, 0.09, 5.1, 0.32, 0.018), deckMat);
-    mainWalkway.position.set(0, -0.855, 1.15);
+    const islandEarthBase = new THREE.Mesh(
+      createRoundedBoxGeo(THREE, 10.2, 0.68, 7.2, 0.9, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x9c683b, roughness: 0.88 })
+    );
+    islandEarthBase.position.set(0, -1.42, 1.18);
+    scene.add(islandEarthBase);
+
+    // Warm Honey-Teak Wooden Boardwalk Deck
+    const mainWalkway = new THREE.Mesh(
+      createRoundedBoxGeo(THREE, 8.0, 0.1, 5.2, 0.36, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, map: deckTex, roughness: 0.68 })
+    );
+    mainWalkway.position.set(0, -0.84, 1.15);
     mainWalkway.receiveShadow = true;
     scene.add(mainWalkway);
     tagInteractive(mainWalkway, "__walkway__");
 
-    // Under-deck steel support trim & rear water distribution manifold pipe
-    const deckTrim = new THREE.Mesh(createRoundedBoxGeo(THREE, 7.92, 0.055, 5.22, 0.34, 0.012), enclosureDarkMat);
-    deckTrim.position.set(0, -0.895, 1.15);
-    scene.add(deckTrim);
+    // Click-to-Walk Glowing Target Ring on Deck
+    const walkTargetMat = new THREE.MeshBasicMaterial({
+      color: 0xffe066,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+    });
+    const walkTargetRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 24), walkTargetMat);
+    walkTargetRing.rotation.x = -Math.PI / 2;
+    walkTargetRing.position.set(0, -0.78, 1.38);
+    scene.add(walkTargetRing);
 
-    const headerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 6.2, 12), pvcPipeMat);
-    headerPipe.rotation.z = Math.PI / 2;
-    headerPipe.position.set(0, -0.78, 1.05);
-    scene.add(headerPipe);
+    // Stylized Low-Poly Tropical Trees & Bushes around Island Perimeter
+    const addToyTree = (tx: number, tz: number, s: number) => {
+      const tg = new THREE.Group();
+      tg.position.set(tx, -0.87, tz);
+      tg.scale.setScalar(s);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 1.05, 8), woodPostMat);
+      trunk.position.y = 0.52;
+      trunk.castShadow = true;
+      const crown1 = new THREE.Mesh(new THREE.SphereGeometry(0.56, 12, 10), foliageMat1);
+      crown1.position.set(0, 1.25, 0);
+      crown1.castShadow = true;
+      const crown2 = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), foliageMat2);
+      crown2.position.set(0.32, 1.05, 0.18);
+      const crown3 = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), foliageMat2);
+      crown3.position.set(-0.3, 1.02, -0.15);
+      tg.add(trunk, crown1, crown2, crown3);
+      scene.add(tg);
+    };
+    addToyTree(-4.45, -1.65, 1.05);
+    addToyTree(4.45, -1.55, 0.95);
+    addToyTree(-4.6, 3.8, 0.78);
+    addToyTree(4.55, 3.75, 0.85);
+
+    // Cute Stacked "PAKAN LELE" Feed Sacks near the Silo
+    const sacksGrp = new THREE.Group();
+    sacksGrp.position.set(3.85, -0.78, 0.95);
+    for (let s = 0; s < 3; s++) {
+      const sack = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.42, 0.16, 0.58, 0.08, 0.03), sackMat);
+      sack.position.set((s % 2) * 0.06, 0.08 + s * 0.15, (s % 2) * -0.05);
+      sack.rotation.y = s * 0.25;
+      sack.castShadow = true;
+      sacksGrp.add(sack);
+    }
+    scene.add(sacksGrp);
+    tagInteractive(sacksGrp, "silo_feeder_gantry");
 
     // 6 Station Floor Rings
     const stationRings: Array<{ mesh: any; mat: any; phase: CoreHubPhase; x: number; z: number }> = [];
     for (const ch of ARCH_CHAPTERS) {
       const sMat = new THREE.MeshBasicMaterial({
-        color: 0x8cc2ba,
+        color: 0xffffff,
         transparent: true,
-        opacity: 0.32,
+        opacity: 0.42,
         side: THREE.DoubleSide,
       });
-      const sRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.39, 32), sMat);
+      const sRing = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 28), sMat);
       sRing.rotation.x = -Math.PI / 2;
-      sRing.position.set(ch.petambakTarget[0], -0.805, ch.petambakTarget[1]);
+      sRing.position.set(ch.petambakTarget[0], -0.785, ch.petambakTarget[1]);
       scene.add(sRing);
       stationRings.push({
         mesh: sRing,
@@ -1845,159 +1776,197 @@ export function ThreeUICoreHub3DStage({
     }
 
     // =========================================================================
-    // 2. CORE HUB IP65 ASSEMBLY (4 EXPLODABLE VERTICAL STRATA)
+    // 2. SAUNG SHELTER + BRIGHT COREHUB SMART BOX + PLN POLE + AERATOR PUMP
     // =========================================================================
     const rootGroup = new THREE.Group();
     scene.add(rootGroup);
 
     const hubGroup = new THREE.Group();
-    hubGroup.position.set(0, -0.18, -0.25);
+    hubGroup.position.set(0, -0.16, -0.35);
     rootGroup.add(hubGroup);
 
-    // Steel pedestal stand + base flange bolts
-    const pedestalGroup = new THREE.Group();
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.56, 18), enclosureDarkMat);
-    pedestal.position.y = -0.38;
-    pedestal.castShadow = true;
-    const pedFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.05, 18), enclosureMat);
-    pedFlange.position.y = -0.62;
-    pedestalGroup.add(pedestal, pedFlange);
-    hubGroup.add(pedestalGroup);
+    // Cute Wooden Saung Shelter Framing the Control Box (lifts smoothly when box opens!)
+    const saungGroup = new THREE.Group();
+    hubGroup.add(saungGroup);
+    for (const [px, pz] of [
+      [-1.78, -1.25],
+      [1.78, -1.25],
+      [-1.78, 1.25],
+      [1.78, 1.25],
+    ]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 2.25, 10), woodPostMat);
+      post.position.set(px, 0.46, pz);
+      post.castShadow = true;
+      saungGroup.add(post);
+    }
+    const saungRoof = new THREE.Group();
+    saungRoof.position.y = 1.62;
+    const roofSlopeL = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.35, 0.09, 3.05, 0.04, 0.02), roofTileMat);
+    roofSlopeL.position.set(-1.02, 0.32, 0);
+    roofSlopeL.rotation.z = 0.34;
+    roofSlopeL.castShadow = true;
+    const roofSlopeR = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.35, 0.09, 3.05, 0.04, 0.02), roofTileMat);
+    roofSlopeR.position.set(1.02, 0.32, 0);
+    roofSlopeR.rotation.z = -0.34;
+    roofSlopeR.castShadow = true;
+    const ridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.12, 10), woodPostMat);
+    ridgeCap.rotation.x = Math.PI / 2;
+    ridgeCap.position.y = 0.72;
+    saungRoof.add(roofSlopeL, roofSlopeR, ridgeCap);
+    saungGroup.add(saungRoof);
 
-    // --- STRATUM 0: Box IP65 Enclosure + Latches + Emergency Stop Button ---
+    // Pedestal stand
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.58, 18), darkMetalMat);
+    pedestal.position.y = -0.39;
+    pedestal.castShadow = true;
+    hubGroup.add(pedestal);
+
+    // --- STRATUM 0: Bright Cream & Teal Smart Box Enclosure ---
     const baseTray = new THREE.Group();
     hubGroup.add(baseTray);
 
     const boxEnclosureGroup = new THREE.Group();
-    const boxBody = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.86, 0.38, 2.12, 0.16, 0.036), enclosureMat);
+    const boxBody = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.86, 0.38, 2.12, 0.16, 0.036), creamBoxMat);
     boxBody.castShadow = true;
     boxBody.receiveShadow = true;
-    const boxFlange = new THREE.Mesh(createRoundedBoxGeo(THREE, 3.08, 0.06, 2.32, 0.18, 0.014), enclosureDarkMat);
-    boxFlange.position.y = -0.16;
+    const boxTrim = new THREE.Mesh(createRoundedBoxGeo(THREE, 3.06, 0.08, 2.32, 0.18, 0.016), tealAccentMat);
+    boxTrim.position.y = -0.15;
     const gasket = new THREE.Mesh(
-      new THREE.TorusGeometry(1.24, 0.016, 8, 4),
-      new THREE.MeshStandardMaterial({ color: 0xd6c39a, roughness: 0.45 })
+      new THREE.TorusGeometry(1.24, 0.018, 8, 4),
+      new THREE.MeshStandardMaterial({ color: 0xf2994a, roughness: 0.4 })
     );
     gasket.rotation.x = Math.PI / 2;
     gasket.rotation.z = Math.PI / 4;
     gasket.scale.set(1.52, 1.12, 1);
     gasket.position.y = 0.19;
-    boxEnclosureGroup.add(boxBody, boxFlange, gasket);
+    boxEnclosureGroup.add(boxBody, boxTrim, gasket);
 
-    // 4 Side IP65 Locking Latches (2 left, 2 right)
     for (const sx of [-1.45, 1.45]) {
       for (const sz of [-0.55, 0.55]) {
-        const latch = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.08, 0.22, 0.18, 0.015, 0.008), blackPlasticMat);
+        const latch = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.08, 0.22, 0.18, 0.015, 0.008), tealAccentMat);
         latch.position.set(sx, 0.04, sz);
-        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.08, 0.12), aluminumMat);
-        clip.position.set(sx + (sx > 0 ? 0.035 : -0.035), 0.04, sz);
-        boxEnclosureGroup.add(latch, clip);
+        boxEnclosureGroup.add(latch);
       }
     }
 
-    // External Red/Yellow Emergency Stop Mushroom Button (Right Side of Box)
-    const eStopCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.05, 16), yellowCapMat);
+    // Chunky Red Emergency Button on Right Side
+    const eStopCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.05, 16), yellowCapMat);
     eStopCollar.rotation.z = Math.PI / 2;
     eStopCollar.position.set(1.45, 0.02, 0.0);
-    const eStopBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.08, 16), redEmergencyMat);
+    const eStopBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.085, 16), redEmergencyMat);
     eStopBtn.rotation.z = Math.PI / 2;
-    eStopBtn.position.set(1.51, 0.02, 0.0);
+    eStopBtn.position.set(1.52, 0.02, 0.0);
     boxEnclosureGroup.add(eStopCollar, eStopBtn);
 
-    // Rear Wi-Fi / Telemetry Articulated SMA Antenna
-    const antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.09, 14), brassMat);
+    // Wi-Fi Antenna
+    const antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.058, 0.09, 14), brassMat);
     antBase.rotation.x = Math.PI / 2;
     antBase.position.set(-0.35, 0.04, -1.1);
-    const antKnuckle = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), blackPlasticMat);
-    antKnuckle.position.set(-0.35, 0.06, -1.15);
-    const antMast = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.032, 0.72, 12), blackPlasticMat);
-    antMast.position.set(-0.35, 0.4, -1.18);
-    antMast.rotation.x = -0.08;
-    boxEnclosureGroup.add(antBase, antKnuckle, antMast);
+    const antMast = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.034, 0.72, 12), blackPlasticMat);
+    antMast.position.set(-0.35, 0.4, -1.16);
+    boxEnclosureGroup.add(antBase, antMast);
 
     baseTray.add(boxEnclosureGroup);
     tagInteractive(boxEnclosureGroup, "box_ip65");
-    tagInteractive(pedestalGroup, "box_ip65");
 
-    // 4 Front Panel-Mount Knurled GX16-8 Waterproof Aviation Connectors (P1..P4)
+    // 4 Waterproof Aviation Connectors on Front
     const gxPortWorldOrigins: any[] = [];
     const gxPortsGroup = new THREE.Group();
     for (let i = 0; i < 4; i++) {
       const px = -0.84 + i * 0.56;
       const pz = 1.08;
-      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.045, 16), aluminumMat);
-      flange.rotation.x = Math.PI / 2;
-      flange.position.set(px, -0.02, pz - 0.02);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.086, 0.24, 16), aluminumMat);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.09, 0.24, 16), aluminumMat);
       barrel.rotation.x = Math.PI / 2;
-      barrel.position.set(px, -0.02, pz + 0.06);
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.017, 8, 20), brassMat);
+      barrel.position.set(px, -0.02, pz + 0.05);
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 8, 20), brassMat);
       collar.position.set(px, -0.02, pz + 0.13);
-      gxPortsGroup.add(flange, barrel, collar);
-      gxPortWorldOrigins.push(new THREE.Vector3(px, -0.2, pz + 0.16 - 0.25));
+      gxPortsGroup.add(barrel, collar);
+      gxPortWorldOrigins.push(new THREE.Vector3(px, -0.18, pz + 0.16 - 0.35));
     }
     baseTray.add(gxPortsGroup);
     tagInteractive(gxPortsGroup, "waterproof_cables");
 
-    // Left-Side External PLN 12V Cable Gland & Animated Power Indicator Sleeve
+    // Mini Tiang Listrik PLN + Glowing Lampu Taman on Left Side
     const plnPowerGroup = new THREE.Group();
-    const plnCableMat = new THREE.MeshStandardMaterial({
-      color: 0x3bd48a,
-      emissive: 0x267a4b,
-      emissiveIntensity: 0.9,
-      roughness: 0.35,
+    const plnPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.35, 12), darkMetalMat);
+    plnPole.position.set(-2.55, 0.52, -0.35);
+    plnPole.castShadow = true;
+    const plnArm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.06), darkMetalMat);
+    plnArm.position.set(-2.35, 1.62, -0.35);
+    const plnBulbMat = new THREE.MeshStandardMaterial({
+      color: 0xffe066,
+      emissive: 0xffc933,
+      emissiveIntensity: 1.2,
+      roughness: 0.2,
     });
-    const plnCable = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.78, 12), plnCableMat);
+    const plnBulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), plnBulbMat);
+    plnBulb.position.set(-2.16, 1.5, -0.35);
+    const plnCableMat = new THREE.MeshStandardMaterial({
+      color: 0x2ecc71,
+      emissive: 0x27ae60,
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+    });
+    const plnCable = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 1.1, 12), plnCableMat);
     plnCable.rotation.z = Math.PI / 2;
-    plnCable.position.set(-1.78, -0.04, -0.35);
-    const plnPlug = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.2, 0.18, 0.26, 0.03, 0.008), blackPlasticMat);
-    plnPlug.position.set(-1.46, -0.04, -0.35);
-    const plnGland = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.08, 12), aluminumMat);
-    plnGland.rotation.z = Math.PI / 2;
-    plnGland.position.set(-1.58, -0.04, -0.35);
-    plnPowerGroup.add(plnCable, plnPlug, plnGland);
+    plnCable.position.set(-1.98, -0.04, -0.35);
+    plnPowerGroup.add(plnPole, plnArm, plnBulb, plnCable);
     baseTray.add(plnPowerGroup);
     tagInteractive(plnPowerGroup, "pln_power_in");
 
-    // --- STRATUM 1: Internal Power & Actuation Bay ---
+    // Visible Cheerful Teal/Orange Mesin Pompa Gelembung (Aerator Air Pump) Right of Box
+    const aeratorPumpGrp = new THREE.Group();
+    aeratorPumpGrp.position.set(2.35, -0.58, -0.15);
+    const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.42, 18), tealAccentMat);
+    pumpBody.castShadow = true;
+    const pumpCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.24, 0.12, 18),
+      new THREE.MeshStandardMaterial({ color: 0xf2994a, roughness: 0.35 })
+    );
+    pumpCap.position.y = 0.24;
+    const pumpManifold = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.32, 10), brassMat);
+    pumpManifold.rotation.z = Math.PI / 2;
+    pumpManifold.position.set(0, 0.08, 0.24);
+    aeratorPumpGrp.add(pumpBody, pumpCap, pumpManifold);
+    rootGroup.add(aeratorPumpGrp);
+    tagInteractive(aeratorPumpGrp, "aerator_diffuser");
+
+    // --- STRATUM 1: Color-Coded Internal Power & Relay Bay ---
     const powerRelayDeck = new THREE.Group();
     hubGroup.add(powerRelayDeck);
-
-    const bayPlate = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.04, 1.84), enclosureDarkMat);
+    const bayPlate = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.04, 1.84), darkMetalMat);
     powerRelayDeck.add(bayPlate);
 
-    // 2S Mini-UPS Battery Pack (2x 18650 Li-Ion Cells + Holder + Red/Black Leads)
+    // 2S Mini-UPS Battery Pack + Golden Shield Aura when Active!
     const upsGroup = new THREE.Group();
     upsGroup.position.set(-0.88, 0.12, -0.45);
-    const holderTray = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.74, 0.08, 0.44, 0.03, 0.01), blackPlasticMat);
-    holderTray.position.y = -0.05;
-    upsGroup.add(holderTray);
-    const cellMat = new THREE.MeshStandardMaterial({ color: 0x2176b8, metalness: 0.35, roughness: 0.3 });
+    const cellMat = new THREE.MeshStandardMaterial({ color: 0x2d9cdb, metalness: 0.3, roughness: 0.28 });
     for (const cz of [-0.11, 0.11]) {
       const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.62, 18), cellMat);
       cell.rotation.z = Math.PI / 2;
       cell.position.z = cz;
-      const capL = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.024, 14), aluminumMat);
-      capL.rotation.z = Math.PI / 2;
-      capL.position.set(-0.315, 0, cz);
-      const capR = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.024, 14), aluminumMat);
-      capR.rotation.z = Math.PI / 2;
-      capR.position.set(0.315, 0, cz);
-      upsGroup.add(cell, capL, capR);
+      upsGroup.add(cell);
     }
     const upsFlowMat = new THREE.MeshStandardMaterial({
-      color: 0xf2c46b,
-      emissive: 0xf2c46b,
+      color: 0xffcf40,
+      emissive: 0xffb800,
       emissiveIntensity: 0.15,
-      roughness: 0.25,
+      roughness: 0.2,
     });
-    const upsBar = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.03, 0.045), upsFlowMat);
-    upsBar.position.set(0, 0.11, 0);
-    upsGroup.add(upsBar);
+    const upsBar = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 0.06), upsFlowMat);
+    upsBar.position.set(0, 0.12, 0);
+    const upsShieldMat = new THREE.MeshBasicMaterial({
+      color: 0xffd645,
+      transparent: true,
+      opacity: 0,
+      wireframe: true,
+    });
+    const upsShield = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), upsShieldMat);
+    upsGroup.add(upsBar, upsShield);
     powerRelayDeck.add(upsGroup);
     tagInteractive(upsGroup, "ups_oring");
 
-    // External LM2596S Step-Down Module + Copper Toroid + Live 7-Segment Voltmeter
+    // LM2596S Voltage Stabilizer + Live Voltmeter
     const voltCanvas = document.createElement("canvas");
     voltCanvas.width = 256;
     voltCanvas.height = 128;
@@ -2009,27 +1978,21 @@ export function ThreeUICoreHub3DStage({
     lmGroup.position.set(-0.84, 0.08, 0.38);
     const lmPcb = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.44), blueModuleMat);
     const lmDisplay = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.42, 0.21),
+      new THREE.PlaneGeometry(0.44, 0.22),
       new THREE.MeshBasicMaterial({ map: voltTex })
     );
     lmDisplay.rotation.x = -Math.PI / 2;
     lmDisplay.position.set(-0.06, 0.036, 0);
     const lmToroid = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.024, 10, 18), copperMat);
     lmToroid.position.set(0.22, 0.075, -0.09);
-    const lmCap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.115, 14), aluminumMat);
-    lmCap.position.set(0.22, 0.072, 0.1);
-    const lmTrim = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.075, 0.045), blueTermMat);
-    lmTrim.position.set(-0.26, 0.055, -0.14);
-    const lmScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 8), brassMat);
-    lmScrew.position.set(-0.26, 0.098, -0.14);
-    lmGroup.add(lmPcb, lmDisplay, lmToroid, lmCap, lmTrim, lmScrew);
+    lmGroup.add(lmPcb, lmDisplay, lmToroid);
     powerRelayDeck.add(lmGroup);
     tagInteractive(lmGroup, "lm2596_u9");
 
-    // 4x 2-Channel Optocoupler Relay Modules (8 Blue Relays + Screw Terminals + Status LEDs)
+    // 8 Automatic Relay Switches
     const relaysBankGroup = new THREE.Group();
     const relayLedMats: any[] = [];
-    const relayCubeMat = new THREE.MeshStandardMaterial({ color: 0x1668a8, roughness: 0.3, metalness: 0.18 });
+    const relayCubeMat = new THREE.MeshStandardMaterial({ color: 0x2482d6, roughness: 0.28 });
     for (let m = 0; m < 4; m++) {
       const rx = -0.02 + m * 0.36;
       const rMod = new THREE.Group();
@@ -2042,19 +2005,13 @@ export function ThreeUICoreHub3DStage({
         cube.position.set(0, 0.11, rz);
         const term = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.13), greenTermMat);
         term.position.set(0, 0.07, rz + 0.22);
-        for (const tsx of [-0.07, 0, 0.07]) {
-          const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 8), aluminumMat);
-          screw.position.set(tsx, 0.13, rz + 0.22);
-          rMod.add(screw);
-        }
         const ledMat = new THREE.MeshStandardMaterial({
           color: 0x26423d,
           emissive: 0x26423d,
           emissiveIntensity: 0.2,
-          roughness: 0.2,
         });
-        const rLed = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), ledMat);
-        rLed.position.set(0.09, 0.05, rz - 0.18);
+        const rLed = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), ledMat);
+        rLed.position.set(0.09, 0.06, rz - 0.18);
         rMod.add(cube, term, rLed);
         relayLedMats.push(ledMat);
       }
@@ -2063,263 +2020,104 @@ export function ThreeUICoreHub3DStage({
     powerRelayDeck.add(relaysBankGroup);
     tagInteractive(relaysBankGroup, "u5_u10_relays");
 
-    // --- STRATUM 2: BanyuWening CoreHub Main PCB ---
+    // --- STRATUM 2: CoreHub Main PCB ---
     const coreHubPcbLayer = new THREE.Group();
     hubGroup.add(coreHubPcbLayer);
 
-    const corePcbMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: corePcbTex,
-      metalness: 0.22,
-      roughness: 0.54,
-    });
-    const coreBoard = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.045, 1.71), corePcbMat);
+    const coreBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(2.52, 0.045, 1.71),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, map: corePcbTex, roughness: 0.5 })
+    );
     coreHubPcbLayer.add(coreBoard);
     tagInteractive(coreBoard, "u1_esp32");
 
-    // U1: ESP32 DevKit V1 30-Pin on Female Sockets
     const espGroup = new THREE.Group();
     espGroup.position.set(-0.26, 0.04, -0.22);
-    const sockL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.1, 0.68), blackPlasticMat);
-    sockL.position.set(-0.18, 0.05, 0);
-    const sockR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.1, 0.68), blackPlasticMat);
-    sockR.position.set(0.18, 0.05, 0);
-    const espPcb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.032, 0.74), blackPlasticMat);
-    espPcb.position.y = 0.115;
-    const espCan = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.26, 0.065, 0.34, 0.02, 0.008), aluminumMat);
-    espCan.position.set(0, 0.16, -0.06);
-    const espAnt = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.012, 0.14), brassMat);
-    espAnt.position.set(0, 0.135, -0.31);
-    const espUsb = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.08), aluminumMat);
-    espUsb.position.set(0, 0.145, 0.35);
-    for (const bx of [-0.11, 0.11]) {
-      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.025, 0.055), aluminumMat);
-      btn.position.set(bx, 0.14, 0.27);
-      espGroup.add(btn);
-    }
-    espGroup.add(sockL, sockR, espPcb, espCan, espAnt, espUsb);
+    const espPcb = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.76), blackPlasticMat);
+    espPcb.position.y = 0.08;
+    const espCan = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.28, 0.07, 0.36, 0.02, 0.008), aluminumMat);
+    espCan.position.set(0, 0.13, -0.06);
+    const espAnt = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.015, 0.14), brassMat);
+    espAnt.position.set(0, 0.105, -0.32);
+    espGroup.add(espPcb, espCan, espAnt);
     coreHubPcbLayer.add(espGroup);
     tagInteractive(espGroup, "u1_esp32");
 
-    // U2, U3, U4: 3x Sensor Readers (ADS1115 Modules)
     const adsGroup = new THREE.Group();
     for (let i = 0; i < 3; i++) {
       const ax = -0.44 + i * 0.44;
-      const ads = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.16), blueModuleMat);
+      const ads = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.17), blueModuleMat);
       ads.position.set(ax, 0.065, 0.45);
-      const adsChip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.08), blackPlasticMat);
-      adsChip.position.set(ax, 0.095, 0.45);
-      adsGroup.add(ads, adsChip);
+      adsGroup.add(ads);
     }
     coreHubPcbLayer.add(adsGroup);
     tagInteractive(adsGroup, "u2_u4_ads1115");
 
-    // Shift Registers, RTC CR2032, Logic Level Converter, Jacks, Diodes, LEDs, Buzzer
-    for (const sz of [-0.34, 0.14]) {
-      const dip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.36), blackPlasticMat);
-      dip.position.set(0.34, 0.065, sz);
-      const pinStripe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.34), aluminumMat);
-      pinStripe.position.set(0.34, 0.035, sz);
-      coreHubPcbLayer.add(dip, pinStripe);
-    }
-
-    const rtcPcb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.035, 0.22), blueModuleMat);
+    const rtcPcb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.22), purpleModuleMat);
     rtcPcb.position.set(-0.18, 0.055, 0.24);
-    const cr2032 = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.038, 20), aluminumMat);
-    cr2032.position.set(-0.18, 0.088, 0.24);
-    const llc = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.18), purpleModuleMat);
-    llc.position.set(0.08, 0.06, 0.24);
-    coreHubPcbLayer.add(rtcPcb, cr2032, llc);
+    const cr2032 = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 18), aluminumMat);
+    cr2032.position.set(-0.18, 0.09, 0.24);
+    coreHubPcbLayer.add(rtcPcb, cr2032);
 
-    for (const jz of [-0.35, -0.08]) {
-      const jack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.17), blackPlasticMat);
-      jack.position.set(-1.12, 0.11, jz);
-      const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 12), aluminumMat);
-      hole.rotation.z = Math.PI / 2;
-      hole.position.set(-1.24, 0.12, jz);
-      coreHubPcbLayer.add(jack, hole);
-    }
-    const j8Block = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.36), blueTermMat);
-    j8Block.position.set(-1.14, 0.1, 0.34);
-    const tp5100 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.19), blueModuleMat);
-    tp5100.position.set(-0.78, 0.065, -0.52);
-    coreHubPcbLayer.add(j8Block, tp5100);
-
-    const d1GlowMat = new THREE.MeshStandardMaterial({
-      color: 0x7fd3a0,
-      emissive: 0x7fd3a0,
-      emissiveIntensity: 0.9,
-      roughness: 0.2,
-    });
-    const d2GlowMat = new THREE.MeshStandardMaterial({
-      color: 0xf2c46b,
-      emissive: 0xf2c46b,
-      emissiveIntensity: 0.12,
-      roughness: 0.2,
-    });
-    for (const [dz, glowMat] of [
-      [-0.31, d1GlowMat],
-      [-0.14, d2GlowMat],
-    ] as Array<[number, any]>) {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.18, 12), blackPlasticMat);
-      body.rotation.z = Math.PI / 2;
-      body.position.set(-0.82, 0.075, dz);
-      const cathode = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.032, 12), aluminumMat);
-      cathode.rotation.z = Math.PI / 2;
-      cathode.position.set(-0.76, 0.075, dz);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.012, 8, 18), glowMat);
-      ring.rotation.y = Math.PI / 2;
-      ring.position.set(-0.82, 0.075, dz);
-      coreHubPcbLayer.add(body, cathode, ring);
-    }
-
-    const makeTo220 = (px: number, pz: number) => {
-      const g = new THREE.Group();
-      g.position.set(px, 0.03, pz);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.06), blackPlasticMat);
-      body.position.y = 0.1;
-      const tab = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.02), aluminumMat);
-      tab.position.set(0, 0.13, -0.035);
-      g.add(body, tab);
-      return g;
-    };
-    const u9Ldo = makeTo220(-0.82, 0.16);
-    const cU9Out = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.15, 14), blackPlasticMat);
-    cU9Out.position.set(-0.68, 0.1, 0.16);
-    const q2Mosfet = makeTo220(0.96, 0.08);
-    coreHubPcbLayer.add(u9Ldo, cU9Out, q2Mosfet);
-
-    const j10Block = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.28), blueTermMat);
-    j10Block.position.set(1.14, 0.1, 0.08);
-    const jp1Base = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.11), yellowCapMat);
-    jp1Base.position.set(0.95, 0.07, -0.44);
-    const j9Hdr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.22), blackPlasticMat);
-    j9Hdr.position.set(1.13, 0.08, -0.42);
-    const j11Hdr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.22), blackPlasticMat);
-    j11Hdr.position.set(1.13, 0.08, 0.44);
-    coreHubPcbLayer.add(j10Block, jp1Base, j9Hdr, j11Hdr);
-
-    for (let i = 0; i < 4; i++) {
-      const h = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.095, 0.06), blackPlasticMat);
-      h.position.set(-0.58 + i * 0.39, 0.07, 0.74);
-      coreHubPcbLayer.add(h);
-
-      const rh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.095, 0.18), blackPlasticMat);
-      rh.position.set(0.68, 0.07, -0.48 + i * 0.28);
-      coreHubPcbLayer.add(rh);
-    }
-
-    for (let r = 0; r < 14; r++) {
-      const rx = -0.62 + (r % 7) * 0.24;
-      const rz = r < 7 ? -0.62 : 0.6;
-      const res = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.11, 8), resistorMat);
-      res.position.set(rx, 0.08, rz);
-      coreHubPcbLayer.add(res);
-    }
-    for (let c = 0; c < 6; c++) {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.025), yellowCapMat);
-      cap.position.set(-0.54 + c * 0.28, 0.06, -0.02);
-      coreHubPcbLayer.add(cap);
-    }
-    const sw1Body = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.11), aluminumMat);
-    sw1Body.position.set(0.04, 0.055, -0.66);
-    const sw1Btn = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.05, 10), blackPlasticMat);
-    sw1Btn.position.set(0.04, 0.09, -0.66);
-    const bz1 = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.14, 18), blackPlasticMat);
-    bz1.position.set(0.54, 0.095, -0.58);
-    coreHubPcbLayer.add(sw1Body, sw1Btn, bz1);
-
-    const ledAlmMat = new THREE.MeshStandardMaterial({
-      color: 0xff6258,
-      emissive: 0xff4c42,
-      emissiveIntensity: 0.1,
-      roughness: 0.2,
-    });
-    const ledStsMat = new THREE.MeshStandardMaterial({
-      color: 0x57e394,
-      emissive: 0x4be08a,
-      emissiveIntensity: 1.0,
-      roughness: 0.2,
-    });
-    const ledFdrMat = new THREE.MeshStandardMaterial({
-      color: 0x59b8ff,
-      emissive: 0x4baeff,
-      emissiveIntensity: 0.1,
-      roughness: 0.2,
-    });
+    const ledAlmMat = new THREE.MeshStandardMaterial({ color: 0xff5e52, emissive: 0xff3b30, emissiveIntensity: 0.1 });
+    const ledStsMat = new THREE.MeshStandardMaterial({ color: 0x2ecc71, emissive: 0x27ae60, emissiveIntensity: 1.0 });
+    const ledFdrMat = new THREE.MeshStandardMaterial({ color: 0x4baeff, emissive: 0x2f9eff, emissiveIntensity: 0.1 });
     for (const [lx, mat] of [
       [0.38, ledAlmMat],
       [0.52, ledStsMat],
       [0.86, ledFdrMat],
     ] as Array<[number, any]>) {
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), mat);
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), mat);
       led.position.set(lx, 0.11, -0.72);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.06, 10), mat);
-      stem.position.set(lx, 0.065, -0.72);
-      coreHubPcbLayer.add(led, stem);
+      coreHubPcbLayer.add(led);
     }
 
-    // --- STRATUM 3: Smoked Polycarbonate IP65 Lid + Live 16x2 LCD + 4 Stainless Bolts ---
+    // --- STRATUM 3: Clear Lid + Big HD 1024x384 Digital Screen ---
     const lidLcdLayer = new THREE.Group();
     hubGroup.add(lidLcdLayer);
 
-    const lidGlass = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.82, 0.075, 2.08, 0.15, 0.015), smokedGlassMat);
+    const lidGlass = new THREE.Mesh(createRoundedBoxGeo(THREE, 2.82, 0.075, 2.08, 0.15, 0.015), clearAcrylicMat);
     const lidFrame = new THREE.Mesh(
-      new THREE.TorusGeometry(1.38, 0.018, 8, 4),
-      new THREE.MeshStandardMaterial({ color: 0x8cc2ba, emissive: 0x285953, emissiveIntensity: 0.45 })
+      new THREE.TorusGeometry(1.38, 0.022, 8, 4),
+      tealAccentMat
     );
     lidFrame.rotation.x = Math.PI / 2;
     lidFrame.rotation.z = Math.PI / 4;
     lidFrame.scale.set(1.42, 1.04, 1);
     lidLcdLayer.add(lidGlass, lidFrame);
 
-    for (const [bx, bz] of [
-      [-1.24, -0.88],
-      [1.24, -0.88],
-      [-1.24, 0.88],
-      [1.24, 0.88],
-    ]) {
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.04, 10), aluminumMat);
-      bolt.position.set(bx, 0.04, bz);
-      lidLcdLayer.add(bolt);
-    }
-
     const lcdCanvas = document.createElement("canvas");
-    lcdCanvas.width = 512;
-    lcdCanvas.height = 192;
+    lcdCanvas.width = 1024;
+    lcdCanvas.height = 384;
     const lcdCtx = lcdCanvas.getContext("2d")!;
     const lcdTex = new THREE.CanvasTexture(lcdCanvas);
     lcdTex.encoding = THREE.sRGBEncoding;
 
-    const lcdBezel = new THREE.Mesh(createRoundedBoxGeo(THREE, 1.52, 0.075, 0.64, 0.05, 0.012), blackPlasticMat);
+    const lcdBezel = new THREE.Mesh(createRoundedBoxGeo(THREE, 1.66, 0.08, 0.72, 0.06, 0.014), darkMetalMat);
     lcdBezel.position.set(0, 0.04, 0.05);
     const lcdScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.34, 0.48),
+      new THREE.PlaneGeometry(1.5, 0.56),
       new THREE.MeshBasicMaterial({ map: lcdTex })
     );
     lcdScreen.rotation.x = -Math.PI / 2;
-    lcdScreen.position.set(0, 0.082, 0.05);
+    lcdScreen.position.set(0, 0.085, 0.05);
     lidLcdLayer.add(lcdBezel, lcdScreen);
     tagInteractive(lidLcdLayer, "u6_rtc_lcd");
 
     // =========================================================================
-    // 3. 4 BIOFLOC KOLAM TERPAL BUNDAR + WIRE-MESH CAGES + PONDSENSOR + 9 LELE
+    // 3. 4 BRIGHT ROYAL-BLUE KOLAM TERPAL BUNDAR + SIGNS + MOSS + 9 LELE
     // =========================================================================
     const pondGroup = new THREE.Group();
     rootGroup.add(pondGroup);
 
     const pondPositions = [
-      new THREE.Vector3(-2.95, -0.45, 2.15),
-      new THREE.Vector3(-1.05, -0.45, 3.05),
-      new THREE.Vector3(1.05, -0.45, 3.05),
-      new THREE.Vector3(2.95, -0.45, 2.15),
+      new THREE.Vector3(-2.95, -0.44, 2.15),
+      new THREE.Vector3(-1.05, -0.44, 3.05),
+      new THREE.Vector3(1.05, -0.44, 3.05),
+      new THREE.Vector3(2.95, -0.44, 2.15),
     ];
 
-    const cableMat = new THREE.MeshStandardMaterial({
-      color: 0x1e3c38,
-      metalness: 0.45,
-      roughness: 0.48,
-    });
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0x26756b, roughness: 0.4 });
     const pondCurves: any[] = [];
     const cablesGroup = new THREE.Group();
     pondGroup.add(cablesGroup);
@@ -2334,22 +2132,18 @@ export function ThreeUICoreHub3DStage({
       ip67Lid: any;
       pondPcbGroup: any;
       qTdsGlowMat: any;
+      splashRing: any;
+      splashMat: any;
+      mossGroup: any;
       idx: number;
     }> = [];
 
     const catfishMats = {
-      skin: new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.34,
-        metalness: 0.08,
-      }),
-      fin: new THREE.MeshStandardMaterial({
-        color: 0x263533,
-        roughness: 0.45,
-        side: THREE.DoubleSide,
-      }),
-      barbel: new THREE.MeshStandardMaterial({ color: 0x394b48, roughness: 0.5 }),
-      eye: new THREE.MeshBasicMaterial({ color: 0xe6e0c8 }),
+      skin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.06 }),
+      fin: new THREE.MeshStandardMaterial({ color: 0x2c424d, roughness: 0.42, side: THREE.DoubleSide }),
+      barbel: new THREE.MeshStandardMaterial({ color: 0x3b535e, roughness: 0.48 }),
+      eye: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      pupil: new THREE.MeshBasicMaterial({ color: 0x111518 }),
     };
 
     const catfishRigs: CatfishRig[] = [];
@@ -2364,51 +2158,60 @@ export function ThreeUICoreHub3DStage({
         new THREE.Vector3(end.x, end.y + 0.56, end.z - 0.2),
       ]);
       pondCurves.push(curve);
-      const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.024, 8, false), cableMat);
+      const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.026, 8, false), cableMat);
       cablesGroup.add(cableMesh);
 
       const basinGrp = new THREE.Group();
       basinGrp.position.copy(end);
       pondGroup.add(basinGrp);
 
-      // Kolam Terpal Bundar Shell (Base Plinth + Translucent Wall + Galvanized Wiremesh Frame + PVC Top Ring)
+      // Vibrant Royal-Blue Kolam Terpal Bundar (rear/side blue tarpaulin + clear front viewing window!)
       const basinShellGrp = new THREE.Group();
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.88, 0.14, 32), enclosureDarkMat);
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.9, 0.14, 32), darkMetalMat);
       plinth.position.y = -0.28;
       plinth.receiveShadow = true;
-      const wall = new THREE.Mesh(new THREE.CylinderGeometry(0.79, 0.81, 0.46, 32, 1, true), smokedGlassMat);
-      wall.position.y = 0.02;
-      const wireCage = new THREE.Mesh(new THREE.CylinderGeometry(0.825, 0.835, 0.44, 20, 4, true), wiremeshMat);
-      wireCage.position.y = 0.02;
-      const topRim = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.03, 10, 40), pvcPipeMat);
+
+      // Rear & sides vibrant blue tarpaulin wall (leaving clear front cutaway arc to see fish!)
+      const blueWall = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.81, 0.82, 0.48, 32, 1, true, Math.PI * 0.42, Math.PI * 1.16),
+        blueTarpaulinMat
+      );
+      blueWall.position.y = 0.02;
+      blueWall.castShadow = true;
+      const frontGlass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.8, 0.81, 0.46, 24, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
+        clearAcrylicMat
+      );
+      frontGlass.position.y = 0.02;
+
+      const topRim = new THREE.Mesh(new THREE.TorusGeometry(0.81, 0.036, 10, 40), pvcPipeMat);
       topRim.rotation.x = Math.PI / 2;
-      topRim.position.y = 0.25;
-      // 8 PVC T-joint couplers around top ring
-      for (let t = 0; t < 8; t++) {
-        const ang = (t / 8) * Math.PI * 2;
-        const coupler = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.08, 8), aluminumMat);
-        coupler.rotation.z = Math.PI / 2;
-        coupler.rotation.y = -ang;
-        coupler.position.set(Math.cos(ang) * 0.8, 0.25, Math.sin(ang) * 0.8);
-        basinShellGrp.add(coupler);
-      }
+      topRim.position.y = 0.26;
+
       const floorPlate = new THREE.Mesh(
-        new THREE.CircleGeometry(0.78, 32),
-        new THREE.MeshStandardMaterial({ color: 0x0d2120, roughness: 0.82 })
+        new THREE.CircleGeometry(0.79, 32),
+        new THREE.MeshStandardMaterial({ color: 0x165e8a, roughness: 0.7 })
       );
       floorPlate.rotation.x = -Math.PI / 2;
       floorPlate.position.y = -0.2;
-      // Central bottom drain strainer
-      const drainRing = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.03, 12), pvcPipeMat);
-      drainRing.position.set(0, -0.19, 0);
-      // External overflow standpipe
-      const overflowPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.52, 10), pvcPipeMat);
-      overflowPipe.position.set(0.86, 0.01, -0.18);
-      basinShellGrp.add(plinth, wall, wireCage, topRim, floorPlate, drainRing, overflowPipe);
+
+      // Cute Numbered Wooden Signboard ("KOLAM 1" .. "KOLAM 4")
+      const signTex = createPondSignTexture(THREE, `KOLAM ${i + 1}`);
+      signTextures.push(signTex);
+      const signStake = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8), woodPostMat);
+      signStake.position.set(0.68, -0.08, 0.56);
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.18, 0.03),
+        new THREE.MeshBasicMaterial({ map: signTex })
+      );
+      signBoard.position.set(0.68, 0.16, 0.56);
+      signBoard.rotation.y = -0.35;
+
+      basinShellGrp.add(plinth, blueWall, frontGlass, topRim, floorPlate, signStake, signBoard);
       basinGrp.add(basinShellGrp);
       tagInteractive(basinShellGrp, "tarpaulin_ponds");
 
-      // Animated Translucent Water Surface Disc
+      // Crystal Sparkling Aqua Water Surface Shader
       const waterUniforms = {
         uTime: { value: 0 },
         uFault: { value: 0 },
@@ -2433,85 +2236,107 @@ export function ThreeUICoreHub3DStage({
           void main() {
             vec2 p = (vUv - 0.5) * 2.0;
             float r = length(p);
-            float wave = sin(r * 16.0 - uTime * 3.0) * 0.5 + 0.5;
-            float caustic = sin(p.x * 10.0 + uTime * 1.4) * cos(p.y * 10.0 - uTime * 1.2) * 0.5 + 0.5;
-            vec3 healthy = mix(vec3(0.08, 0.30, 0.28), vec3(0.38, 0.72, 0.67), wave * 0.4 + caustic * 0.6);
-            vec3 lowDo = mix(vec3(0.24, 0.24, 0.10), vec3(0.76, 0.62, 0.26), wave * 0.5 + caustic * 0.5);
-            vec3 fault = mix(vec3(0.38, 0.14, 0.12), vec3(0.95, 0.50, 0.45), wave * 0.5 + caustic * 0.5);
+            float wave = sin(r * 16.0 - uTime * 3.2) * 0.5 + 0.5;
+            float caustic = sin(p.x * 11.0 + uTime * 1.6) * cos(p.y * 11.0 - uTime * 1.4) * 0.5 + 0.5;
+            vec3 healthy = mix(vec3(0.10, 0.62, 0.82), vec3(0.54, 0.92, 0.98), wave * 0.35 + caustic * 0.65);
+            vec3 lowDo = mix(vec3(0.48, 0.44, 0.14), vec3(0.92, 0.78, 0.32), wave * 0.5 + caustic * 0.5);
+            vec3 fault = mix(vec3(0.32, 0.52, 0.18), vec3(0.65, 0.82, 0.28), wave * 0.5 + caustic * 0.5);
             vec3 col = mix(healthy, lowDo, uLowDo);
             col = mix(col, fault, uFault);
-            float alpha = (1.0 - smoothstep(0.94, 1.0, r)) * 0.42;
+            float alpha = (1.0 - smoothstep(0.94, 1.0, r)) * 0.48;
             gl_FragColor = vec4(col, alpha);
           }
         `,
       });
-      const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.77, 32), waterMat);
+      const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.78, 32), waterMat);
       waterDisc.rotation.x = -Math.PI / 2;
-      waterDisc.position.y = 0.16;
+      waterDisc.position.y = 0.17;
       basinGrp.add(waterDisc);
 
-      // Slotted Perforated PVC Stilling-Well Pipe + 5 Probes + Stainless U-Clamp
+      // Expanding Water Splash Ring when feeding
+      const splashMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+      });
+      const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.22, 24), splashMat);
+      splashRing.rotation.x = -Math.PI / 2;
+      splashRing.position.set(0, 0.185, 0.12);
+      basinGrp.add(splashRing);
+
+      // Slotted White PVC Protection Pipe + 5 Bright Color-Coded Sensors + Moss Blob (Pond 2)
       const swGroup = new THREE.Group();
       swGroup.position.set(0, 0.12, -0.26);
 
       const pipeAndProbesGrp = new THREE.Group();
       const pvcPipe = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.115, 0.115, 0.66, 16, 1, true, 0, Math.PI * 1.35),
+        new THREE.CylinderGeometry(0.12, 0.12, 0.66, 18, 1, true, 0, Math.PI * 1.35),
         pvcPipeMat
       );
       pvcPipe.rotation.y = Math.PI * 0.8;
-      const pvcCollar = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.015, 8, 20), aluminumMat);
+      const pvcCollar = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.016, 8, 20), aluminumMat);
       pvcCollar.rotation.x = Math.PI / 2;
       pvcCollar.position.y = 0.32;
-      // Stainless clamp bracket linking pipe to pond rim
-      const clampArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.55), aluminumMat);
-      clampArm.position.set(0, 0.14, -0.28);
-      pipeAndProbesGrp.add(pvcPipe, pvcCollar, clampArm);
+      pipeAndProbesGrp.add(pvcPipe, pvcCollar);
 
-      // 5 Color-Coded Submerged Sensor Probes Inside Stilling-Well
       const phProbe = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.018, 0.018, 0.42, 8),
-        new THREE.MeshStandardMaterial({ color: 0x3b8ce0, roughness: 0.25 })
+        new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8),
+        new THREE.MeshStandardMaterial({ color: 0x2f80ed, roughness: 0.25 })
       );
       phProbe.position.set(-0.045, -0.06, 0.02);
 
       const tdsProbeMat = new THREE.MeshStandardMaterial({
-        color: 0x8cc2ba,
-        emissive: 0x4be3d6,
+        color: 0x56ccf2,
+        emissive: 0x2f80ed,
         emissiveIntensity: 0.25,
-        metalness: 0.65,
+        metalness: 0.5,
         roughness: 0.2,
       });
-      const tdsProbe = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.38, 8), tdsProbeMat);
+      const tdsProbe = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.38, 8), tdsProbeMat);
       tdsProbe.position.set(0.045, -0.08, 0.02);
 
       const turbProbeMat = new THREE.MeshStandardMaterial({
-        color: 0xd94848,
-        emissive: 0x7fd3a0,
+        color: 0xeb5757,
+        emissive: 0x6fcf97,
         emissiveIntensity: 0.35,
         roughness: 0.3,
       });
-      const turbProbe = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.14, 0.032), turbProbeMat);
+      const turbProbe = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.15, 0.036), turbProbeMat);
       turbProbe.position.set(0, -0.14, 0.045);
 
-      const ds18Probe = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.44, 8), aluminumMat);
+      const ds18Probe = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 8), aluminumMat);
       ds18Probe.position.set(-0.01, -0.08, -0.045);
 
       const floatBobber = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.028, 0.028, 0.07, 10),
-        new THREE.MeshStandardMaterial({ color: 0xf2c46b, roughness: 0.35 })
+        new THREE.CylinderGeometry(0.032, 0.032, 0.075, 10),
+        yellowCapMat
       );
       floatBobber.position.set(0.04, 0.03, -0.04);
 
-      pipeAndProbesGrp.add(phProbe, tdsProbe, turbProbe, ds18Probe, floatBobber);
+      // Visible 3D Green Moss Clumps on Pond 2 sensor when "Sensor Kotor" active!
+      const mossGroup = new THREE.Group();
+      const mossMat = new THREE.MeshStandardMaterial({ color: 0x4f9d28, roughness: 0.92 });
+      for (const [mx, my, mz, mr] of [
+        [0, -0.12, 0.06, 0.075],
+        [-0.05, -0.06, 0.05, 0.055],
+        [0.06, -0.16, 0.04, 0.06],
+      ]) {
+        const blob = new THREE.Mesh(new THREE.SphereGeometry(mr, 8, 8), mossMat);
+        blob.position.set(mx, my, mz);
+        mossGroup.add(blob);
+      }
+      mossGroup.visible = false;
+
+      pipeAndProbesGrp.add(phProbe, tdsProbe, turbProbe, ds18Probe, floatBobber, mossGroup);
       swGroup.add(pipeAndProbesGrp);
       tagInteractive(pipeAndProbesGrp, "stilling_well_lele");
 
-      // BOX IP67 + PondSensor PCB atop Stilling-Well
+      // Bright Cream IP67 Junction Box atop Pipe
       const ip67BoxGrp = new THREE.Group();
       const ip67Base = new THREE.Mesh(
         createRoundedBoxGeo(THREE, 0.56, 0.16, 0.44, 0.04, 0.012),
-        enclosureMat
+        creamBoxMat
       );
       ip67Base.position.set(0, 0.42, 0);
       ip67Base.castShadow = true;
@@ -2521,49 +2346,25 @@ export function ThreeUICoreHub3DStage({
       pondPcbGroup.position.set(0, 0.49, 0);
       const psBoard = new THREE.Mesh(
         new THREE.BoxGeometry(0.46, 0.024, 0.345),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, map: pondPcbTex, roughness: 0.5 })
+        new THREE.MeshStandardMaterial({ color: 0xffffff, map: pondPcbTex, roughness: 0.45 })
       );
       pondPcbGroup.add(psBoard);
 
-      const j1Trunk = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.06, 0.22), blackPlasticMat);
-      j1Trunk.position.set(0.19, 0.04, 0);
-      const j5Term = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.075, 0.055), blueTermMat);
-      j5Term.position.set(-0.06, 0.045, 0.13);
-      const j6Term = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.075, 0.055), blueTermMat);
-      j6Term.position.set(0.08, 0.045, 0.13);
-      const c5Elco = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.085, 10), blackPlasticMat);
-      c5Elco.position.set(0.12, 0.05, -0.1);
-      pondPcbGroup.add(j1Trunk, j5Term, j6Term, c5Elco);
-
-      for (let fl = 0; fl < 4; fl++) {
-        const flRes = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.075, 8), resistorMat);
-        flRes.rotation.z = Math.PI / 2;
-        flRes.position.set(-0.05, 0.03, -0.11 + fl * 0.055);
-        const flCap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.045, 0.016), yellowCapMat);
-        flCap.position.set(0.03, 0.035, -0.11 + fl * 0.055);
-        pondPcbGroup.add(flRes, flCap);
-      }
-
       const qTdsGroup = new THREE.Group();
       const qTdsGlowMat = new THREE.MeshStandardMaterial({
-        color: 0x4be3d6,
-        emissive: 0x4be3d6,
+        color: 0x56ccf2,
+        emissive: 0x2f80ed,
         emissiveIntensity: 0.2,
-        roughness: 0.2,
       });
-      const qTds = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.065, 8), blackPlasticMat);
-      qTds.position.set(0.05, 0.045, 0.05);
-      const qDrv = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.065, 8), blackPlasticMat);
-      qDrv.position.set(-0.02, 0.045, 0.05);
-      const qPulseRing = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.008, 8, 16), qTdsGlowMat);
+      const qPulseRing = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 8, 18), qTdsGlowMat);
       qPulseRing.rotation.x = Math.PI / 2;
       qPulseRing.position.set(0.05, 0.03, 0.05);
-      qTdsGroup.add(qTds, qDrv, qPulseRing);
+      qTdsGroup.add(qPulseRing);
       pondPcbGroup.add(qTdsGroup);
 
       const ip67Lid = new THREE.Mesh(
         createRoundedBoxGeo(THREE, 0.58, 0.045, 0.46, 0.04, 0.01),
-        smokedGlassMat
+        clearAcrylicMat
       );
       ip67Lid.position.set(0, 0.56, 0);
       ip67BoxGrp.add(pondPcbGroup, ip67Lid);
@@ -2573,20 +2374,19 @@ export function ThreeUICoreHub3DStage({
 
       basinGrp.add(swGroup);
 
-      // Aerator Diffuser Ring + Porous Blue Air Stone inside Pond
+      // Aerator Diffuser Ring + Blue Porous Air Stone inside Pond
       const aeratorGrp = new THREE.Group();
       const diffuserMat = new THREE.MeshStandardMaterial({
-        color: 0x8cc2ba,
-        emissive: 0x33706a,
-        emissiveIntensity: 0.65,
-        roughness: 0.25,
+        color: 0x56ccf2,
+        emissive: 0x2f80ed,
+        emissiveIntensity: 0.6,
       });
-      const diffuser = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.022, 8, 24), diffuserMat);
+      const diffuser = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.024, 8, 24), diffuserMat);
       diffuser.rotation.x = Math.PI / 2;
       diffuser.position.set(0, -0.17, 0.16);
       const airStone = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.055, 0.055, 0.09, 12),
-        new THREE.MeshStandardMaterial({ color: 0x4ca6d8, roughness: 0.72 })
+        new THREE.CylinderGeometry(0.06, 0.06, 0.1, 12),
+        new THREE.MeshStandardMaterial({ color: 0x2d9cdb, roughness: 0.65 })
       );
       airStone.rotation.z = Math.PI / 2;
       airStone.position.set(0, -0.15, 0.16);
@@ -2594,13 +2394,13 @@ export function ThreeUICoreHub3DStage({
       basinGrp.add(aeratorGrp);
       tagInteractive(aeratorGrp, "aerator_diffuser");
 
-      // Real Articulated 3D Swimming Ikan Lele
+      // Plump Articulated 3D Ikan Lele (scaled up for joyful readability!)
       const fishCount = i === 1 ? 3 : 2;
       for (let f = 0; f < fishCount; f++) {
         const rig = createOrganicCatfish(
           THREE,
           catfishMats,
-          0.27 + (f % 2) * 0.04,
+          0.32 + (f % 2) * 0.04,
           i * 3 + f,
           i,
           f
@@ -2620,87 +2420,82 @@ export function ThreeUICoreHub3DStage({
         ip67Lid,
         pondPcbGroup,
         qTdsGlowMat,
+        splashRing,
+        splashMat,
+        mossGroup,
         idx: i,
       });
     }
     tagInteractive(cablesGroup, "waterproof_cables");
 
-    // 48 Instanced Telemetry Data Packets on GX16-8 Cables
+    // 48 Instanced Data Packets
     const packetCount = 48;
     const packetInst = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.032, 8, 6),
-      new THREE.MeshBasicMaterial({ color: 0xa9f2e8 }),
+      new THREE.SphereGeometry(0.036, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffe066 }),
       packetCount
     );
     pondGroup.add(packetInst);
 
-    // 96 Instanced 3D Rising Oxygen Micro-Bubbles across 4 Ponds
-    const bubbleCount = 96;
-    const bubbleMat = new THREE.MeshBasicMaterial({
-      color: 0xdffcf7,
-      transparent: true,
-      opacity: 0.78,
-    });
+    // 112 Instanced Sparkling White Oxygen Bubbles
+    const bubbleCount = 112;
     const bubbleInst = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.022, 6, 6),
-      bubbleMat,
+      new THREE.SphereGeometry(0.026, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 }),
       bubbleCount
     );
     pondGroup.add(bubbleInst);
 
-    // 40 Instanced 3D Feed Pellets for Smart Feeder Simulation
-    const pelletCount = 40;
+    // 48 Instanced Golden Feed Pellets
+    const pelletCount = 48;
     const pelletInst = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.022, 6, 6),
-      new THREE.MeshStandardMaterial({ color: 0xb67b3c, roughness: 0.75 }),
+      new THREE.SphereGeometry(0.028, 6, 6),
+      new THREE.MeshStandardMaterial({ color: 0xc97b32, roughness: 0.65 }),
       pelletCount
     );
     pelletInst.visible = false;
     pondGroup.add(pelletInst);
 
     // =========================================================================
-    // 4. ALWAYS-VISIBLE SMART FEEDER GANTRY & SILO + WHATSAPP SIGNAL TRANSMITTER
+    // 4. ALWAYS-VISIBLE SMART FEEDER GANTRY & SILO + BRIGHT 3D WHATSAPP CARD
     // =========================================================================
     const gantryGroup = new THREE.Group();
     rootGroup.add(gantryGroup);
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x627c78, metalness: 0.75, roughness: 0.35 });
-    const railTop = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.065, 0.09), railMat);
-    railTop.position.set(0, 1.52, 2.55);
-    const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.38, 12), railMat);
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xdbe6e4, metalness: 0.6, roughness: 0.3 });
+    const railTop = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.075, 0.095), railMat);
+    railTop.position.set(0, 1.54, 2.55);
+    const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 12), railMat);
     postL.position.set(-3.4, 0.34, 2.55);
-    const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.38, 12), railMat);
+    const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 12), railMat);
     postR.position.set(3.4, 0.34, 2.55);
 
-    // Detailed Master Feed Silo Hopper on Right Side (with Sight-Glass Pellet Window & Legs)
-    const siloTank = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.78, 18), enclosureMat);
-    siloTank.position.set(3.42, 0.76, 2.1);
+    const siloTank = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.28, 0.82, 18), tealAccentMat);
+    siloTank.position.set(3.42, 0.78, 2.1);
     siloTank.castShadow = true;
-    const siloLid = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.35, 0.06, 18), aluminumMat);
-    siloLid.position.set(3.42, 1.17, 2.1);
+    const siloLid = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.37, 0.07, 18), yellowCapMat);
+    siloLid.position.set(3.42, 1.2, 2.1);
     const siloWindow = new THREE.Mesh(
-      new THREE.BoxGeometry(0.11, 0.42, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0xb67b3c, roughness: 0.6 })
+      new THREE.BoxGeometry(0.13, 0.44, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xc97b32, roughness: 0.55 })
     );
-    siloWindow.position.set(3.42, 0.76, 2.43);
-    const siloCone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.28, 18), brassMat);
+    siloWindow.position.set(3.42, 0.78, 2.46);
+    const siloCone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.28, 18), brassMat);
     siloCone.rotation.x = Math.PI;
     siloCone.position.set(3.42, 0.23, 2.1);
 
-    // Moving Carriage + Feeder Hopper
     const feederCarriage = new THREE.Group();
-    feederCarriage.position.set(2.55, 1.42, 2.55);
-    const carBody = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.38, 0.16, 0.28, 0.025, 0.008), enclosureDarkMat);
-    const carHopper = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.28, 14), brassMat);
+    feederCarriage.position.set(2.55, 1.44, 2.55);
+    const carBody = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.4, 0.17, 0.3, 0.03, 0.01), yellowCapMat);
+    const carHopper = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.28, 14), tealAccentMat);
     carHopper.rotation.x = Math.PI;
-    carHopper.position.y = -0.21;
+    carHopper.position.y = -0.22;
     feederCarriage.add(carBody, carHopper);
-
     gantryGroup.add(railTop, postL, postR, siloTank, siloLid, siloWindow, siloCone, feederCarriage);
     tagInteractive(gantryGroup, "silo_feeder_gantry");
 
-    // Clear 3D Wi-Fi Signal Arcs + Floating WhatsApp Notification Card above CoreHub
+    // Bright Floating 3D WhatsApp Notification Billboard
     const cloudGroup = new THREE.Group();
-    cloudGroup.position.set(-0.35, 2.18, -0.92);
+    cloudGroup.position.set(-0.35, 2.68, -0.78);
     rootGroup.add(cloudGroup);
 
     const waCardCanvas = document.createElement("canvas");
@@ -2710,59 +2505,49 @@ export function ThreeUICoreHub3DStage({
     const waCardTex = new THREE.CanvasTexture(waCardCanvas);
     waCardTex.encoding = THREE.sRGBEncoding;
 
-    const waCardFrame = new THREE.Mesh(createRoundedBoxGeo(THREE, 1.72, 0.62, 0.07, 0.08, 0.012), enclosureDarkMat);
+    const waCardFrame = new THREE.Mesh(createRoundedBoxGeo(THREE, 1.82, 0.66, 0.08, 0.1, 0.014), creamBoxMat);
     const waCardScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.52),
+      new THREE.PlaneGeometry(1.7, 0.56),
       new THREE.MeshBasicMaterial({ map: waCardTex })
     );
-    waCardScreen.position.z = 0.04;
+    waCardScreen.position.z = 0.044;
     const waCardBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.52),
+      new THREE.PlaneGeometry(1.7, 0.56),
       new THREE.MeshBasicMaterial({ map: waCardTex })
     );
     waCardBack.rotation.y = Math.PI;
-    waCardBack.position.z = -0.04;
+    waCardBack.position.z = -0.044;
     cloudGroup.add(waCardFrame, waCardScreen, waCardBack);
 
     const signalArcs: any[] = [];
     for (let r = 0; r < 3; r++) {
-      const arcMat = new THREE.MeshBasicMaterial({
-        color: r === 0 ? 0x25d366 : 0x8cc2ba,
-        transparent: true,
-        opacity: 0.72 - r * 0.16,
-      });
       const arc = new THREE.Mesh(
-        new THREE.TorusGeometry(0.26 + r * 0.15, 0.016, 8, 28, Math.PI * 0.75),
-        arcMat
+        new THREE.TorusGeometry(0.24 + r * 0.14, 0.018, 8, 28, Math.PI * 0.75),
+        new THREE.MeshBasicMaterial({
+          color: r === 0 ? 0x25d366 : 0xffffff,
+          transparent: true,
+          opacity: 0.85 - r * 0.18,
+        })
       );
       arc.rotation.z = Math.PI * 0.125;
       arc.position.y = -0.58;
       cloudGroup.add(arc);
       signalArcs.push(arc);
     }
-    const uplinkBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.065, 1.25, 12, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: 0x8cc2ba,
-        transparent: true,
-        opacity: 0.18,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    uplinkBeam.position.y = -0.98;
-    cloudGroup.add(uplinkBeam);
     tagInteractive(cloudGroup, "whatsapp_cloud_signal");
 
     // =========================================================================
-    // 5. AUTHENTIC ROBLOX R15-STYLE PETAMBAK AVATAR ON THE TAMBAK DECK
+    // 5. CUSTOM-FACED ROBLOX R15 PETAMBAK AVATAR
     // =========================================================================
-    const petambak = createRobloxPetambakAvatar(THREE, maxAniso);
-    petambak.root.position.set(petambak.x, -0.81, petambak.z);
+    const petambak = createRobloxPetambakAvatar(THREE, maxAniso, () => {
+      renderOnceRef.current?.();
+    });
+    petambak.root.position.set(petambak.x, -0.8, petambak.z);
+    petambak.root.rotation.y = petambak.rotY;
     scene.add(petambak.root);
     tagInteractive(petambak.root, "petambak_character");
 
-    // Raycaster & Hover Highlight Helper
+    // Raycaster
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let highlightedId: string | null = null;
@@ -2785,33 +2570,30 @@ export function ThreeUICoreHub3DStage({
         return { hotspotId: null, point: null };
       },
       setHighlight: (hotspotId: string | null) => {
-        if (highlightedId === hotspotId) return;
         highlightedId = hotspotId;
       },
     };
 
-    // Live Canvas Drawers (LCD 16x2, Voltmeter, and Floating WhatsApp Card)
+    // Crisp HD Canvas Drawers
     const drawLcd = (sc: typeof SIMULATION_SCENARIOS.normal, t: number) => {
       const isOutage = sc.id === "power_outage";
-      const isDanger = sc.id === "low_do_fuzzy" || sc.id === "mud_watchdog";
-      lcdCtx.fillStyle = isOutage ? "#2b2009" : isDanger ? "#291212" : "#0b2e26";
-      lcdCtx.fillRect(0, 0, 512, 192);
-      lcdCtx.strokeStyle = isOutage ? "#f2c46b" : isDanger ? "#ff9c92" : "#7fd3a0";
-      lcdCtx.lineWidth = 4;
-      lcdCtx.strokeRect(6, 6, 500, 180);
+      const isDanger = sc.id === "low_do_fuzzy" || (sc.id === "mud_watchdog" && !mossCleanedRef.current);
+      lcdCtx.fillStyle = isOutage ? "#3A2A08" : isDanger ? "#421515" : "#0D4738";
+      lcdCtx.fillRect(0, 0, 1024, 384);
+      lcdCtx.strokeStyle = isOutage ? "#FFD659" : isDanger ? "#FF9C92" : "#7FD3A0";
+      lcdCtx.lineWidth = 10;
+      lcdCtx.strokeRect(12, 12, 1000, 360);
 
-      lcdCtx.fillStyle = "rgba(255,255,255,0.04)";
-      for (let col = 0; col < 16; col++) {
-        lcdCtx.fillRect(18 + col * 30, 26, 26, 58);
-        lcdCtx.fillRect(18 + col * 30, 102, 26, 58);
-      }
-
-      lcdCtx.fillStyle = isOutage ? "#ffe099" : isDanger ? "#ffb4ac" : "#b8ffe0";
-      lcdCtx.font = "bold 36px monospace";
+      lcdCtx.fillStyle = isOutage ? "#FFE89E" : isDanger ? "#FFC2BC" : "#D6FFF0";
+      lcdCtx.font = "bold 76px monospace";
       const blink = Math.floor(t * 2) % 2 === 0 ? ":" : " ";
-      const line1 = sc.lcdLine1.replace(":", blink);
-      lcdCtx.fillText(line1, 22, 68);
-      lcdCtx.fillText(sc.lcdLine2, 22, 144);
+      const line1 = (sc.id === "mud_watchdog" && mossCleanedRef.current ? "SENSOR 2: BERSIH" : sc.lcdLine1).replace(
+        ":",
+        blink
+      );
+      const line2 = sc.id === "mud_watchdog" && mossCleanedRef.current ? "AIR AMAN KEMBALI" : sc.lcdLine2;
+      lcdCtx.fillText(line1, 44, 148);
+      lcdCtx.fillText(line2, 44, 294);
       lcdTex.needsUpdate = true;
     };
 
@@ -2821,48 +2603,49 @@ export function ThreeUICoreHub3DStage({
       voltCtx.strokeStyle = "#3a4b48";
       voltCtx.lineWidth = 3;
       voltCtx.strokeRect(4, 4, 248, 120);
-
-      voltCtx.fillStyle = sc.id === "power_outage" ? "#f2c46b" : "#ff6b60";
+      voltCtx.fillStyle = sc.id === "power_outage" ? "#FFD659" : "#ff6b60";
       voltCtx.font = "bold 36px monospace";
       voltCtx.fillText(`IN ${sc.voltmeterIn}V`, 16, 50);
-
       voltCtx.fillStyle = "#7fd3a0";
       voltCtx.fillText(`5V ${sc.voltmeterOut}`, 16, 104);
       voltTex.needsUpdate = true;
     };
 
     const drawWaCard = (sc: typeof SIMULATION_SCENARIOS.normal) => {
+      const cleaned = sc.id === "mud_watchdog" && mossCleanedRef.current;
       const accent =
-        sc.tone === "waspada" ? "#F2C46B" : sc.tone === "bahaya" ? "#FF9C92" : "#25D366";
-      waCardCtx.fillStyle = "#102422";
+        cleaned
+          ? "#25D366"
+          : sc.tone === "waspada"
+          ? "#F2994A"
+          : sc.tone === "bahaya"
+          ? "#EB5757"
+          : "#25D366";
+      waCardCtx.fillStyle = "#FFFFFF";
       waCardCtx.fillRect(0, 0, 512, 176);
       waCardCtx.fillStyle = accent;
-      waCardCtx.fillRect(0, 0, 14, 176);
-      waCardCtx.strokeStyle = "rgba(140,194,186,0.45)";
-      waCardCtx.lineWidth = 4;
-      waCardCtx.strokeRect(2, 2, 508, 172);
+      waCardCtx.fillRect(0, 0, 18, 176);
 
-      // WhatsApp green circle icon
       waCardCtx.fillStyle = accent;
       waCardCtx.beginPath();
-      waCardCtx.arc(54, 52, 20, 0, Math.PI * 2);
+      waCardCtx.arc(58, 54, 22, 0, Math.PI * 2);
       waCardCtx.fill();
-      waCardCtx.fillStyle = "#0F1A19";
+      waCardCtx.fillStyle = "#FFFFFF";
       waCardCtx.font = "bold 20px sans-serif";
-      waCardCtx.fillText("WA", 38, 59);
+      waCardCtx.fillText("WA", 42, 61);
 
-      waCardCtx.fillStyle = accent;
-      waCardCtx.font = "bold 22px monospace";
-      waCardCtx.fillText(sc.waTitle, 88, 60);
+      waCardCtx.fillStyle = "#14302D";
+      waCardCtx.font = "bold 22px sans-serif";
+      waCardCtx.fillText(cleaned ? "KABAR WA · SENSOR BERSIH" : sc.waTitle, 92, 62);
 
-      waCardCtx.fillStyle = "#F3F1EC";
+      waCardCtx.fillStyle = "#334744";
       waCardCtx.font = "600 22px sans-serif";
-      waCardCtx.fillText(sc.waMessage, 32, 128);
+      waCardCtx.fillText(cleaned ? "Sensor Kolam 2 sudah bersih & normal!" : sc.waMessage, 34, 132);
       waCardTex.needsUpdate = true;
     };
 
     // =========================================================================
-    // 6. REAL-TIME ANIMATION, ROBLOX R15 WALKING & 60 FPS PIN PROJECTION LOOP
+    // 6. REAL-TIME 60 FPS GAME LOOP
     // =========================================================================
     const dummyObj = new THREE.Object3D();
     const tmpVec = new THREE.Vector3();
@@ -2878,11 +2661,12 @@ export function ThreeUICoreHub3DStage({
 
     let smoothHubExplode = 0;
     let smoothPondExplode = 0;
+    let smoothNight = 0;
     let smoothOutage = 0;
     let smoothLowDo = 0;
     let smoothFault = 0;
 
-    const pondObstacles = pondPositions.map((p) => ({ x: p.x, z: p.z, r: 1.05 }));
+    const pondObstacles = pondPositions.map((p) => ({ x: p.x, z: p.z, r: 1.08 }));
 
     const drawFrame = (now: number) => {
       if (disposed) return;
@@ -2896,11 +2680,20 @@ export function ThreeUICoreHub3DStage({
         const preset = CAMERA_PRESETS[presetRef.current];
         const k = isReduced ? 1 : 1 - Math.exp(-6.2 * dt);
 
-        // 1. Update Roblox R15 Petambak Walking & Multi-Joint Animation
+        // Toggle Caping vs Peci headwear
+        petambak.capingHatGroup.visible = hatModeRef.current === "caping";
+        petambak.peciHatGroup.visible = hatModeRef.current === "peci";
+
+        // Drift clouds gently across sky
+        for (const cl of clouds) {
+          cl.grp.position.x = ((cl.baseX + elapsed * cl.speed + 16) % 32) - 16;
+        }
+
+        // 1. Roblox R15 Petambak Movement & Expressive Animation
         const ctrl = petambakControlRef.current;
         let vx = 0;
         let vz = 0;
-        const moveSpeed = 2.05;
+        const moveSpeed = 2.15;
         const camYaw = orbitRef.current.yaw;
         const fwdX = -Math.sin(camYaw);
         const fwdZ = -Math.cos(camYaw);
@@ -2918,7 +2711,7 @@ export function ThreeUICoreHub3DStage({
           const dz = ctrl.targetZ - petambak.z;
           const d = Math.hypot(dx, dz);
           if (d > 0.07) {
-            const stepSpd = Math.min(2.15, d * 2.8);
+            const stepSpd = Math.min(2.25, d * 2.9);
             vx = (dx / d) * stepSpd;
             vz = (dz / d) * stepSpd;
           } else {
@@ -2929,8 +2722,8 @@ export function ThreeUICoreHub3DStage({
         const speedMag = Math.hypot(vx, vz);
         const isWalking = speedMag > 0.02;
         if (isWalking) {
-          let nx = clamp(petambak.x + vx * dt, -3.45, 3.45);
-          let nz = clamp(petambak.z + vz * dt, -0.7, 3.25);
+          let nx = clamp(petambak.x + vx * dt, -3.55, 3.55);
+          let nz = clamp(petambak.z + vz * dt, -0.7, 3.3);
           for (const ob of pondObstacles) {
             const dx = nx - ob.x;
             const dz = nz - ob.z;
@@ -2940,7 +2733,7 @@ export function ThreeUICoreHub3DStage({
               nz = ob.z + (dz / d) * ob.r;
             }
           }
-          if (Math.abs(nx) < 1.55 && nz > -1.35 && nz < 0.72) {
+          if (Math.abs(nx) < 1.65 && nz > -1.45 && nz < 0.72) {
             nz = 0.72;
           }
           petambak.x = nx;
@@ -2953,9 +2746,17 @@ export function ThreeUICoreHub3DStage({
           petambak.walkCycle += dt * 10.5;
         } else {
           petambak.walkCycle = lerp(petambak.walkCycle, 0, Math.min(1, dt * 8));
+          // In closeup mode, smoothly turn Petambak to face camera so face is front & center!
+          if (preset.id === "petambak_closeup") {
+            const faceCamRot = orbitRef.current.yaw;
+            let diff = faceCamRot - petambak.rotY;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            petambak.rotY += diff * Math.min(1, dt * 6);
+          }
         }
 
-        // Authentic R15 articulated limb & knee/elbow pose
+        const isWaving = now < actionAnimRef.current.waveUntil;
         const wSin = isWalking ? Math.sin(petambak.walkCycle) : 0;
         const wCos = isWalking ? Math.cos(petambak.walkCycle) : 0;
         petambak.upperLegL.rotation.x = wSin * 0.52;
@@ -2963,25 +2764,46 @@ export function ThreeUICoreHub3DStage({
         petambak.upperLegR.rotation.x = -wSin * 0.52;
         petambak.lowerLegR.rotation.x = isWalking ? Math.max(0, wCos) * 0.58 : 0;
 
-        // Left arm carries feed bucket with gentle counter-swing
-        petambak.upperArmL.rotation.x = -wSin * 0.32;
+        petambak.upperArmL.rotation.x = -wSin * 0.34;
         petambak.lowerArmL.rotation.x = -0.18 - Math.abs(wSin) * 0.14;
 
-        // Right arm holds pond-monitor phone up slightly to read status
-        petambak.upperArmR.rotation.x = -0.45 + wSin * 0.14;
-        petambak.lowerArmR.rotation.x = -0.52 + Math.sin(elapsed * 2.0) * 0.04;
+        if (isWaving) {
+          petambak.upperArmR.rotation.x = -2.45;
+          petambak.upperArmR.rotation.z = -0.35 + Math.sin(elapsed * 12) * 0.32;
+          petambak.lowerArmR.rotation.x = -0.35;
+        } else {
+          petambak.upperArmR.rotation.z = lerp(petambak.upperArmR.rotation.z, 0, k);
+          petambak.upperArmR.rotation.x = -0.42 + wSin * 0.14;
+          petambak.lowerArmR.rotation.x = -0.48 + Math.sin(elapsed * 2.0) * 0.04;
+        }
 
-        // Subtle torso waist counter-twist & breathing bob
         petambak.upperTorso.rotation.y = isWalking ? -wSin * 0.1 : Math.sin(elapsed * 1.1) * 0.03;
-        petambak.headGroup.rotation.y = isWalking ? wSin * 0.08 : Math.sin(elapsed * 0.85) * 0.18;
-        petambak.headGroup.rotation.x = isWalking ? 0.04 : 0.06 + Math.sin(elapsed * 1.6) * 0.03;
+        petambak.headGroup.rotation.y = isWalking
+          ? wSin * 0.08
+          : preset.id === "petambak_closeup"
+          ? Math.sin(elapsed * 1.3) * 0.07
+          : Math.sin(elapsed * 0.85) * 0.16;
+        petambak.headGroup.rotation.x = isWalking ? 0.04 : 0.02 + Math.sin(elapsed * 1.6) * 0.025;
         petambak.lowerTorso.position.y =
-          0.46 + (isWalking ? Math.abs(wSin) * 0.04 : Math.sin(elapsed * 2.2) * 0.01);
+          0.46 + (isWalking ? Math.abs(wSin) * 0.042 : Math.sin(elapsed * 2.2) * 0.01);
 
-        petambak.root.position.set(petambak.x, -0.81, petambak.z);
+        petambak.root.position.set(petambak.x, -0.8, petambak.z);
         petambak.root.rotation.y = petambak.rotY;
 
-        // Proximity detection to the 6 tambak stations
+        // Keep face fill light gently tracking Petambak so his face is always bright HD!
+        faceFillLight.position.set(petambak.x + 0.5, 0.75, petambak.z + 1.35);
+
+        // Click-to-walk target ring pulse
+        if (now < actionAnimRef.current.walkMarkerUntil) {
+          const rem = (actionAnimRef.current.walkMarkerUntil - now) / 1800;
+          walkTargetRing.position.set(actionAnimRef.current.walkMarkerX, -0.78, actionAnimRef.current.walkMarkerZ);
+          walkTargetRing.scale.setScalar(0.8 + (1 - rem) * 0.8);
+          walkTargetMat.opacity = rem * 0.85;
+        } else {
+          walkTargetMat.opacity = 0;
+        }
+
+        // Proximity detection
         if (elapsed - lastNearCheck > 0.18 || lastNearCheck < 0) {
           lastNearCheck = elapsed;
           let found: CoreHubPhase | null = null;
@@ -2989,8 +2811,8 @@ export function ThreeUICoreHub3DStage({
           for (const sr of stationRings) {
             const d = Math.hypot(petambak.x - sr.x, petambak.z - sr.z);
             const isNear = d < 0.85;
-            sr.mat.color.setHex(isNear ? 0x7fd3a0 : 0x8cc2ba);
-            sr.mat.opacity = isNear ? 0.82 : 0.26;
+            sr.mat.color.setHex(isNear ? 0xffe066 : 0xffffff);
+            sr.mat.opacity = isNear ? 0.9 : 0.35;
             if (d < bestDist) {
               bestDist = d;
               found = sr.phase;
@@ -2999,31 +2821,51 @@ export function ThreeUICoreHub3DStage({
           setNearbyStationPhase((prev) => (prev === found ? prev : found));
         }
 
-        // 2. Smooth Simulation State Blending
+        // 2. Smooth Simulation & Day/Night Sky Blending
         const targetHubExplode = manualExplodeRef.current ? 1.0 : preset.explodeHub;
         const targetPondExplode =
           preset.id === "pondsensor_pcb" || scId === "tds_pulse"
             ? 1.0
             : manualExplodeRef.current
-            ? 0.72
+            ? 0.7
             : preset.explodePondBox;
+        const isNightScenario = scId === "power_outage" || scId === "low_do_fuzzy";
         smoothHubExplode = lerp(smoothHubExplode, targetHubExplode, k);
         smoothPondExplode = lerp(smoothPondExplode, targetPondExplode, k);
+        smoothNight = lerp(smoothNight, isNightScenario ? 1 : 0, k);
         smoothOutage = lerp(smoothOutage, scId === "power_outage" ? 1 : 0, k);
         smoothLowDo = lerp(smoothLowDo, scId === "low_do_fuzzy" ? 1 : 0, k);
-        smoothFault = lerp(smoothFault, scId === "mud_watchdog" ? 1 : 0, k);
+        smoothFault = lerp(smoothFault, scId === "mud_watchdog" && !mossCleanedRef.current ? 1 : 0, k);
 
-        // 3. Camera Smooth Orbit + Follow Petambak when in Arena Mode
+        skyUniforms.uNight.value = smoothNight;
+        keyLight.intensity = lerp(1.9, 0.52, smoothNight);
+        hemiLight.intensity = lerp(0.98, 0.42, smoothNight);
+        lanternLight.intensity = scId === "power_outage" ? 0 : lerp(0.35, 2.2, smoothNight);
+        upsGlowLight.intensity = smoothOutage * (2.2 + 0.5 * Math.sin(elapsed * 6));
+        upsShieldMat.opacity = smoothOutage * (0.45 + 0.25 * Math.sin(elapsed * 7));
+        upsShield.rotation.y = elapsed * 1.4;
+
+        // 3. Camera Smooth Orbit + Follow Petambak
         if (!isReduced && !dragStateRef.current.dragging && preset.id === "corehub_pcb") {
-          orbitRef.current.targetYaw += dt * 0.07;
+          orbitRef.current.targetYaw += dt * 0.06;
         }
         orbitRef.current.yaw = lerp(orbitRef.current.yaw, orbitRef.current.targetYaw, isReduced ? 1 : 0.13);
         orbitRef.current.pitch = lerp(orbitRef.current.pitch, orbitRef.current.targetPitch, isReduced ? 1 : 0.13);
         orbitRef.current.dist = lerp(orbitRef.current.dist, orbitRef.current.targetDist, isReduced ? 1 : 0.12);
 
-        const targetLookX = preset.followPetambak ? lerp(0, petambak.x, 0.36) : preset.lookAt[0];
-        const targetLookY = preset.lookAt[1];
-        const targetLookZ = preset.followPetambak ? lerp(1.0, petambak.z, 0.36) : preset.lookAt[2];
+        const targetLookX =
+          preset.id === "petambak_closeup"
+            ? petambak.x
+            : preset.followPetambak
+            ? lerp(0, petambak.x, 0.35)
+            : preset.lookAt[0];
+        const targetLookY = preset.id === "petambak_closeup" ? 0.18 : preset.lookAt[1];
+        const targetLookZ =
+          preset.id === "petambak_closeup"
+            ? petambak.z
+            : preset.followPetambak
+            ? lerp(1.05, petambak.z, 0.35)
+            : preset.lookAt[2];
         orbitRef.current.lookX = lerp(orbitRef.current.lookX, targetLookX, k);
         orbitRef.current.lookY = lerp(orbitRef.current.lookY, targetLookY, k);
         orbitRef.current.lookZ = lerp(orbitRef.current.lookZ, targetLookZ, k);
@@ -3036,51 +2878,56 @@ export function ThreeUICoreHub3DStage({
         );
         camera.lookAt(orbitRef.current.lookX, orbitRef.current.lookY, orbitRef.current.lookZ);
 
-        // 4. Explode CoreHub IP65 Vertical Strata (only when user opens box or views internals)
+        // 4. Smoothly Lift Saung Roof & Explode CoreHub Strata when opened
+        saungRoof.position.y = 1.62 + smoothHubExplode * 1.45;
+        saungRoof.visible = smoothHubExplode < 0.72;
         baseTray.position.y = 0;
         powerRelayDeck.position.y = 0.08 + 0.42 * smoothHubExplode;
         coreHubPcbLayer.position.y = 0.15 + 0.96 * smoothHubExplode;
         lidLcdLayer.position.y = 0.23 + 1.56 * smoothHubExplode;
 
-        // 5. Realistic Electrical Simulation Effects
-        keyLight.intensity = lerp(1.85, 0.65, smoothOutage);
-        hemiLight.intensity = lerp(0.78, 0.34, smoothOutage);
-        upsGlowLight.intensity = smoothOutage * (1.8 + 0.45 * Math.sin(elapsed * 6));
-        floorUniforms.uTime.value = elapsed;
-        floorUniforms.uOutage.value = smoothOutage;
-
+        // 5. PLN Pole Lamp & Aerator Pump Vibration
         if (scId === "power_outage") {
-          plnCableMat.color.setHex(0x6e2522);
-          plnCableMat.emissive.setHex(0x8a1c17);
-          plnCableMat.emissiveIntensity = 0.25 + 0.25 * Math.sin(elapsed * 7);
-          d1GlowMat.emissiveIntensity = 0.05;
-          d2GlowMat.emissiveIntensity = 1.6 + 0.5 * Math.sin(elapsed * 8);
-          upsFlowMat.emissiveIntensity = 1.5 + 0.45 * Math.sin(elapsed * 6);
+          plnBulbMat.color.setHex(0x4a4a4a);
+          plnBulbMat.emissive.setHex(0x000000);
+          plnBulbMat.emissiveIntensity = 0;
+          plnCableMat.color.setHex(0xc0392b);
+          plnCableMat.emissive.setHex(0xe74c3c);
+          plnCableMat.emissiveIntensity = 0.4 + 0.3 * Math.sin(elapsed * 8);
+          upsFlowMat.emissiveIntensity = 1.6 + 0.5 * Math.sin(elapsed * 6);
         } else {
-          plnCableMat.color.setHex(0x3bd48a);
-          plnCableMat.emissive.setHex(0x267a4b);
-          plnCableMat.emissiveIntensity = 0.85;
-          d1GlowMat.emissiveIntensity = 1.1;
-          d2GlowMat.emissiveIntensity = 0.12;
-          upsFlowMat.emissiveIntensity = 0.18;
+          plnBulbMat.color.setHex(0xffe066);
+          plnBulbMat.emissive.setHex(0xffc933);
+          plnBulbMat.emissiveIntensity = 1.1;
+          plnCableMat.color.setHex(0x2ecc71);
+          plnCableMat.emissive.setHex(0x27ae60);
+          plnCableMat.emissiveIntensity = 0.75;
+          upsFlowMat.emissiveIntensity = 0.15;
         }
 
-        const alarmBlink = scId === "mud_watchdog" || scId === "low_do_fuzzy" || scId === "power_outage";
+        // Vibrate Aerator Air Pump playfully when oxygen boost is running
+        const aeratorBoosting = scId === "low_do_fuzzy";
+        aeratorPumpGrp.position.y = -0.58 + (aeratorBoosting ? Math.sin(elapsed * 42) * 0.025 : 0);
+        aeratorPumpGrp.scale.setScalar(
+          aeratorBoosting ? 1.0 + Math.sin(elapsed * 20) * 0.04 : highlightedId === "aerator_diffuser" ? 1.06 : 1.0
+        );
+
+        const alarmBlink =
+          (scId === "mud_watchdog" && !mossCleanedRef.current) || scId === "low_do_fuzzy" || scId === "power_outage";
         ledAlmMat.emissiveIntensity = alarmBlink ? 0.5 + 1.2 * Math.max(0, Math.sin(elapsed * 9)) : 0.08;
-        ledStsMat.emissiveIntensity = 0.7 + 0.45 * Math.sin(elapsed * 3.5);
+        ledStsMat.emissiveIntensity = 0.8 + 0.4 * Math.sin(elapsed * 3.5);
         ledFdrMat.emissiveIntensity = scId === "feeder_cloud" ? 1.5 + 0.4 * Math.sin(elapsed * 7) : 0.08;
 
         for (let r = 0; r < relayLedMats.length; r++) {
-          const aeratorOn = scId === "low_do_fuzzy" || (scId === "normal" && r % 2 === 0);
-          const pumpOn = scId === "low_do_fuzzy" && r % 2 === 1;
-          const active = aeratorOn || pumpOn;
+          const active = scId === "low_do_fuzzy" || (scId === "normal" && r % 2 === 0);
           relayLedMats[r].color.setHex(active ? 0x7fd3a0 : 0x243633);
-          relayLedMats[r].emissive.setHex(active ? 0x4de094 : 0x0b1614);
-          relayLedMats[r].emissiveIntensity = active ? 1.25 : 0.05;
+          relayLedMats[r].emissive.setHex(active ? 0x2ecc71 : 0x0b1614);
+          relayLedMats[r].emissiveIntensity = active ? 1.35 : 0.05;
         }
 
-        // 6. Ponds, PondSensor IP67 Explode, TDS Pulse Switch, Watchdog & 9 Ikan Lele
-        const tdsPulseWindow = scId === "tds_pulse" ? Math.sin(elapsed * 4.2) > 0.35 : Math.sin(elapsed * 1.4) > 0.82;
+        // 6. Ponds, Moss Blob, Splash Ripples & 9 Expressive Ikan Lele
+        const tdsPulseWindow = scId === "tds_pulse" ? Math.sin(elapsed * 4.5) > 0.3 : Math.sin(elapsed * 1.4) > 0.82;
+        const splashing = scId === "feeder_cloud" || now < actionAnimRef.current.splashUntil;
         for (const p of pondActors) {
           p.waterMat.uniforms.uTime.value = elapsed;
           p.waterMat.uniforms.uFault.value = p.idx === 1 ? smoothFault : 0;
@@ -3090,29 +2937,38 @@ export function ThreeUICoreHub3DStage({
           p.pondPcbGroup.position.y = 0.49 + boxLift * 0.24;
           p.ip67Lid.position.y = 0.56 + boxLift * 0.52;
 
-          p.qTdsGlowMat.emissiveIntensity = tdsPulseWindow ? 1.75 : 0.1;
-          p.tdsProbeMat.emissiveIntensity = tdsPulseWindow ? 1.45 : 0.12;
+          p.qTdsGlowMat.emissiveIntensity = tdsPulseWindow ? 1.85 : 0.1;
+          p.tdsProbeMat.emissiveIntensity = tdsPulseWindow ? 1.55 : 0.12;
 
-          const isFault = p.idx === 1 && smoothFault > 0.35;
-          p.turbProbeMat.emissive.setHex(isFault ? 0xff5e52 : 0x7fd3a0);
-          p.turbProbeMat.emissiveIntensity = isFault ? 1.3 + 0.6 * Math.sin(elapsed * 10) : 0.3;
+          const isMossy = p.idx === 1 && scId === "mud_watchdog" && !mossCleanedRef.current;
+          p.mossGroup.visible = isMossy;
+          p.turbProbeMat.emissive.setHex(isMossy ? 0xff5e52 : 0x6fcf97);
+          p.turbProbeMat.emissiveIntensity = isMossy ? 1.3 + 0.6 * Math.sin(elapsed * 10) : 0.3;
 
-          p.floatBobber.position.y = 0.03 + Math.sin(elapsed * 2.4 + p.idx) * 0.012;
-          p.diffuserMat.emissiveIntensity = scId === "low_do_fuzzy" ? 1.65 : 0.55;
+          p.floatBobber.position.y = 0.03 + Math.sin(elapsed * 2.4 + p.idx) * 0.014;
+          p.diffuserMat.emissiveIntensity = aeratorBoosting ? 1.8 : 0.55;
+
+          if (splashing) {
+            const cyc = ((elapsed * 1.6 + p.idx * 0.27) % 1 + 1) % 1;
+            p.splashRing.scale.setScalar(0.5 + cyc * 2.4);
+            p.splashMat.opacity = (1 - cyc) * 0.72;
+          } else {
+            p.splashMat.opacity = 0;
+          }
         }
 
-        // 9 Articulated 3D Ikan Lele with strict wall & pipe containment
+        // Swimming Ikan Lele with strict wall containment
         const innerPondWallLimit = 0.66;
         const pipeCenterZ = -0.26;
         const pipeSafeR = 0.17;
         for (const fish of catfishRigs) {
           const isFeeding = scId === "feeder_cloud";
           const isSurfacing = scId === "low_do_fuzzy";
-          const swimSpeed = isFeeding ? fish.speed * 1.55 : isSurfacing ? fish.speed * 1.3 : fish.speed;
+          const swimSpeed = isFeeding ? fish.speed * 1.6 : isSurfacing ? fish.speed * 1.35 : fish.speed;
           fish.angle += dt * swimSpeed;
 
-          const orbitCenterZ = 0.09;
-          const orbitR = isFeeding ? 0.19 + (fish.pondIdx % 2) * 0.05 : fish.radius;
+          const orbitCenterZ = 0.1;
+          const orbitR = isFeeding ? 0.18 + (fish.pondIdx % 2) * 0.05 : fish.radius;
           let fx = Math.cos(fish.angle) * orbitR;
           let fz = orbitCenterZ + Math.sin(fish.angle) * orbitR;
 
@@ -3126,17 +2982,17 @@ export function ThreeUICoreHub3DStage({
           }
 
           const targetY = isSurfacing
-            ? 0.06 + Math.sin(elapsed * 3 + fish.phaseOffset) * 0.02
+            ? 0.07 + Math.sin(elapsed * 3.2 + fish.phaseOffset) * 0.02
             : isFeeding
-            ? 0.05 + Math.sin(elapsed * 4.5 + fish.phaseOffset) * 0.018
+            ? 0.06 + Math.sin(elapsed * 5 + fish.phaseOffset) * 0.022
             : fish.baseY + Math.sin(elapsed * 1.5 + fish.phaseOffset) * 0.018;
           let fy = lerp(fish.root.position.y, targetY, Math.min(1, dt * 4));
 
           const rotY = Math.atan2(-Math.sin(fish.angle), Math.cos(fish.angle));
-          const rotX = isSurfacing ? -0.18 : isFeeding ? -0.12 : 0;
-          const swimAmp = isSurfacing ? 1.05 : 0.82;
+          const rotX = isSurfacing ? -0.2 : isFeeding ? -0.14 : 0;
+          const swimAmp = isSurfacing ? 1.05 : 0.84;
           const turnBend = -0.26;
-          const tailPhase = elapsed * (isFeeding ? 11 : isSurfacing ? 9.5 : 6.2) + fish.phaseOffset;
+          const tailPhase = elapsed * (isFeeding ? 11.5 : isSurfacing ? 9.5 : 6.4) + fish.phaseOffset;
 
           const cosY = Math.cos(rotY);
           const sinY = Math.sin(rotY);
@@ -3171,41 +3027,40 @@ export function ThreeUICoreHub3DStage({
               break;
             }
           }
-          fy = clamp(fy, -0.13, 0.09);
+          fy = clamp(fy, -0.12, 0.09);
 
           fish.root.position.set(fx, fy, fz);
           fish.root.rotation.y = rotY;
           fish.root.rotation.x = rotX;
-
           updateCatfishSwim(fish, tailPhase, swimAmp, turnBend);
         }
 
-        // 48 Instanced Telemetry Data Packets along Waterproof Cables
-        const pktSpeed = scId === "low_do_fuzzy" ? 0.68 : scId === "power_outage" ? 0.42 : 0.34;
+        // Data Packets along cables
+        const pktSpeed = aeratorBoosting ? 0.68 : scId === "power_outage" ? 0.42 : 0.34;
         for (let i = 0; i < packetCount; i++) {
           const cIdx = i % 4;
           const offset = Math.floor(i / 4) / (packetCount / 4);
           const u = clamp(((elapsed * pktSpeed + offset) % 1 + 1) % 1, 0.002, 0.998);
           pondCurves[cIdx].getPointAt(u, tmpVec);
           dummyObj.position.copy(tmpVec);
-          dummyObj.scale.setScalar(0.72 + 0.38 * Math.sin(u * Math.PI));
+          dummyObj.scale.setScalar(0.75 + 0.4 * Math.sin(u * Math.PI));
           dummyObj.updateMatrix();
           packetInst.setMatrixAt(i, dummyObj.matrix);
         }
         packetInst.instanceMatrix.needsUpdate = true;
 
-        // 96 Instanced Rising Oxygen Micro-Bubbles
-        const bubbleSpeed = scId === "low_do_fuzzy" ? 1.15 : scId === "power_outage" ? 0.25 : 0.48;
-        const bubbleScale = scId === "low_do_fuzzy" ? 1.35 : scId === "power_outage" ? 0.45 : 0.8;
+        // Rising Sparkling Oxygen Bubbles
+        const bubbleSpeed = aeratorBoosting ? 1.28 : scId === "power_outage" ? 0.28 : 0.52;
+        const bubbleScale = aeratorBoosting ? 1.5 : scId === "power_outage" ? 0.5 : 0.85;
         for (let b = 0; b < bubbleCount; b++) {
           const pIdx = b % 4;
           const pp = pondPositions[pIdx];
           const cyc = ((elapsed * bubbleSpeed + b * 0.137) % 1 + 1) % 1;
           const ang = b * 2.399;
-          const rad = 0.22 + Math.sin(cyc * 6 + b) * 0.035;
+          const rad = 0.22 + Math.sin(cyc * 6 + b) * 0.04;
           dummyObj.position.set(
             pp.x + Math.cos(ang) * rad,
-            pp.y - 0.16 + cyc * 0.34,
+            pp.y - 0.15 + cyc * 0.38,
             pp.z + 0.16 + Math.sin(ang) * rad
           );
           dummyObj.scale.setScalar(bubbleScale * (0.55 + 0.55 * Math.sin(cyc * Math.PI)));
@@ -3214,35 +3069,33 @@ export function ThreeUICoreHub3DStage({
         }
         bubbleInst.instanceMatrix.needsUpdate = true;
 
-        // Always-Visible Smart Feeder Gantry (glides & drops pellets when feeder_cloud active)
+        // Smart Feeder Gantry & Falling Pellets
         const feederActive = scId === "feeder_cloud";
         pelletInst.visible = feederActive;
-        const targetFeederX = feederActive ? Math.sin(elapsed * 0.85) * 2.6 : 2.55;
+        const targetFeederX = feederActive ? Math.sin(elapsed * 0.9) * 2.65 : 2.55;
         feederCarriage.position.x = lerp(feederCarriage.position.x, targetFeederX, k);
         if (feederActive) {
           const gx = feederCarriage.position.x;
           for (let pe = 0; pe < pelletCount; pe++) {
-            const cyc = ((elapsed * 1.1 + pe * 0.091) % 1 + 1) % 1;
-            const spreadX = Math.sin(pe * 12.98) * 0.25 * cyc;
-            const spreadZ = Math.cos(pe * 78.23) * 0.25 * cyc;
-            dummyObj.position.set(gx + spreadX, 1.22 - cyc * 1.48, 2.55 + spreadZ);
-            dummyObj.scale.setScalar(1 - cyc * 0.3);
+            const cyc = ((elapsed * 1.15 + pe * 0.091) % 1 + 1) % 1;
+            const spreadX = Math.sin(pe * 12.98) * 0.28 * cyc;
+            const spreadZ = Math.cos(pe * 78.23) * 0.28 * cyc;
+            dummyObj.position.set(gx + spreadX, 1.24 - cyc * 1.52, 2.55 + spreadZ);
+            dummyObj.scale.setScalar(1 - cyc * 0.25);
             dummyObj.updateMatrix();
             pelletInst.setMatrixAt(pe, dummyObj.matrix);
           }
           pelletInst.instanceMatrix.needsUpdate = true;
         }
 
-        // Wi-Fi Signal Arcs & WhatsApp Notification Card Gentle Float
-        cloudGroup.position.y = 2.18 + Math.sin(elapsed * 1.9) * 0.06;
-        cloudGroup.rotation.y = Math.sin(elapsed * 0.55) * 0.14;
+        // WhatsApp Notification Billboard Float
+        cloudGroup.position.y = 2.68 + smoothHubExplode * 0.55 + Math.sin(elapsed * 1.9) * 0.06;
+        cloudGroup.rotation.y = Math.sin(elapsed * 0.55) * 0.12;
         signalArcs.forEach((arc, idx) => {
-          const pulse = 0.85 + 0.2 * Math.sin(elapsed * 3.4 - idx * 0.9);
-          arc.scale.setScalar(pulse);
+          arc.scale.setScalar(0.86 + 0.2 * Math.sin(elapsed * 3.4 - idx * 0.9));
         });
 
-        // Redraw live LCD 16x2, Voltmeter & WhatsApp Card (~4 Hz)
-        if (elapsed - lastHudCanvasDraw > 0.25 || lastHudCanvasDraw < 0) {
+        if (elapsed - lastHudCanvasDraw > 0.22 || lastHudCanvasDraw < 0) {
           lastHudCanvasDraw = elapsed;
           drawLcd(sc, elapsed);
           drawVoltmeter(sc);
@@ -3251,7 +3104,7 @@ export function ThreeUICoreHub3DStage({
 
         renderer.render(scene, camera);
 
-        // 7. 3D -> 2D Screen Projection for Primary Callout Pins & Petambak Tag
+        // 7. 3D -> 2D Screen Projection for Callout Pins & Petambak Nameplate
         const vw = host.clientWidth;
         const vh = host.clientHeight;
         const projectAndPlace = (el: HTMLElement | null, worldPos: any, visible: boolean) => {
@@ -3265,7 +3118,7 @@ export function ThreeUICoreHub3DStage({
           const inFront = projVec.z >= -1 && projVec.z <= 1;
           const sx = (projVec.x * 0.5 + 0.5) * vw;
           const sy = (-projVec.y * 0.5 + 0.5) * vh;
-          const onScreen = inFront && sx > 32 && sx < vw - 32 && sy > 58 && sy < vh - 96;
+          const onScreen = inFront && sx > 32 && sx < vw - 32 && sy > 60 && sy < vh - 110;
           if (!onScreen) {
             el.style.opacity = "0";
             el.style.pointerEvents = "none";
@@ -3276,12 +3129,10 @@ export function ThreeUICoreHub3DStage({
           }
         };
 
-        // Petambak Overhead Tag (NO WeningBot!)
-        tmpVec.set(petambak.x, 0.54, petambak.z);
-        projectAndPlace(petambakTagRef.current, tmpVec, true);
+        tmpVec.set(petambak.x, 0.86, petambak.z);
+        projectAndPlace(petambakTagRef.current, tmpVec, preset.id !== "petambak_closeup");
 
-        // Project Primary Hardware Callout Pins
-        const pinsEnabled = showPinsRef.current;
+        const pinsEnabled = showPinsRef.current && preset.id !== "petambak_closeup";
         for (const hs of HARDWARE_HOTSPOTS) {
           if (!hs.showPin) continue;
           const btn = pinDomRefs.current[hs.id];
@@ -3304,6 +3155,8 @@ export function ThreeUICoreHub3DStage({
             pondActors[0].pondPcbGroup.localToWorld(tmpVec);
           } else if (hs.anchorType === "pond_underwater") {
             pondActors[1].group.localToWorld(tmpVec);
+          } else if (hs.anchorType === "pond_aerator") {
+            aeratorPumpGrp.localToWorld(tmpVec.set(0, 0.45, 0));
           } else if (hs.anchorType === "cloud_signal") {
             cloudGroup.localToWorld(tmpVec);
           } else if (hs.anchorType === "feeder_gantry") {
@@ -3312,7 +3165,7 @@ export function ThreeUICoreHub3DStage({
           projectAndPlace(btn, tmpVec, true);
         }
       } catch {
-        // Keep loop resilient
+        // Resilient loop
       }
     };
 
@@ -3350,7 +3203,7 @@ export function ThreeUICoreHub3DStage({
       if (w === lastW && h === lastH) return;
       lastW = w;
       lastH = h;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.4));
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -3415,12 +3268,14 @@ export function ThreeUICoreHub3DStage({
         const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
         mats.forEach((m: any) => m.dispose?.());
       });
+      grassTex.dispose();
       deckTex.dispose();
       corePcbTex.dispose();
       pondPcbTex.dispose();
       lcdTex.dispose();
       voltTex.dispose();
       waCardTex.dispose();
+      signTextures.forEach((t) => t.dispose?.());
       petambak.textures.forEach((t) => t.dispose?.());
       envRT.dispose();
       renderer.dispose();
@@ -3428,13 +3283,6 @@ export function ThreeUICoreHub3DStage({
   }, []);
 
   const activeScenario = SIMULATION_SCENARIOS[scenarioId];
-  const toneClasses = useMemo(() => {
-    if (activeScenario.tone === "aman") return { dot: "bg-[#7FD3A0]", text: "text-[#7FD3A0]" };
-    if (activeScenario.tone === "waspada") return { dot: "bg-[#F2C46B]", text: "text-[#F2C46B]" };
-    if (activeScenario.tone === "bahaya") return { dot: "bg-[#FF9C92]", text: "text-[#FF9C92]" };
-    return { dot: "bg-[#8CC2BA]", text: "text-[#8CC2BA]" };
-  }, [activeScenario.tone]);
-
   const scenarioList = useMemo(() => Object.values(SIMULATION_SCENARIOS), []);
   const cameraPresetList = useMemo(() => Object.values(CAMERA_PRESETS), []);
   const primaryPinHotspots = useMemo(() => HARDWARE_HOTSPOTS.filter((h) => h.showPin), []);
@@ -3451,22 +3299,20 @@ export function ThreeUICoreHub3DStage({
         setStageFocused(false);
         petambakControlRef.current.keys = { w: false, a: false, s: false, d: false };
       }}
-      aria-label="Simulasi 3D Kolam & Alat BanyuWening"
-      className={`relative h-full w-full overflow-hidden bg-[#0F1A19] text-[#E8ECE9] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#8CC2BA] ${
+      aria-label="Simulasi Game 3D Kolam & Alat BanyuWening"
+      className={`relative h-full w-full overflow-hidden bg-[#87CEEB] text-[#14302D] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#197D70] ${
         isFullscreen ? "fixed inset-0 z-[100] rounded-none" : ""
       } ${className}`.trim()}
     >
       {/* ===================================================================== */}
-      {/* FULL-SCREEN WEBGL 3D CANVAS + PROJECTED LABELS + HOVER TOOLTIP        */}
+      {/* FULL-SCREEN HD 3D GAME WORLD CANVAS + CALLOUT PINS + HOVER TOOLTIP    */}
       {/* ===================================================================== */}
       <div ref={hostRef} className="absolute inset-0 h-full w-full overflow-hidden">
         {fallbackMode ? (
-          <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-[#0F1A19]">
-            <div className="mono-label text-[11px] text-[#8CC2BA]">PRATINJAU ALAT BANYUWENING</div>
-            <div className="mt-2 text-[18px] font-semibold text-[#F3F1EC]">
-              Kotak Kendali Utama &amp; Kondisi Air 4 Kolam Lele
-            </div>
-            <p className="mt-2 max-w-[46ch] text-[13.5px] text-[#9DB0AB]">{activeScenario.plainNarration}</p>
+          <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-[#E3F5FA] text-[#14302D]">
+            <div className="mono-label text-[11px] font-bold text-[#197D70]">PRATINJAU 3D BANYUWENING</div>
+            <div className="mt-2 text-[19px] font-bold">Pulau Tambak &amp; Kotak Pintar 4 Kolam Lele</div>
+            <p className="mt-2 max-w-[46ch] text-[14px] text-[#35524E]">{activeScenario.plainNarration}</p>
           </div>
         ) : (
           <canvas
@@ -3484,16 +3330,18 @@ export function ThreeUICoreHub3DStage({
           />
         )}
 
-        {/* Projected 3D Overhead Tag for Roblox Petambak */}
-        <div
-          ref={petambakTagRef}
-          className="pointer-events-none absolute top-0 left-0 z-10 rounded-full bg-[#111918]/85 border border-[#D6C39A]/55 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#F3F1EC] shadow-md whitespace-nowrap transition-opacity duration-150"
+        {/* Friendly Nameplate above Roblox Petambak */}
+        <button
+          ref={petambakTagRef as any}
+          type="button"
+          onClick={handleZoomPetambakFace}
+          className="absolute top-0 left-0 z-10 rounded-full bg-[#FFFDF7]/95 border-2 border-[#F2994A] px-3 py-0.5 text-[11px] font-extrabold text-[#14302D] shadow-md whitespace-nowrap transition-opacity duration-150 hover:bg-[#FFE8A3]"
           style={{ opacity: 0 }}
         >
-          Petambak
-        </div>
+          👤 Petambak (Klik!)
+        </button>
 
-        {/* Projected Primary 3D Callout Pins */}
+        {/* Cheerful Toy-Style 3D Callout Labels */}
         {primaryPinHotspots.map((hs) => {
           const isSelected = selectedHotspot?.id === hs.id;
           return (
@@ -3505,50 +3353,48 @@ export function ThreeUICoreHub3DStage({
               type="button"
               onClick={() => handleSelectHotspot(hs)}
               style={{ opacity: 0 }}
-              className={`absolute top-0 left-0 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold shadow-lg backdrop-blur-md transition-colors whitespace-nowrap ${
+              className={`absolute top-0 left-0 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold shadow-lg transition-colors whitespace-nowrap border-2 ${
                 isSelected
-                  ? "bg-[#8CC2BA] text-[#0F1A19] border border-white"
-                  : "bg-[#111918]/82 text-[#E8ECE9] border border-[#8CC2BA]/45 hover:bg-[#1D3633]"
+                  ? "bg-[#197D70] text-white border-white"
+                  : "bg-[#FFFDF7]/92 text-[#14302D] border-[#197D70]/55 hover:bg-[#E3F7F4]"
               }`}
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  isSelected ? "bg-[#0F1A19]" : "bg-[#7FD3A0]"
-                }`}
+                className={`h-2 w-2 rounded-full ${isSelected ? "bg-[#FFE066]" : "bg-[#27AE60]"}`}
               />
               <span>{hs.designator}</span>
             </button>
           );
         })}
 
-        {/* Live 3D Raycast Hover Tooltip */}
+        {/* Hover Tooltip */}
         {hoveredHotspot && !isDragging && (
           <div
-            className="pointer-events-none absolute z-30 rounded-lg bg-[#0F1A19]/92 border border-[#8CC2BA]/55 px-2.5 py-1.5 text-[11px] shadow-xl backdrop-blur-md whitespace-nowrap"
+            className="pointer-events-none absolute z-30 rounded-xl bg-[#FFFDF7]/96 border-2 border-[#197D70] px-3 py-1.5 text-[11.5px] shadow-xl whitespace-nowrap"
             style={{
-              left: `${Math.min(hoveredHotspot.x + 14, (hostRef.current?.clientWidth ?? 800) - 210)}px`,
-              top: `${Math.max(58, hoveredHotspot.y - 38)}px`,
+              left: `${Math.min(hoveredHotspot.x + 14, (hostRef.current?.clientWidth ?? 800) - 220)}px`,
+              top: `${Math.max(66, hoveredHotspot.y - 44)}px`,
             }}
           >
-            <div className="font-semibold text-[#F3F1EC]">{hoveredHotspot.label}</div>
-            <div className="text-[10px] text-[#8CC2BA]">Klik untuk lihat fungsi &amp; cara kerja</div>
+            <div className="font-extrabold text-[#14302D]">{hoveredHotspot.label}</div>
+            <div className="text-[10.5px] font-semibold text-[#197D70]">👆 Klik untuk tahu gunanya!</div>
           </div>
         )}
       </div>
 
       {/* ===================================================================== */}
-      {/* FLOATING TOP BAR (TITLE + STATUS + CAMERA + BOX + GUIDE + FULLSCREEN) */}
+      {/* FLOATING TOP GAME TOOLBAR (KID-FRIENDLY, HIGH-CONTRAST PILLS)         */}
       {/* ===================================================================== */}
-      <div className="pointer-events-none absolute top-0 inset-x-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-[#0C1514]/95 via-[#0F1A19]/82 to-transparent px-3.5 sm:px-5 pt-3 pb-5">
-        <div className="pointer-events-auto flex items-center gap-3 min-w-0">
+      <div className="pointer-events-none absolute top-0 inset-x-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 pt-3">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowGuideDrawer((prev) => !prev)}
             aria-expanded={showGuideDrawer}
-            className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold border backdrop-blur-md transition-colors ${
+            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-[12.5px] font-extrabold border-2 shadow-md transition-all ${
               showGuideDrawer
-                ? "bg-[#8CC2BA] text-[#0F1A19] border-[#8CC2BA]"
-                : "bg-[#111918]/85 text-[#F3F1EC] border-white/15 hover:bg-[#1B2D2B]"
+                ? "bg-[#197D70] text-white border-white"
+                : "bg-[#FFFDF7]/95 text-[#14302D] border-[#197D70]/40 hover:bg-[#E7F7F4]"
             }`}
           >
             {showGuideDrawer ? (
@@ -3556,29 +3402,30 @@ export function ThreeUICoreHub3DStage({
             ) : (
               <PanelLeftOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
             )}
-            <span>Panduan 6 Bagian</span>
+            <span>📖 Panduan 6 Bagian</span>
           </button>
 
-          <div className="hidden md:block min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[15px] font-semibold text-[#F3F1EC] tracking-[-0.02em]">
-                {heading1}{" "}
-                <span className="editorial-serif text-[#8CC2BA] font-normal">{heading2}</span>
-              </span>
-              <span className="text-white/20" aria-hidden="true">
-                |
-              </span>
-              <span className={`h-2 w-2 shrink-0 rounded-full ${toneClasses.dot}`} aria-hidden="true" />
-              <span className={`mono-label text-[10px] font-semibold truncate ${toneClasses.text}`}>
-                {activeScenario.badgeText}
-              </span>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={handleZoomPetambakFace}
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-[12.5px] font-extrabold bg-[#FFF2CC] text-[#5C3A00] border-2 border-[#F2994A] shadow-md hover:bg-[#FFE399] transition-all"
+          >
+            <User className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Lihat Wajah Petambak</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleHat}
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-2xl px-3 py-1.5 text-[12px] font-extrabold bg-[#FFFDF7]/95 text-[#14302D] border-2 border-[#14302D]/20 shadow-md hover:bg-[#F2EFE7] transition-all"
+          >
+            <span>{hatMode === "caping" ? "👒 Topi: Caping" : "🎩 Topi: Peci"}</span>
+          </button>
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <label className="sr-only" htmlFor="bw-3d-camera-preset">
-            Pilih fokus kamera 3D
+            Pilih sudut kamera 3D
           </label>
           <select
             id="bw-3d-camera-preset"
@@ -3587,10 +3434,10 @@ export function ThreeUICoreHub3DStage({
               manualOverrideUntilRef.current = performance.now() + 3500;
               applyCameraPreset(e.target.value as CameraFocusPresetId);
             }}
-            className="min-h-[38px] max-w-[180px] sm:max-w-[235px] rounded-xl border border-white/15 bg-[#111918]/85 backdrop-blur-md px-2.5 py-1 text-[12px] font-medium text-[#E8ECE9] hover:border-[#8CC2BA]/50"
+            className="min-h-[40px] max-w-[180px] sm:max-w-[225px] rounded-2xl border-2 border-[#14302D]/20 bg-[#FFFDF7]/95 px-3 py-1 text-[12px] font-bold text-[#14302D] shadow-md"
           >
             {cameraPresetList.map((p) => (
-              <option key={p.id} value={p.id} className="bg-[#111918]">
+              <option key={p.id} value={p.id}>
                 {p.label}
               </option>
             ))}
@@ -3603,10 +3450,10 @@ export function ThreeUICoreHub3DStage({
               setManualExplode((prev) => !prev);
             }}
             aria-pressed={manualExplode}
-            className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-[12px] font-semibold border backdrop-blur-md transition-colors ${
+            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-1 text-[12px] font-extrabold border-2 shadow-md transition-all ${
               manualExplode
-                ? "bg-[#8CC2BA] text-[#0F1A19] border-[#8CC2BA]"
-                : "bg-[#111918]/85 text-[#E8ECE9] border-white/15 hover:bg-[#1B2D2B]"
+                ? "bg-[#F2994A] text-white border-white"
+                : "bg-[#FFFDF7]/95 text-[#14302D] border-[#14302D]/20 hover:bg-[#FFF2CC]"
             }`}
           >
             <Layers className="w-3.5 h-3.5" aria-hidden="true" />
@@ -3617,92 +3464,95 @@ export function ThreeUICoreHub3DStage({
             type="button"
             onClick={() => setShowPins((prev) => !prev)}
             aria-pressed={showPins}
-            className={`hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1 text-[12px] font-semibold border backdrop-blur-md transition-colors ${
+            className={`hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3 py-1 text-[12px] font-bold border-2 shadow-md transition-all ${
               showPins
-                ? "bg-[#16302D]/90 text-[#A9F2E8] border-[#8CC2BA]/40"
-                : "bg-[#111918]/85 text-[#9DB0AB] border-white/15 hover:bg-[#1B2D2B]"
+                ? "bg-[#E7F7F4] text-[#14534B] border-[#197D70]/50"
+                : "bg-[#FFFDF7]/90 text-[#55645F] border-[#14302D]/15"
             }`}
           >
             <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Label: {showPins ? "Aktif" : "Sembunyi"}</span>
+            <span>Label</span>
           </button>
 
           <button
             type="button"
             onClick={handleToggleFullscreen}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#111918]/85 backdrop-blur-md px-3 py-1 text-[12px] font-semibold text-[#E8ECE9] hover:bg-[#1B2D2B]"
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-2xl border-2 border-[#14302D]/20 bg-[#FFFDF7]/95 px-3 py-1 text-[12px] font-bold text-[#14302D] shadow-md hover:bg-[#E7F7F4]"
             aria-label={isFullscreen ? "Keluar layar penuh" : "Buka layar penuh"}
           >
             {isFullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <Minimize2 className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <Maximize2 className="w-4 h-4" aria-hidden="true" />
             )}
-            <span className="hidden md:inline">{isFullscreen ? "Tutup Penuh" : "Layar Penuh"}</span>
           </button>
         </div>
       </div>
 
+      {/* Playful Floating Live Game Speech Banner (Top Center) */}
+      <div className="pointer-events-none absolute top-[62px] left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-24px)] sm:max-w-[540px]">
+        <div className="rounded-2xl bg-[#FFFDF7]/95 border-2 border-[#197D70]/45 px-4 py-2 text-center text-[12.5px] sm:text-[13px] font-bold text-[#14302D] shadow-lg backdrop-blur-sm">
+          {gameToast}
+        </div>
+      </div>
+
       {/* ===================================================================== */}
-      {/* IN-STAGE FLOATING LEFT GUIDE PANEL (MOVED FROM LEFT COLUMN INTO 3D)   */}
+      {/* IN-STAGE FLOATING LEFT GUIDEBOOK PANEL (MOVED INSIDE 3D SCOPE)        */}
       {/* ===================================================================== */}
       {showGuideDrawer && (
         <aside
           aria-label="Panduan enam bagian utama alat BanyuWening"
-          className="absolute top-[64px] left-3 sm:left-4 bottom-[168px] sm:bottom-[154px] z-20 w-[calc(100%-24px)] sm:w-[355px] lg:w-[380px] flex flex-col rounded-2xl bg-[#0F1A19]/90 border border-white/12 shadow-2xl backdrop-blur-md overflow-hidden"
+          className="absolute top-[64px] left-3 sm:left-4 bottom-[150px] z-30 w-[calc(100%-24px)] sm:w-[360px] flex flex-col rounded-3xl bg-[#FFFDF7]/96 border-2 border-[#197D70]/40 shadow-2xl backdrop-blur-md overflow-hidden"
         >
-          <div className="shrink-0 px-4 pt-3.5 pb-2.5 border-b border-white/10">
+          <div className="shrink-0 px-4 pt-3.5 pb-2.5 bg-[#E7F7F4] border-b border-[#197D70]/20">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-[20px] leading-tight tracking-[-0.03em] font-semibold text-[#F3F1EC]">
+                <h2 className="text-[19px] leading-tight tracking-[-0.02em] font-extrabold text-[#14302D]">
                   {heading1}{" "}
-                  <span className="editorial-serif text-[#8CC2BA] font-normal">{heading2}</span>
+                  <span className="editorial-serif text-[#197D70] font-normal">{heading2}</span>
                 </h2>
-                <p className="mt-1 text-[12px] leading-relaxed text-[#B5C4C0]">{asideText}</p>
+                <p className="mt-1 text-[12px] leading-snug text-[#35524E]">{asideText}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuideDrawer(false)}
-                aria-label="Sembunyikan panel panduan"
-                className="min-h-[34px] min-w-[34px] rounded-lg bg-white/6 hover:bg-white/15 grid place-items-center text-[#B5C4C0] hover:text-white shrink-0"
+                aria-label="Tutup panduan"
+                className="min-h-[34px] min-w-[34px] rounded-xl bg-white border border-[#197D70]/25 grid place-items-center text-[#14302D] hover:bg-[#197D70] hover:text-white shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-white/10 px-2 py-1.5">
+          <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-[#14302D]/10 px-2.5 py-2">
             {chapters.map((item) => {
               const isOpen = activePhase === item.phase;
               const scenarioSpec = SIMULATION_SCENARIOS[item.defaultScenario];
               return (
                 <div
                   key={item.phase}
-                  className={`rounded-xl transition-colors ${
-                    isOpen ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
+                  className={`rounded-2xl transition-colors my-1 ${
+                    isOpen ? "bg-[#E7F7F4]/80" : "hover:bg-[#F5F2EA]"
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => handleJumpStation(item.phase)}
                     aria-expanded={isOpen}
-                    className="w-full text-left py-2.5 px-2.5 flex items-start justify-between gap-2.5"
+                    className="w-full text-left py-2.5 px-3 flex items-start justify-between gap-2"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="mono-label text-[10.5px] font-semibold text-[#8CC2BA]">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#197D70] text-[11px] font-extrabold text-white">
                           {item.num}
                         </span>
-                        <span className="text-[13.5px] font-semibold text-[#F3F1EC] leading-snug">
+                        <span className="text-[13.5px] font-extrabold text-[#14302D] leading-snug">
                           {item.label}
                         </span>
                       </div>
-                      <div className="mt-0.5 mono-label text-[9.5px] text-[#8CC2BA]/80 truncate">
-                        {item.specs}
-                      </div>
                     </div>
                     <ChevronDown
-                      className={`w-4 h-4 shrink-0 mt-0.5 text-[#8CC2BA] transition-transform duration-200 ${
+                      className={`w-4 h-4 shrink-0 mt-1 text-[#197D70] transition-transform duration-200 ${
                         isOpen ? "rotate-180" : ""
                       }`}
                       aria-hidden="true"
@@ -3710,30 +3560,11 @@ export function ThreeUICoreHub3DStage({
                   </button>
 
                   {isOpen && (
-                    <div className="px-2.5 pb-3 pt-0.5 space-y-2.5">
-                      <p className="text-[12.5px] leading-[1.55] text-[#C5D2CE]">{item.summary}</p>
-
-                      <div className="rounded-lg bg-[#16302D]/80 border border-[#8CC2BA]/25 px-2.5 py-2 text-[11.5px] leading-relaxed text-[#E8ECE9]">
-                        <span className="mono-label text-[9.5px] font-bold text-[#7FD3A0] mr-1.5">
-                          MANFAAT:
-                        </span>
+                    <div className="px-3 pb-3 pt-0.5 space-y-2">
+                      <p className="text-[12.5px] leading-relaxed text-[#2C4440]">{item.summary}</p>
+                      <div className="rounded-xl bg-[#FFF4D6] border border-[#F2994A]/45 px-2.5 py-2 text-[12px] leading-snug text-[#4A2E00]">
+                        <strong className="text-[#B85D00]">Untungnya buat petambak:</strong>{" "}
                         {item.clientPitch}
-                      </div>
-
-                      <div className="space-y-1.5">
-                        {item.features.map((feat) => (
-                          <div
-                            key={feat.title}
-                            className="rounded-lg bg-white/[0.035] border border-white/8 px-2.5 py-1.5"
-                          >
-                            <div className="text-[11.5px] font-semibold text-[#F3F1EC]">
-                              {feat.title}
-                            </div>
-                            <p className="mt-0.5 text-[11px] leading-[1.45] text-[#A8B9B4]">
-                              {feat.desc}
-                            </p>
-                          </div>
-                        ))}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
@@ -3746,7 +3577,7 @@ export function ThreeUICoreHub3DStage({
                                 key={hid}
                                 type="button"
                                 onClick={() => handleSelectHotspot(hs)}
-                                className="rounded-md bg-white/8 hover:bg-[#8CC2BA]/25 border border-white/12 px-2 py-1 text-[10.5px] font-medium text-[#D6EAE5] transition-colors"
+                                className="rounded-xl bg-white border border-[#197D70]/35 px-2.5 py-1 text-[11px] font-bold text-[#14534B] hover:bg-[#197D70] hover:text-white transition-colors"
                               >
                                 {hs.designator}
                               </button>
@@ -3756,10 +3587,10 @@ export function ThreeUICoreHub3DStage({
                         <button
                           type="button"
                           onClick={() => handleSelectScenario(item.defaultScenario)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#8CC2BA] hover:bg-[#A9F2E8] px-2.5 py-1 text-[11px] font-semibold text-[#0F1A19] transition-colors"
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#27AE60] hover:bg-[#219150] px-3 py-1.5 text-[11.5px] font-extrabold text-white shadow-sm"
                         >
                           <Play className="w-3 h-3" aria-hidden="true" />
-                          <span>Simulasi: {scenarioSpec.shortLabel}</span>
+                          <span>Coba: {scenarioSpec.shortLabel}</span>
                         </button>
                       </div>
                     </div>
@@ -3772,16 +3603,16 @@ export function ThreeUICoreHub3DStage({
       )}
 
       {/* ===================================================================== */}
-      {/* FLOATING RIGHT CAMERA CONTROLS + INTERACTIVE PART INSPECTOR CARD      */}
+      {/* FLOATING RIGHT CAMERA CONTROLS + KID-FRIENDLY GAME INSPECTOR CARD     */}
       {/* ===================================================================== */}
       <div className="pointer-events-none absolute top-[64px] right-3 sm:right-4 z-20 flex flex-col items-end gap-2 max-w-[calc(100%-24px)]">
-        <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#111918]/85 p-1 border border-white/12 backdrop-blur-md shadow-lg">
+        <div className="pointer-events-auto flex items-center gap-1 rounded-2xl bg-[#FFFDF7]/95 p-1 border-2 border-[#14302D]/15 shadow-lg">
           <button
             type="button"
             onClick={() => handleRotateStep(-0.32)}
             aria-label="Putar kamera ke kiri"
             title="Putar kiri"
-            className="h-8 w-8 rounded-lg bg-white/6 hover:bg-white/15 text-[14px] font-semibold text-[#F3F1EC] grid place-items-center"
+            className="h-8 w-8 rounded-xl bg-[#F2EFE7] hover:bg-[#DDF2EE] text-[15px] font-bold text-[#14302D] grid place-items-center"
           >
             ↶
           </button>
@@ -3790,25 +3621,25 @@ export function ThreeUICoreHub3DStage({
             onClick={() => handleRotateStep(0.32)}
             aria-label="Putar kamera ke kanan"
             title="Putar kanan"
-            className="h-8 w-8 rounded-lg bg-white/6 hover:bg-white/15 text-[14px] font-semibold text-[#F3F1EC] grid place-items-center"
+            className="h-8 w-8 rounded-xl bg-[#F2EFE7] hover:bg-[#DDF2EE] text-[15px] font-bold text-[#14302D] grid place-items-center"
           >
             ↷
           </button>
           <button
             type="button"
             onClick={() => handleZoomStep(-0.75)}
-            aria-label="Perbesar zoom 3D"
-            title="Zoom masuk"
-            className="h-8 w-8 rounded-lg bg-white/6 hover:bg-white/15 text-[15px] font-semibold text-[#F3F1EC] grid place-items-center"
+            aria-label="Perbesar zoom"
+            title="Perbesar"
+            className="h-8 w-8 rounded-xl bg-[#F2EFE7] hover:bg-[#DDF2EE] text-[16px] font-extrabold text-[#14302D] grid place-items-center"
           >
             +
           </button>
           <button
             type="button"
             onClick={() => handleZoomStep(0.75)}
-            aria-label="Perkecil zoom 3D"
-            title="Zoom keluar"
-            className="h-8 w-8 rounded-lg bg-white/6 hover:bg-white/15 text-[15px] font-semibold text-[#F3F1EC] grid place-items-center"
+            aria-label="Perkecil zoom"
+            title="Perkecil"
+            className="h-8 w-8 rounded-xl bg-[#F2EFE7] hover:bg-[#DDF2EE] text-[16px] font-extrabold text-[#14302D] grid place-items-center"
           >
             −
           </button>
@@ -3817,21 +3648,21 @@ export function ThreeUICoreHub3DStage({
             onClick={handleResetView}
             aria-label="Reset sudut kamera"
             title="Reset sudut"
-            className="h-8 w-8 rounded-lg bg-white/6 hover:bg-white/15 text-[13px] font-semibold text-[#8CC2BA] grid place-items-center"
+            className="h-8 w-8 rounded-xl bg-[#E7F7F4] hover:bg-[#197D70] hover:text-white text-[14px] font-bold text-[#197D70] grid place-items-center"
           >
             ⟲
           </button>
         </div>
 
-        {/* Interactive Plain-Language Inspector Card for ANY Clicked 3D Model */}
+        {/* Cheerful, Ultra-Simple Game Explanation Card for ANY Clicked 3D Object */}
         {selectedHotspot && (
-          <div className="pointer-events-auto w-[310px] sm:w-[350px] max-h-[calc(100svh-290px)] overflow-y-auto overscroll-contain rounded-2xl bg-[#0F1A19]/94 border border-[#8CC2BA]/45 p-4 shadow-2xl backdrop-blur-md">
+          <div className="pointer-events-auto w-[315px] sm:w-[355px] max-h-[calc(100svh-280px)] overflow-y-auto overscroll-contain rounded-3xl bg-[#FFFDF7]/97 border-2 border-[#197D70] p-4 shadow-2xl">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="mono-label text-[9.5px] font-semibold text-[#8CC2BA]">
+                <span className="inline-block rounded-full bg-[#E7F7F4] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#197D70]">
                   {selectedHotspot.categoryLabel}
-                </div>
-                <div className="mt-0.5 text-[15px] font-semibold text-[#F3F1EC] leading-snug">
+                </span>
+                <div className="mt-1 text-[16px] font-extrabold text-[#14302D] leading-snug">
                   {selectedHotspot.shortLabel}
                 </div>
               </div>
@@ -3841,45 +3672,62 @@ export function ThreeUICoreHub3DStage({
                   setSelectedHotspot(null);
                   onClearFocusedHotspot?.();
                 }}
-                aria-label="Tutup keterangan bagian"
-                className="min-h-[30px] min-w-[30px] rounded-lg bg-white/8 hover:bg-white/15 text-[#B5C4C0] hover:text-white grid place-items-center shrink-0"
+                aria-label="Tutup kartu info"
+                className="min-h-[32px] min-w-[32px] rounded-xl bg-[#F2EFE7] hover:bg-[#EB5757] hover:text-white text-[#14302D] grid place-items-center shrink-0"
               >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="mt-2.5 rounded-xl bg-[#16302D]/75 border border-[#8CC2BA]/25 px-3 py-2">
-              <div className="mono-label text-[9.5px] font-bold text-[#A9F2E8]">FUNGSI UTAMA</div>
-              <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#F3F1EC]">
+            <div className="mt-3 rounded-2xl bg-[#E7F7F4] border border-[#197D70]/25 px-3 py-2.5">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#197D70]">
+                💡 INI APA?
+              </div>
+              <p className="mt-0.5 text-[13px] font-semibold leading-snug text-[#14302D]">
                 {selectedHotspot.mainFunction}
               </p>
             </div>
 
-            <p className="mt-2.5 text-[12px] leading-relaxed text-[#D6EAE5]">
-              <strong className="text-[#7FD3A0]">Manfaat untuk Petambak:</strong>{" "}
-              {selectedHotspot.clientPitch}
-            </p>
+            <div className="mt-2.5 rounded-2xl bg-[#FFF4D6] border border-[#F2994A]/40 px-3 py-2.5">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#B85D00]">
+                ⭐ GUNANYA BUAT APA?
+              </div>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-[#3D2600]">
+                {selectedHotspot.clientPitch}
+              </p>
+            </div>
 
-            <p className="mt-2 rounded-xl bg-white/[0.045] border border-white/8 px-3 py-2 text-[11.5px] leading-relaxed text-[#B5C4C0]">
+            <p className="mt-2.5 text-[12px] leading-relaxed text-[#35524E]">
+              <strong className="text-[#14302D]">Cara kerja gampangnya:</strong>{" "}
               {selectedHotspot.plainDetail}
             </p>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleSelectScenario(selectedHotspot.relatedScenario)}
-                className="min-h-[34px] inline-flex items-center gap-1.5 rounded-lg bg-[#8CC2BA] px-3 py-1 text-[11.5px] font-semibold text-[#0F1A19] hover:bg-[#A9F2E8]"
-              >
-                <Play className="w-3 h-3" aria-hidden="true" />
-                <span>Coba Simulasi Terkait</span>
-              </button>
+              {selectedHotspot.id === "petambak_character" ? (
+                <button
+                  type="button"
+                  onClick={handleToggleHat}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#F2994A] hover:bg-[#E08434] px-3.5 py-1.5 text-[12px] font-extrabold text-white shadow-sm"
+                >
+                  <span>🎩 Ganti Topi ({hatMode === "caping" ? "Peci" : "Caping"})</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleSelectScenario(selectedHotspot.relatedScenario)}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#27AE60] hover:bg-[#219150] px-3.5 py-1.5 text-[12px] font-extrabold text-white shadow-sm"
+                >
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Mainkan Aksinya!</span>
+                </button>
+              )}
               {selectedHotspot.board === "corehub" && (
                 <button
                   type="button"
                   onClick={() => setManualExplode((prev) => !prev)}
-                  className="min-h-[34px] rounded-lg border border-white/15 bg-white/6 px-2.5 py-1 text-[11.5px] font-medium text-[#E8ECE9] hover:bg-white/12"
+                  className="min-h-[38px] rounded-xl border-2 border-[#197D70]/35 bg-white px-3 py-1 text-[12px] font-bold text-[#14302D] hover:bg-[#E7F7F4]"
                 >
-                  {manualExplode ? "Tutup Isi Kotak" : "Buka Isi Kotak"}
+                  {manualExplode ? "Tutup Kotak" : "Buka Isi Kotak"}
                 </button>
               )}
             </div>
@@ -3887,25 +3735,39 @@ export function ThreeUICoreHub3DStage({
         )}
       </div>
 
-      {/* Proximity Action Button when Roblox Petambak walks onto a Station Ring */}
-      {nearbyStationPhase !== null && !selectedHotspot && (
-        <div className="absolute bottom-[168px] sm:bottom-[154px] left-1/2 -translate-x-1/2 z-20">
+      {/* Interactive "🧼 Bilas Sensor Sekarang!" Mini-Game Button when Sensor is Mossy */}
+      {scenarioId === "mud_watchdog" && !mossCleaned && (
+        <div className="absolute bottom-[148px] left-1/2 -translate-x-1/2 z-30">
+          <button
+            type="button"
+            onClick={handleCleanMoss}
+            className="inline-flex items-center gap-2 rounded-full bg-[#27AE60] text-white border-2 border-white px-5 py-2.5 text-[13.5px] font-extrabold shadow-2xl hover:bg-[#219150] animate-bounce"
+          >
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
+            <span>🧼 Klik untuk Bilas Lumut Sensor Kolam 2!</span>
+          </button>
+        </div>
+      )}
+
+      {/* Proximity Action Button when Roblox Petambak walks onto a Station */}
+      {nearbyStationPhase !== null && !selectedHotspot && !(scenarioId === "mud_watchdog" && !mossCleaned) && (
+        <div className="absolute bottom-[148px] left-1/2 -translate-x-1/2 z-20">
           <button
             type="button"
             onClick={() => handleJumpStation(nearbyStationPhase)}
-            className="inline-flex items-center gap-2 rounded-full bg-[#8CC2BA] text-[#0F1A19] px-4 py-1.5 text-[12px] font-bold shadow-xl hover:bg-[#A9F2E8] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-full bg-[#FFE066] text-[#14302D] border-2 border-white px-4 py-1.5 text-[12.5px] font-extrabold shadow-xl hover:bg-[#FFD43B] transition-colors whitespace-nowrap"
           >
-            <span>Lihat Dekat: {ARCH_CHAPTERS[nearbyStationPhase].stationName}</span>
+            <span>👀 Lihat Dekat: {ARCH_CHAPTERS[nearbyStationPhase].stationName}</span>
           </button>
         </div>
       )}
 
       {/* ===================================================================== */}
-      {/* FLOATING BOTTOM INTERACTIVE SIMULATION DECK & PETAMBAK JOYSTICK       */}
+      {/* FLOATING BOTTOM KIDS-GAME ACTION BAR + JOYSTICK + 3 SIMPLE GAUGES     */}
       {/* ===================================================================== */}
-      <div className="pointer-events-none absolute bottom-0 inset-x-0 z-20 bg-gradient-to-t from-[#0C1514]/98 via-[#0F1A19]/92 to-transparent px-3.5 sm:px-5 pt-4 pb-3">
-        <div className="pointer-events-auto flex flex-col gap-2">
-          {/* Row 1: Joystick + 6 Simulation Scenario Buttons */}
+      <div className="pointer-events-none absolute bottom-0 inset-x-0 z-20 px-3 sm:px-5 pb-3">
+        <div className="pointer-events-auto rounded-3xl bg-[#FFFDF7]/94 border-2 border-white/90 shadow-2xl backdrop-blur-md px-3.5 py-2.5 flex flex-col gap-2">
+          {/* Row 1: Joystick + 6 Big Playful Interactive Game Buttons */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div
@@ -3929,96 +3791,88 @@ export function ThreeUICoreHub3DStage({
                   releaseJoystick();
                 }}
                 onPointerCancel={releaseJoystick}
-                title="Geser tombol bulat untuk menggerakkan karakter Petambak"
-                className="relative h-12 w-12 shrink-0 rounded-full bg-[#111918]/85 border border-[#8CC2BA]/45 backdrop-blur-md grid place-items-center select-none touch-none cursor-grab active:cursor-grabbing"
+                title="Geser tombol bulat untuk menggerakkan Petambak"
+                className="relative h-12 w-12 shrink-0 rounded-full bg-[#E7F7F4] border-2 border-[#197D70] grid place-items-center select-none touch-none cursor-grab active:cursor-grabbing shadow-inner"
               >
                 <div
-                  className="h-5 w-5 rounded-full bg-[#8CC2BA] shadow-md transition-transform duration-75"
+                  className="h-5 w-5 rounded-full bg-[#197D70] shadow-md transition-transform duration-75"
                   style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }}
                 />
               </div>
-              <div className="hidden xl:block text-[11px] leading-tight text-[#9DB0AB] max-w-[205px]">
+              <div className="hidden xl:block text-[11px] font-semibold leading-tight text-[#35524E] max-w-[185px]">
                 {stageFocused
-                  ? "W/A/S/D atau geser bola untuk jalan · Klik objek 3D untuk info"
-                  : "Geser bola atau klik lantai untuk jalan · Klik objek 3D mana saja"}
+                  ? "W/A/S/D atau klik lantai untuk jalan · Klik benda 3D!"
+                  : "Geser bola / klik lantai untuk jalan · Klik benda 3D!"}
               </div>
             </div>
 
             <div
               className="flex flex-wrap items-center gap-1.5"
               role="group"
-              aria-label="Pilih skenario simulasi 3D BanyuWening"
+              aria-label="Tombol aksi permainan simulasi 3D BanyuWening"
             >
               {scenarioList.map((sc) => {
                 const active = scenarioId === sc.id;
                 const activeTone =
                   sc.tone === "waspada"
-                    ? "bg-[#F2C46B] text-[#111918] border-[#F2C46B]"
+                    ? "bg-[#F2994A] text-white border-[#D97C2B]"
                     : sc.tone === "bahaya"
-                    ? "bg-[#FF9C92] text-[#111918] border-[#FF9C92]"
-                    : "bg-[#8CC2BA] text-[#111918] border-[#8CC2BA]";
+                    ? "bg-[#EB5757] text-white border-[#C93B3B]"
+                    : sc.tone === "brand"
+                    ? "bg-[#1B7CED] text-white border-[#125DB8]"
+                    : "bg-[#27AE60] text-white border-[#1E874B]";
                 return (
                   <button
                     key={sc.id}
                     type="button"
                     onClick={() => handleSelectScenario(sc.id)}
                     aria-pressed={active}
-                    className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11.5px] font-semibold border transition-colors ${
+                    className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-2xl px-3 py-1.5 text-[12px] font-extrabold border-2 transition-all shadow-xs ${
                       active
                         ? activeTone
-                        : "bg-[#162523]/90 text-[#DCE6E3] border-white/12 hover:bg-[#223936]"
+                        : "bg-[#F4F2EA] text-[#14302D] border-[#14302D]/12 hover:bg-[#E7F7F4]"
                     }`}
                   >
-                    {sc.shortLabel}
+                    <span aria-hidden="true">{sc.gameEmoji}</span>
+                    <span>{sc.shortLabel}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Row 2: Compact Plain-Language Live Status & Explanation */}
+          {/* Row 2: 3 Super-Simple Traffic-Light Status Pills + 1-Line Explanation */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
-            <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10.5px]">
-              <div className="rounded-lg bg-white/[0.05] border border-white/10 px-2.5 py-1.5">
-                <div className="text-[#8FA5A0] uppercase tracking-wider text-[9px]">Sumber Listrik</div>
+            <div className="lg:col-span-5 grid grid-cols-3 gap-1.5 text-[11px]">
+              <div className="rounded-xl bg-[#F4F2EA] border border-[#14302D]/10 px-2.5 py-1.5">
+                <div className="text-[9.5px] font-bold uppercase text-[#55645F]">⚡ Listrik</div>
                 <div
-                  className={`mt-0.5 font-semibold truncate ${
-                    scenarioId === "power_outage" ? "text-[#F2C46B]" : "text-[#7FD3A0]"
+                  className={`font-extrabold truncate ${
+                    scenarioId === "power_outage" ? "text-[#C96B00]" : "text-[#1E874B]"
                   }`}
                 >
                   {activeScenario.vbusVolt}
                 </div>
               </div>
 
-              <div className="rounded-lg bg-white/[0.05] border border-white/10 px-2.5 py-1.5">
-                <div className="text-[#8FA5A0] uppercase tracking-wider text-[9px]">Air 4 Kolam</div>
-                <div className="mt-0.5 font-semibold text-[#F3F1EC] tnum truncate">
+              <div className="rounded-xl bg-[#F4F2EA] border border-[#14302D]/10 px-2.5 py-1.5">
+                <div className="text-[9.5px] font-bold uppercase text-[#55645F]">💧 Air Kolam</div>
+                <div className="font-extrabold text-[#14302D] truncate">
                   pH {activeScenario.ph} · {activeScenario.tempC}
                 </div>
               </div>
 
-              <div className="rounded-lg bg-white/[0.05] border border-white/10 px-2.5 py-1.5">
-                <div className="text-[#8FA5A0] uppercase tracking-wider text-[9px]">Aerator</div>
-                <div className="mt-0.5 font-semibold text-[#8CC2BA] truncate">
-                  {activeScenario.relayStateText}
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-white/[0.05] border border-white/10 px-2.5 py-1.5">
-                <div className="text-[#8FA5A0] uppercase tracking-wider text-[9px]">Ikan Lele</div>
-                <div className="mt-0.5 font-semibold text-[#F3F1EC] truncate">
+              <div className="rounded-xl bg-[#F4F2EA] border border-[#14302D]/10 px-2.5 py-1.5">
+                <div className="text-[9.5px] font-bold uppercase text-[#55645F]">🐟 Ikan Lele</div>
+                <div className="font-extrabold text-[#197D70] truncate">
                   {activeScenario.fishBehaviorText}
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-6 rounded-xl bg-[#111D1C]/92 border border-[#8CC2BA]/25 px-3 py-2">
-              <span className="mono-label text-[9.5px] font-bold text-[#8CC2BA] mr-1.5">
-                CARA KERJA SAAT INI:
-              </span>
-              <span className="text-[11.5px] leading-snug text-[#DCE6E3]">
-                {activeScenario.plainNarration}
-              </span>
+            <div className="lg:col-span-7 rounded-xl bg-[#E7F7F4] border border-[#197D70]/25 px-3 py-1.5 text-[12px] leading-snug text-[#14302D]">
+              <strong className="text-[#14534B] mr-1">Penjelasan Gampang:</strong>
+              <span>{activeScenario.plainNarration}</span>
             </div>
           </div>
         </div>
