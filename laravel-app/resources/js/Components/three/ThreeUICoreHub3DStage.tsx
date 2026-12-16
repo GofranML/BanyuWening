@@ -999,8 +999,6 @@ function createRobloxPetambakAvatar(
       loadedTex.needsUpdate = true;
       headMat.color.setHex(0xffffff);
       headMat.map = loadedTex;
-      headMat.bumpMap = loadedTex;
-      headMat.bumpScale = 0.0042;
       headMat.needsUpdate = true;
       textures.push(loadedTex);
       onFaceLoaded?.();
