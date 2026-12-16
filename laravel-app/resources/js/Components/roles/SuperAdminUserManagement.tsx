@@ -450,7 +450,7 @@ export function SuperAdminUserManagement({
                 type="text"
                 value={pondName}
                 onChange={(e) => setPondName(e.target.value)}
-                placeholder="Kolam Terpal 01 / Kolam Bioflok A"
+                placeholder="Kolam Terpal 01 / Kolam Lele A"
                 className="w-full h-10 px-3 bg-surface-2 border border-line rounded-[6px] text-[13px] text-ink focus:outline-hidden focus:border-brand"
               />
             </div>

@@ -119,7 +119,7 @@ export interface CameraPresetSpec {
 export const CAMERA_PRESETS: Record<CameraFocusPresetId, CameraPresetSpec> = {
   petambak_arena: {
     id: "petambak_arena",
-    label: "Lihat Tambak Bioflok & 4 Kolam",
+    label: "Lihat Area Tambak & 4 Kolam",
     shortLabel: "Area 4 Kolam",
     yaw: 0.30,
     pitch: 0.38,
@@ -144,9 +144,9 @@ export const CAMERA_PRESETS: Record<CameraFocusPresetId, CameraPresetSpec> = {
     id: "petambak_closeup",
     label: "Lihat Dekat Wajah Petambak",
     shortLabel: "Wajah Petambak",
-    yaw: 0.18,
-    pitch: 0.08,
-    dist: 1.52,
+    yaw: 0.28,
+    pitch: 0.07,
+    dist: 1.44,
     lookAt: [0.0, 0.42, 1.48],
     explodeHub: 0,
     explodePondBox: 0,
@@ -635,9 +635,9 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
   },
   {
     id: "tarpaulin_ponds",
-    designator: "4 Kolam Bioflok",
+    designator: "4 Kolam Terpal",
     categoryLabel: "AREA KOLAM LELE",
-    shortLabel: "4 Kolam Terpal Bundar Wiremesh Bioflok",
+    shortLabel: "4 Kolam Terpal Bundar Rangka Besi",
     board: "pond",
     anchorType: "pond_basin",
     localPos: [0.0, 0.18, 0.35],
@@ -656,7 +656,7 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
   {
     id: "aerator_diffuser",
     designator: "Blower & Gelembung",
-    categoryLabel: "MESIN OKSIGEN BIOFLOK",
+    categoryLabel: "MESIN OKSIGEN KOLAM",
     shortLabel: "Mesin Blower Hi-Blow & Pipa Manifold Oksigen",
     board: "pond",
     anchorType: "pond_aerator",
@@ -666,7 +666,7 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
     mainFunction:
       "Mesin blower udara di rumah jaga yang membagi oksigen lewat pipa manifold dan kran pengatur ke selang uniring di dasar 4 kolam.",
     clientPitch:
-      "Menyala otomatis saat oksigen turun di dini hari, mencegah ikan lele stres atau mati mendadak dan menjaga bakteri bioflok tetap aktif.",
+      "Menyala otomatis saat oksigen turun di dini hari, mencegah ikan lele stres atau mati mendadak dan menjaga sirkulasi oksigen air kolam tetap segar.",
     plainDetail:
       "Coba tekan tombol 'Tes Oksigen' di bawah untuk melihat blower bergetar kencang dan menyemburkan gelembung putih deras ke semua kolam!",
     relatedScenario: "low_do_fuzzy",
@@ -744,7 +744,7 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
     cameraPreset: "petambak_closeup",
     petambakTarget: [0.1, 1.38],
     mainFunction:
-      "Karakter petambak bebas berjalan mengelilingi seluruh kawasan tambak — dari 4 kolam bioflok, rumah jaga, pematang kolam tanah, hingga jembatan kayu irigasi.",
+      "Karakter petambak bebas berjalan mengelilingi seluruh kawasan tambak — dari 4 kolam bundar, rumah jaga, pematang kolam tanah, hingga jembatan kayu irigasi.",
     clientPitch:
       "Klik lantai/tanah/pematang mana saja, geser joystick, atau tekan W/A/S/D (+ Shift untuk lari, Space untuk loncat) sambil scroll / cubit touchpad untuk zoom!",
     plainDetail:

@@ -236,7 +236,7 @@ function createHoneyBoardwalkTexture(THREE: any, maxAniso: number) {
 }
 
 /**
- * Galvanized Steel Wiremesh M8 Grid Texture (transparent cutout) for 1:1 Bioflok Round Ponds.
+ * Galvanized Steel Wiremesh M8 Grid Texture (transparent cutout) for Round Catfish Ponds.
  */
 function createWiremeshTexture(THREE: any, maxAniso: number) {
   const S = 512;
@@ -654,7 +654,7 @@ function createPetambakBadgeTexture(THREE: any) {
   ctx.fillText("PETAMBAK", 128, 92);
   ctx.fillStyle = "#1D7E4E";
   ctx.font = "bold 17px sans-serif";
-  ctx.fillText("4 KOLAM BIOFLOK", 128, 122);
+  ctx.fillText("4 KOLAM LELE", 128, 122);
   const tex = new THREE.CanvasTexture(canvas);
   tex.encoding = THREE.sRGBEncoding;
   tex.needsUpdate = true;
@@ -982,9 +982,9 @@ function createRobloxPetambakAvatar(
   });
   const headMat = new THREE.MeshStandardMaterial({
     color: 0xcc9a7b,
-    roughness: 0.72,
+    roughness: 0.62,
     metalness: 0.0,
-    envMapIntensity: 0.16,
+    envMapIntensity: 0.18,
   });
 
   const textures: any[] = [capingTex, vestTex, badgeTex, phoneTex];
@@ -999,6 +999,8 @@ function createRobloxPetambakAvatar(
       loadedTex.needsUpdate = true;
       headMat.color.setHex(0xffffff);
       headMat.map = loadedTex;
+      headMat.bumpMap = loadedTex;
+      headMat.bumpScale = 0.0042;
       headMat.needsUpdate = true;
       textures.push(loadedTex);
       onFaceLoaded?.();
@@ -1210,61 +1212,168 @@ function createRobloxPetambakAvatar(
   const rightArm = buildRobloxArm(0.245, "phone");
   upperTorso.add(leftArm.upperArm, rightArm.upperArm);
 
-  // --- SCULPTED HIGH-DETAIL HEAD WITH SUBTLE 3D FACIAL RELIEF & 2048x1024 CYLINDRICAL UVs ---
+  // --- SCULPTED HIGH-RES ROUNDED-BLOCK 3D HEAD WITH PIXEL-LOCKED EXTRUDED FACIAL ANATOMY ---
   const headGroup = new THREE.Group();
   headGroup.position.y = 0.31;
   upperTorso.add(headGroup);
 
   const headH = 0.278;
-  const headPts = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.095, 0.004),
-    new THREE.Vector2(0.132, 0.024),
-    new THREE.Vector2(0.142, 0.052),
-    new THREE.Vector2(0.146, 0.082),
-    new THREE.Vector2(0.146, 0.115),
-    new THREE.Vector2(0.146, 0.148),
-    new THREE.Vector2(0.146, 0.180),
-    new THREE.Vector2(0.144, 0.210),
-    new THREE.Vector2(0.136, 0.240),
-    new THREE.Vector2(0.104, 0.268),
-    new THREE.Vector2(0.0, headH),
-  ];
-  // phiStart = Math.PI moves the LatheGeometry seam to -Z (back of head, hidden under hair) -> ZERO vertical crease on Prabowo's face!
-  const radialSegs = 48;
+  const baseHeadR = 0.145;
+  const ringCount = 72;
+  const headPts: any[] = [];
+  for (let k = 0; k <= ringCount; k++) {
+    const t = k / ringCount;
+    const y = t * headH;
+    let r = baseHeadR;
+    if (t < 0.16) {
+      r = baseHeadR * Math.sin((t / 0.16) * (Math.PI / 2));
+    } else if (t > 0.8) {
+      r = baseHeadR * Math.cos(((t - 0.8) / 0.2) * (Math.PI / 2));
+    } else {
+      const midT = (t - 0.16) / 0.64;
+      r = baseHeadR * (0.985 + 0.015 * Math.sin(midT * Math.PI));
+    }
+    headPts.push(new THREE.Vector2(Math.max(0, r), y));
+  }
+
+  // phiStart = Math.PI keeps LatheGeometry seam hidden at -Z (back of head under hair) -> zero face seam
+  const radialSegs = 144;
   const headGeo = new THREE.LatheGeometry(headPts, radialSegs, Math.PI, Math.PI * 2);
   const posAttr = headGeo.attributes.position;
   const uvArr = new Float32Array(posAttr.count * 2);
   const ptsPerCol = headPts.length;
+
+  const smoothstep = (e0: number, e1: number, x: number) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const g2 = (u: number, v: number, u0: number, v0: number, su: number, sv: number) => {
+    const du = (u - u0) / su;
+    const dv = (v - v0) / sv;
+    return Math.exp(-(du * du + dv * dv));
+  };
+  const segGroove = (
+    u: number,
+    v: number,
+    u1: number,
+    v1: number,
+    u2: number,
+    v2: number,
+    widthU: number
+  ) => {
+    const vScale = 0.48;
+    const du = u2 - u1;
+    const dv = (v2 - v1) * vScale;
+    const lenSq = du * du + dv * dv || 1e-6;
+    const pu = u - u1;
+    const pv = (v - v1) * vScale;
+    const proj = clamp((pu * du + pv * dv) / lenSq, 0, 1);
+    const cu = pu - du * proj;
+    const cv = pv - dv * proj;
+    return Math.exp(-(cu * cu + cv * cv) / (widthU * widthU));
+  };
+
   for (let i = 0; i < posAttr.count; i++) {
     let vx = posAttr.getX(i);
-    const vy = posAttr.getY(i);
+    let vy = posAttr.getY(i);
     let vz = posAttr.getZ(i);
-    const angle = Math.atan2(vx, vz); // 0 at +Z (front face)
+    const col = Math.floor(i / ptsPerCol);
+    const u = col / radialSegs; // 0.5 dead-center at +Z, seamless 0..1 at -Z back
     const vNorm = clamp(vy / headH, 0, 1);
 
-    // Subtle 3D anatomical facial relief around front (+Z) so head has real sculptural depth
-    if (vz > 0.04) {
-      const noseX = Math.exp(-Math.pow(angle / 0.16, 2));
-      const noseY = Math.exp(-Math.pow((vNorm - 0.485) / 0.095, 2));
-      const noseBump = 0.016 * noseX * noseY;
-      const browX = Math.exp(-Math.pow(angle / 0.42, 2));
-      const browY = Math.exp(-Math.pow((vNorm - 0.69) / 0.055, 2));
-      const browBump = 0.004 * browX * browY;
-      const chinX = Math.exp(-Math.pow(angle / 0.28, 2));
-      const chinY = Math.exp(-Math.pow((vNorm - 0.22) / 0.065, 2));
-      const chinBump = 0.004 * chinX * chinY;
-      const radialPush = noseBump + browBump + chinBump;
-      if (radialPush > 0.0001) {
-        const lenXZ = Math.hypot(vx, vz) || 1;
-        vx += (vx / lenXZ) * radialPush;
-        vz += (vz / lenXZ) * radialPush;
-        posAttr.setXYZ(i, vx, vy, vz);
+    // 1. Rounded-block Roblox skull & jawline silhouette (superellipse n=3.2)
+    const lenXZ = Math.hypot(vx, vz);
+    if (lenXZ > 0.0005) {
+      const angle = Math.atan2(vx, vz); // 0 at +Z front
+      const blockEnv = smoothstep(0.06, 0.2, vNorm) * (1 - smoothstep(0.78, 0.93, vNorm));
+      const ca = Math.abs(Math.cos(angle));
+      const sa = Math.abs(Math.sin(angle));
+      const superR = 1.0 / Math.pow(Math.pow(ca, 3.2) + Math.pow(sa, 3.2), 1 / 3.2);
+      const blockScale = lerp(1.0, superR * 0.985, blockEnv * 0.72);
+      vx *= blockScale;
+      vz *= blockScale;
+    }
+
+    // 2. Pixel-locked 3D facial extrusion & carving registered to /pics/petambak-roblox-head.png
+    if (u > 0.31 && u < 0.69 && vNorm > 0.14 && vNorm < 0.86) {
+      const uMask = 1 - smoothstep(0.135, 0.185, Math.abs(u - 0.5));
+      const vMask = smoothstep(0.14, 0.2, vNorm) * (1 - smoothstep(0.79, 0.86, vNorm));
+      const faceMask = uMask * vMask;
+
+      if (faceMask > 0.001) {
+        let dz = 0;
+        let dy = 0;
+
+        // Forehead block dome & vertical glabella frown crease
+        dz += 0.007 * g2(u, vNorm, 0.5, 0.765, 0.085, 0.055);
+        dz -= 0.0065 * g2(u, vNorm, 0.508, 0.735, 0.009, 0.042);
+
+        // Arched supraorbital brow ridges (alis kiri & kanan)
+        const leftBrowArch = 0.706 - 0.18 * Math.pow(u - 0.458, 2);
+        const rightBrowArch = 0.696 - 0.18 * Math.pow(u - 0.55, 2);
+        dz += 0.0125 * g2(u, vNorm, 0.452, leftBrowArch, 0.034, 0.017);
+        dz += 0.0125 * g2(u, vNorm, 0.556, rightBrowArch, 0.034, 0.017);
+
+        // Recessed eye sockets + 3D convex eyeballs/eyelids + under-eye bags
+        dz -= 0.0135 * g2(u, vNorm, 0.455, 0.668, 0.028, 0.024);
+        dz -= 0.0135 * g2(u, vNorm, 0.56, 0.656, 0.028, 0.024);
+        dz += 0.0095 * g2(u, vNorm, 0.455, 0.668, 0.014, 0.011);
+        dz += 0.0095 * g2(u, vNorm, 0.56, 0.656, 0.014, 0.011);
+        dz += 0.0055 * g2(u, vNorm, 0.455, 0.634, 0.025, 0.011);
+        dz += 0.0055 * g2(u, vNorm, 0.558, 0.624, 0.025, 0.011);
+
+        // Prominent 3D extruded nose bridge, bulbous tip, flared nostril wings & recessed nostril cavities
+        dz += 0.019 * g2(u, vNorm, 0.503, 0.595, 0.018, 0.068);
+        const noseTipLobe = g2(u, vNorm, 0.501, 0.505, 0.024, 0.036);
+        dz += 0.039 * noseTipLobe;
+        dy -= 0.0055 * g2(u, vNorm, 0.501, 0.495, 0.024, 0.026);
+        dz += 0.022 * g2(u, vNorm, 0.458, 0.494, 0.017, 0.022);
+        dz += 0.022 * g2(u, vNorm, 0.541, 0.486, 0.017, 0.022);
+        dz -= 0.0115 * g2(u, vNorm, 0.473, 0.472, 0.01, 0.011);
+        dz -= 0.0115 * g2(u, vNorm, 0.526, 0.468, 0.01, 0.011);
+        dz -= 0.007 * g2(u, vNorm, 0.5, 0.452, 0.032, 0.012);
+
+        // Full malar cheekbones & diagonal nasolabial smile folds
+        dz += 0.0165 * g2(u, vNorm, 0.412, 0.548, 0.038, 0.068);
+        dz += 0.0165 * g2(u, vNorm, 0.59, 0.538, 0.038, 0.068);
+        dz -= 0.0105 * segGroove(u, vNorm, 0.45, 0.495, 0.426, 0.375, 0.0105);
+        dz -= 0.0105 * segGroove(u, vNorm, 0.547, 0.486, 0.568, 0.36, 0.0105);
+
+        // Philtrum dimple, extruded Cupid's-bow upper lip, engraved mouth parting line & full lower lip
+        dz -= 0.004 * g2(u, vNorm, 0.499, 0.426, 0.009, 0.018);
+        dz += 0.0175 * g2(u, vNorm, 0.497, 0.392, 0.044, 0.016);
+        dz +=
+          0.0035 *
+          (g2(u, vNorm, 0.485, 0.396, 0.012, 0.01) + g2(u, vNorm, 0.511, 0.396, 0.012, 0.01));
+
+        const vMouth = 0.363 + 2.2 * Math.pow(u - 0.496, 2);
+        const mouthCleft =
+          Math.exp(-Math.pow((vNorm - vMouth) / 0.0085, 2)) *
+          Math.exp(-Math.pow((u - 0.496) / 0.052, 4));
+        dz -= 0.0145 * mouthCleft;
+        dz -= 0.006 * g2(u, vNorm, 0.436, 0.375, 0.012, 0.012);
+        dz -= 0.006 * g2(u, vNorm, 0.554, 0.361, 0.012, 0.012);
+
+        dz += 0.0195 * g2(u, vNorm, 0.497, 0.336, 0.039, 0.017);
+        dy -= 0.002 * g2(u, vNorm, 0.497, 0.33, 0.036, 0.012);
+
+        // Labiomental chin crease, firm chin boss & blocky mandibular jaw corners
+        dz -= 0.0095 * g2(u, vNorm, 0.5, 0.302, 0.036, 0.013);
+        dz += 0.0175 * g2(u, vNorm, 0.497, 0.246, 0.038, 0.038);
+        dz += 0.011 * g2(u, vNorm, 0.395, 0.265, 0.032, 0.048);
+        dz += 0.011 * g2(u, vNorm, 0.605, 0.265, 0.032, 0.048);
+
+        // Project primarily forward (+Z) with soft radial blending so features protrude cleanly in 3D profile
+        const scaledDz = dz * faceMask;
+        const curLenXZ = Math.hypot(vx, vz) || 1;
+        vz += scaledDz * 0.82 + (vz / curLenXZ) * scaledDz * 0.18;
+        vx += (vx / curLenXZ) * scaledDz * 0.18;
+        vy += dy * faceMask;
       }
     }
 
-    const col = Math.floor(i / ptsPerCol);
-    uvArr[i * 2] = col / radialSegs; // 0.5 dead-center at +Z, seamless 0..1 at -Z back!
+    posAttr.setXYZ(i, vx, vy, vz);
+    uvArr[i * 2] = u;
     uvArr[i * 2 + 1] = vNorm;
   }
   headGeo.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
@@ -1278,18 +1387,18 @@ function createRobloxPetambakAvatar(
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), skinMat);
     ear.scale.set(0.55, 1.15, 0.85);
-    ear.position.set(side * 0.142, 0.132, -0.012);
+    ear.position.set(side * 0.144, 0.132, -0.012);
     headGroup.add(ear);
   }
 
-  // Smooth wraparound sculpted dark hair cap (clean 360-degree side & back profile, zero blocky sideburns!)
+  // Smooth wraparound sculpted dark hair cap (fits cleanly over rounded-block back cranium)
   const hairBackCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.148, 0.146, 0.165, 28, 1, false, Math.PI * 0.42, Math.PI * 1.16),
+    new THREE.CylinderGeometry(0.153, 0.151, 0.168, 32, 1, false, Math.PI * 0.42, Math.PI * 1.16),
     hairMat
   );
-  hairBackCap.position.set(0, 0.168, -0.002);
-  const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.148, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46), hairMat);
-  hairCrown.scale.set(1.0, 0.65, 1.0);
+  hairBackCap.position.set(0, 0.168, -0.004);
+  const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.152, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46), hairMat);
+  hairCrown.scale.set(1.03, 0.66, 1.04);
   hairCrown.position.set(0, 0.214, -0.006);
   headGroup.add(hairBackCap, hairCrown);
 
@@ -2286,7 +2395,7 @@ export function ThreeUICoreHub3DStage({
       scene.add(mtn);
     }
 
-    // Main Concrete & Paving-Block Bioflok Inspection Deck (ends cleanly at z = 4.76 before the sunken drainage channel!)
+    // Main Concrete & Paving-Block Pond Inspection Deck (ends cleanly at z = 4.76 before the sunken drainage channel!)
     const mainWalkway = new THREE.Mesh(
       createRoundedBoxGeo(THREE, 15.0, 0.12, 8.8, 0.22, 0.02),
       new THREE.MeshStandardMaterial({ color: 0xffffff, map: deckTex, roughness: 0.82, envMapIntensity: 0.24 })
@@ -2431,7 +2540,7 @@ export function ThreeUICoreHub3DStage({
     addEarthenPond(14.2, 2.0, 5.6, 8.2);
     addEarthenPond(0.0, -9.4, 11.4, 5.2);
 
-    // High-Clearance Galvanized Steel Pipe Truss & Adaptive Paranet Shading Canopy (cleanly over Bioflok Ponds z=0.95..5.10, y=4.15)
+    // High-Clearance Galvanized Steel Pipe Truss & Adaptive Paranet Shading Canopy (cleanly over Round Ponds z=0.95..5.10, y=4.15)
     const paranetCanopyGroup = new THREE.Group();
     const canopyY = 4.15;
     const canopyPosts: Array<[number, number]> = [
@@ -2737,7 +2846,7 @@ export function ThreeUICoreHub3DStage({
       sack.castShadow = true;
       farmPropsGrp.add(sack);
     }
-    // 2 Blue Bioflok Probiotic / Molasses Drums with Black Clamping Lids
+    // 2 Blue Probiotic / Molasses Drums with Black Clamping Lids
     for (let d = 0; d < 2; d++) {
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.76, 18), drumBlueMat);
       drum.position.set(0.95 + d * 0.56, 0.38, 0.08 - d * 0.18);
@@ -3163,7 +3272,7 @@ export function ThreeUICoreHub3DStage({
     tagInteractive(lidLcdLayer, "u6_rtc_lcd");
 
     // =========================================================================
-    // 3. 4 REALISTIC 1:1 BIOFLOK KOLAM TERPAL BUNDAR (WIREMESH + CENTRAL DRAIN + 22 LELE)
+    // 3. 4 REALISTIC KOLAM TERPAL BUNDAR (WIREMESH + CENTRAL DRAIN + 22 LELE)
     // =========================================================================
     const pondGroup = new THREE.Group();
     rootGroup.add(pondGroup);
@@ -3223,7 +3332,7 @@ export function ThreeUICoreHub3DStage({
       basinGrp.position.copy(end);
       pondGroup.add(basinGrp);
 
-      // Authentic 1:1 Bioflok Round Tarpaulin Pond (radius = 1.04) with 360° Rim, Wiremesh M8 Cage & Connected Central Drain
+      // Authentic Round Tarpaulin Pond (radius = 1.04) with 360° Rim, Wiremesh M8 Cage & Connected Central Drain
       const basinShellGrp = new THREE.Group();
       const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.13, 1.18, 0.16, 36), concreteMat);
       plinth.position.y = -0.36;
@@ -3279,7 +3388,7 @@ export function ThreeUICoreHub3DStage({
         basinShellGrp.add(clip);
       }
 
-      // Sloped conical bioflok bottom (cono) + Perforated White PVC Central Drain Strainer
+      // Sloped conical pond bottom (cono) + Perforated White PVC Central Drain Strainer
       const floorPlate = new THREE.Mesh(
         new THREE.CylinderGeometry(1.01, 0.16, 0.06, 36),
         new THREE.MeshStandardMaterial({ color: 0x133e54, roughness: 0.78, envMapIntensity: 0.24 })
@@ -3371,7 +3480,7 @@ export function ThreeUICoreHub3DStage({
       );
       cablesGroup.add(airHoseMesh);
 
-      // Realistic Bioflok Olive-Teal Water Surface Shader (natural aquaculture look, never neon!)
+      // Realistic Aquaculture Olive-Teal Water Surface Shader (natural aquaculture look, never neon!)
       const waterUniforms = {
         uTime: { value: 0 },
         uFault: { value: 0 },
@@ -3398,7 +3507,7 @@ export function ThreeUICoreHub3DStage({
             float r = length(p);
             float wave = sin(r * 18.0 - uTime * 3.0) * 0.5 + 0.5;
             float caustic = sin(p.x * 12.0 + uTime * 1.5) * cos(p.y * 12.0 - uTime * 1.3) * 0.5 + 0.5;
-            // Realistic bioflok catfish pond olive-teal water with soft aerator micro-foam
+            // Realistic catfish pond olive-teal water with soft aerator micro-foam
             vec3 healthy = mix(vec3(0.09, 0.34, 0.36), vec3(0.24, 0.52, 0.50), wave * 0.32 + caustic * 0.58);
             vec3 lowDo = mix(vec3(0.34, 0.31, 0.12), vec3(0.62, 0.52, 0.22), wave * 0.5 + caustic * 0.5);
             vec3 fault = mix(vec3(0.22, 0.38, 0.14), vec3(0.45, 0.58, 0.22), wave * 0.5 + caustic * 0.5);
@@ -3922,7 +4031,7 @@ export function ThreeUICoreHub3DStage({
           let nx = clamp(petambak.x + vx * dt, -43.0, 43.0);
           let nz = clamp(petambak.z + vz * dt, -43.0, 43.0);
 
-          // Gentle sliding collision ONLY around solid 3D bioflok ponds, CoreHub table, Toren & water interiors
+          // Gentle sliding collision ONLY around solid 3D round ponds, CoreHub table, Toren & water interiors
           for (const ob of pondObstacles) {
             const dx = nx - ob.x;
             const dz = nz - ob.z;
@@ -4572,7 +4681,7 @@ export function ThreeUICoreHub3DStage({
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
       renderer.setSize(w, h, false);
       camera.aspect = aspect;
-      // Portrait-adaptive FOV so mobile phones frame all 4 bioflok ponds & Petambak cleanly!
+      // Portrait-adaptive FOV so mobile phones frame all 4 ponds & Petambak cleanly!
       camera.fov = aspect < 0.95 ? clamp(42 / Math.pow(aspect, 0.36), 42, 58) : 42;
       camera.updateProjectionMatrix();
       drawFrame(performance.now());
@@ -4683,7 +4792,7 @@ export function ThreeUICoreHub3DStage({
         {fallbackMode ? (
           <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center bg-[#122423] text-[#EDEAE2]">
             <div className="mono-label text-[11px] font-bold text-[#7FD3A0]">PRATINJAU 3D BANYUWENING</div>
-            <div className="mt-2 text-[19px] font-bold">Tambak Bioflok &amp; Kotak Pintar 4 Kolam Lele</div>
+            <div className="mt-2 text-[19px] font-bold">Tambak &amp; Kotak Pintar 4 Kolam Lele</div>
             <p className="mt-2 max-w-[46ch] text-[14px] text-[#B6C7C3]">{activeScenario.plainNarration}</p>
           </div>
         ) : (
@@ -4773,7 +4882,7 @@ export function ThreeUICoreHub3DStage({
               Jelajahi Dunia Tambak 3D
             </h3>
             <p className="mt-2 text-[12.5px] sm:text-[13px] leading-relaxed text-[#C2D3CF]">
-              Kelilingi area tambak lele bioflok, uji simulasi kerja alat secara langsung, dan lihat
+              Kelilingi area tambak ikan lele, uji simulasi kerja alat secara langsung, dan lihat
               cara BanyuWening menjaga kualitas air kolam.
             </p>
             <div className="mt-5 flex items-center justify-center">

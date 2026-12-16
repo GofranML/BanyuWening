@@ -686,7 +686,7 @@ export function TenantDeviceCrudPanel({
                     required
                     value={deviceName}
                     onChange={(e) => setDeviceName(e.target.value)}
-                    placeholder="Node Telemetry Tambak Bioflok 3"
+                    placeholder="Node Telemetry Tambak Lele 3"
                     className="w-full min-h-[44px] px-3 bg-surface-2 border border-line rounded-[6px] text-[13px] text-ink focus:outline-hidden focus:border-brand"
                   />
                 </div>

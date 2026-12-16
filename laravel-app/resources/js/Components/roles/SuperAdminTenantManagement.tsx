@@ -1057,7 +1057,7 @@ export function SuperAdminTenantManagement({
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Contoh: Paket kemitraan Klaster Sleman Timur, kapasitas 8 kolam bioflok."
+                  placeholder="Contoh: Paket kemitraan Klaster Sleman Timur, kapasitas 8 kolam terpal."
                   className="w-full p-3 bg-surface-2 border border-line rounded-[6px] text-[13px] text-ink focus:outline-hidden focus:border-brand"
                 />
               </div>

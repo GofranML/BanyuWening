@@ -2426,7 +2426,7 @@ curl -X POST ${origin}/api/http/ota/status \\
                 <input
                   type="text"
                   required
-                  placeholder="Kolam Bioflok B1"
+                  placeholder="Kolam Lele B1"
                   value={regPondName}
                   onChange={(e) => setRegPondName(e.target.value)}
                   className="w-full h-9 px-3 rounded-[6px] bg-surface-2 border border-line text-xs text-ink"
