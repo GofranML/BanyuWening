@@ -3,12 +3,14 @@ import {
   ArrowUp,
   ChevronDown,
   CloudSun,
+  FlaskConical,
   Layers,
   MapPin,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Play,
+  Smartphone,
   Sparkles,
   User,
   X,
@@ -18,12 +20,46 @@ import {
   CAMERA_PRESETS,
   HARDWARE_HOTSPOTS,
   SIMULATION_SCENARIOS,
+  computeMlPrediction,
+  createDefaultPondsState,
   type ArchChapterSpec,
+  type BubbleTargetType,
   type CameraFocusPresetId,
   type CoreHubPhase,
   type HardwareHotspotSpec,
+  type PetambakAction,
+  type PondSimState,
   type SimulationScenarioId,
+  type TargetPondScope,
+  type V2ScenarioId,
+  type WaFlowStep,
 } from "./banyuweningHardwareCatalog";
+import {
+  createContactShadowTexture,
+  createPbrBoardwalkWood,
+  createPbrConcrete,
+  createPbrCoreHubPcb,
+  createPbrCorrugatedRoof,
+  createPbrFeedSack,
+  createPbrMeadowGrass,
+  createPbrPondSensorPcb,
+  createPbrTarpaulin,
+  disposePbrPack,
+} from "./banyuweningPbrTextures";
+import {
+  buildEnhancedFiveSensorsRig,
+  buildFeedStorageStation,
+  buildGensetBatteryUnit,
+  buildPetambakProps,
+  buildWeatherAndEffectPools,
+  type FiveSensorRig,
+} from "./banyuweningSceneBuilders";
+import {
+  ContextualBubbleMenu,
+  LcdZoomModal,
+  PhoneNotificationMockup,
+  ScenarioMiniLabDrawer,
+} from "./ThreeUIScenarioOverlays";
 
 export type { CoreHubPhase, SimulationScenarioId, CameraFocusPresetId };
 
@@ -1526,6 +1562,74 @@ export function ThreeUICoreHub3DStage({
   const [nearbyStationPhase, setNearbyStationPhase] = useState<CoreHubPhase | null>(null);
   const [stageFocused, setStageFocused] = useState<boolean>(false);
 
+  // Full 12-Scenario Interactive State (Per-Pond 5 Sensors, Bubble Menu, Offline UPS, OTA, ML)
+  const [ponds, setPonds] = useState<PondSimState[]>(() => createDefaultPondsState());
+  const [activePondIdx, setActivePondIdx] = useState<number>(0);
+  const [bubbleTarget, setBubbleTarget] = useState<BubbleTargetType | null>(null);
+  const [showMiniLab, setShowMiniLab] = useState<boolean>(false);
+  const [showPhoneMockup, setShowPhoneMockup] = useState<boolean>(false);
+  const [showLcdModal, setShowLcdModal] = useState<boolean>(false);
+  const [xrayMode, setXrayMode] = useState<boolean>(false);
+  const [offlineLogsCount, setOfflineLogsCount] = useState<number>(0);
+  const [lastSyncCount, setLastSyncCount] = useState<number>(0);
+  const [alertAcknowledged, setAlertAcknowledged] = useState<boolean>(false);
+  const [mlValidationCount, setMlValidationCount] = useState<number>(0);
+  const [otaProgress, setOtaProgress] = useState<number | null>(null);
+  const [petambakStatusText, setPetambakStatusText] = useState<string>("Petambak (Klik Aksi)");
+  const [targetScope, setTargetScope] = useState<TargetPondScope>("all");
+  const [activeV2Scenario, setActiveV2Scenario] = useState<V2ScenarioId | null>(null);
+  const [waFlowStep, setWaFlowStep] = useState<WaFlowStep>("idle");
+  const [gensetActive, setGensetActive] = useState<boolean>(false);
+
+  const pondsRef = useRef<PondSimState[]>(ponds);
+  const bubbleTargetRef = useRef<BubbleTargetType | null>(bubbleTarget);
+  const xrayModeRef = useRef<boolean>(xrayMode);
+  const offlineLogsRef = useRef<number>(offlineLogsCount);
+  const otaProgressRef = useRef<number | null>(otaProgress);
+  const gensetActiveRef = useRef<boolean>(gensetActive);
+  const waTimersRef = useRef<number[]>([]);
+  const bubbleDomRef = useRef<HTMLDivElement | null>(null);
+
+  pondsRef.current = ponds;
+  bubbleTargetRef.current = bubbleTarget;
+  xrayModeRef.current = xrayMode;
+  offlineLogsRef.current = offlineLogsCount;
+  otaProgressRef.current = otaProgress;
+  gensetActiveRef.current = gensetActive;
+
+  const clearWaTimers = useCallback(() => {
+    waTimersRef.current.forEach((id) => {
+      window.clearTimeout(id);
+      window.clearInterval(id);
+    });
+    waTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearWaTimers();
+  }, [clearWaTimers]);
+
+  // Petambak Action Queue State Machine (Feed Bucket, Flashlight LCD Check, Clean Moss, Remediate)
+  const petambakActionRef = useRef<{
+    active: PetambakAction | null;
+    stage: "IDLE" | "WALK_STORAGE" | "SCOOP" | "WALK_TARGET" | "DO_ACTION" | "DONE";
+    stageStartedAt: number;
+    queueIdx: number;
+    throwingPondIdx: number;
+    autoSyncUntil: number;
+    hardResetUntil: number;
+  }>({
+    active: null,
+    stage: "IDLE",
+    stageStartedAt: 0,
+    queueIdx: 0,
+    throwingPondIdx: -1,
+    autoSyncUntil: 0,
+    hardResetUntil: 0,
+  });
+
+  const mlState = useMemo(() => computeMlPrediction(ponds, mlValidationCount), [ponds, mlValidationCount]);
+
   const scenarioRef = useRef<SimulationScenarioId>(scenarioId);
   const presetRef = useRef<CameraFocusPresetId>(cameraPreset);
   const manualExplodeRef = useRef<boolean>(manualExplode);
@@ -1652,31 +1756,433 @@ export function ThreeUICoreHub3DStage({
     }
   }, [focusedHotspotId, applyCameraPreset, walkPetambakTo]);
 
+  // Offline LittleFS log accumulator while PLN Power Outage is active
+  useEffect(() => {
+    if (scenarioId !== "power_outage") return undefined;
+    setOfflineLogsCount((c) => (c === 0 ? 1 : c));
+    const iv = window.setInterval(() => {
+      setOfflineLogsCount((c) => c + 1);
+    }, 2200);
+    return () => window.clearInterval(iv);
+  }, [scenarioId]);
+
+  const handleUpdatePond = useCallback((idx: number, patch: Partial<PondSimState>) => {
+    setAlertAcknowledged(false);
+    setPonds((prev) =>
+      prev.map((p, i) => {
+        if (i !== idx) return p;
+        const next: PondSimState = { ...p, ...patch };
+        if (next.controlMode === "AUTO") {
+          if (next.waterLevel === "SURUT") {
+            next.pumpOn = false;
+            next.aeratorOn = true;
+          } else if (next.ph < 6.0 || next.ph > 8.8 || next.turbidityNtu > 85 || next.tdsPpm > 600) {
+            next.aeratorOn = true;
+            next.pumpOn = true;
+          } else if (next.tempC > 32.5) {
+            next.aeratorOn = true;
+          } else if (!next.mossy) {
+            next.pumpOn = false;
+          }
+        }
+        return next;
+      })
+    );
+    setShowPhoneMockup(true);
+  }, []);
+
+  const handleFeedPonds = useCallback(
+    (pondIndices: number[]) => {
+      if (pondIndices.length === 0) return;
+      manualOverrideUntilRef.current = performance.now() + 6000;
+      setScenarioId("manual_feeding");
+      setActivePondIdx(pondIndices[0]);
+      petambakActionRef.current = {
+        ...petambakActionRef.current,
+        active: { type: "FEED_PONDS", pondIndices },
+        stage: "WALK_STORAGE",
+        stageStartedAt: performance.now(),
+        queueIdx: 0,
+        throwingPondIdx: -1,
+      };
+      walkPetambakTo(3.35, -0.82, false);
+      setPetambakStatusText("🚶 Menuju Tong Pakan...");
+      setGameToast(
+        pondIndices.length > 1
+          ? "🐟 Petambak berjalan ke Tong Pakan untuk memberi makan semua 4 kolam!"
+          : `🐟 Petambak berjalan ke Tong Pakan untuk memberi makan Kolam ${pondIndices[0] + 1}!`
+      );
+      if (presetRef.current === "petambak_closeup") applyCameraPreset("petambak_arena");
+    },
+    [applyCameraPreset, walkPetambakTo]
+  );
+
+  const handleToggleAerator = useCallback((idx: number) => {
+    setPonds((prev) =>
+      prev.map((p, i) =>
+        i === idx ? { ...p, aeratorOn: !p.aeratorOn, controlMode: "MANUAL" } : p
+      )
+    );
+    setGameToast(`🫧 Aerator Kolam ${idx + 1} diubah (MODE MANUAL).`);
+  }, []);
+
+  const handleTogglePump = useCallback((idx: number) => {
+    setPonds((prev) =>
+      prev.map((p, i) => {
+        if (i !== idx) return p;
+        if (p.waterLevel === "SURUT" && !p.pumpOn) {
+          setGameToast("🛡️ Proteksi Anti Dry-Run: Pompa Kolam tidak bisa dinyalakan saat air SURUT!");
+          return p;
+        }
+        setGameToast(`💧 Pompa Sirkulasi Kolam ${idx + 1} ${!p.pumpOn ? "ON" : "OFF"} (MODE MANUAL).`);
+        return { ...p, pumpOn: !p.pumpOn, controlMode: "MANUAL" };
+      })
+    );
+  }, []);
+
+  const handlePetambakCheckLcd = useCallback(() => {
+    manualOverrideUntilRef.current = performance.now() + 5000;
+    petambakActionRef.current = {
+      ...petambakActionRef.current,
+      active: { type: "CHECK_LCD_OFFLINE" },
+      stage: "WALK_TARGET",
+      stageStartedAt: performance.now(),
+      queueIdx: 0,
+      throwingPondIdx: -1,
+    };
+    walkPetambakTo(-0.35, 1.05, false);
+    setPetambakStatusText("🔦 Membawa senter cek LCD CoreHub...");
+    setGameToast("🔦 Petambak menyalakan senter & berjalan ke Box IP65 CoreHub untuk mengecek layar LCD lokal!");
+    applyCameraPreset("corehub_pcb");
+  }, [applyCameraPreset, walkPetambakTo]);
+
+  const handleHardReset = useCallback(() => {
+    petambakActionRef.current.hardResetUntil = performance.now() + 1500;
+    setManualExplode(true);
+    applyCameraPreset("corehub_pcb");
+    setGameToast("🔄 Tombol Hard Reset SW1 ditekan! ESP32 reboot & 8 Relay Shift Register diamankan OFF.");
+  }, [applyCameraPreset]);
+
+  const handleStartOta = useCallback(() => {
+    if (scenarioRef.current === "power_outage") {
+      setGameToast("⚠️ Tidak bisa OTA saat listrik/internet offline. Hidupkan PLN dulu!");
+      return;
+    }
+    setScenarioId("ota_update");
+    setManualExplode(true);
+    applyCameraPreset("corehub_pcb");
+    setOtaProgress(0);
+    setGameToast("☁️ Mengirim paket Firmware Dual-OTA Wi-Fi dari Cloud ke antena ESP32 CoreHub...");
+    let pct = 0;
+    const iv = window.setInterval(() => {
+      pct += 10;
+      if (pct >= 100) {
+        window.clearInterval(iv);
+        setOtaProgress(100);
+        setGameToast("✅ Firmware OTA selesai (100%)! ESP32 reboot mulus tanpa cabut kabel alat.");
+        window.setTimeout(() => setOtaProgress(null), 1800);
+      } else {
+        setOtaProgress(pct);
+      }
+    }, 260);
+  }, [applyCameraPreset]);
+
+  const handleTogglePowerOutage = useCallback(() => {
+    if (scenarioRef.current === "power_outage") {
+      const synced = Math.max(1, offlineLogsRef.current);
+      setLastSyncCount(synced);
+      setOfflineLogsCount(0);
+      petambakActionRef.current.autoSyncUntil = performance.now() + 3000;
+      setScenarioId("normal");
+      setShowPhoneMockup(true);
+      setPetambakStatusText("Petambak (Klik Aksi)");
+      setGameToast(`☀️ Listrik PLN & Wi-Fi pulih! Auto-Sync mengirim ${synced} data LittleFS ke Cloud & WA/Telegram!`);
+      applyCameraPreset("petambak_arena");
+    } else {
+      setLastSyncCount(0);
+      setScenarioId("power_outage");
+      setManualExplode(true);
+      setShowPhoneMockup(true);
+      setPetambakStatusText("⚡ Mati Lampu! Klik Cek LCD");
+      setGameToast(SIMULATION_SCENARIOS.power_outage.gameToast);
+      applyCameraPreset("ups_power");
+    }
+  }, [applyCameraPreset]);
+
+  const handleTriggerV2Scenario = useCallback(
+    (sid: V2ScenarioId, scope: TargetPondScope) => {
+      clearWaTimers();
+      manualOverrideUntilRef.current = performance.now() + 4500;
+      const targetIndices = scope === "all" ? [0, 1, 2, 3] : [scope];
+      const targetLabel = scope === "all" ? "Semua Kolam (1–4)" : `Kolam ${scope + 1}`;
+
+      setTargetScope(scope);
+      setActiveV2Scenario(sid);
+      setWaFlowStep("alert");
+      setShowPhoneMockup(true);
+      setSelectedHotspot(null);
+      setAlertAcknowledged(false);
+      setMossCleaned(false);
+      setScenarioId(sid);
+      onScenarioChange?.(sid);
+
+      if (sid === "power_outage") {
+        setGensetActive(false);
+        setLastSyncCount(0);
+        setPetambakStatusText("⚡ Mati Lampu! Klik Hidupkan Genset");
+        setGameToast("⚡ PLN padam! Sinyal terputus — klik Action Button di kanan HP untuk hidupkan Genset/Baterai.");
+        applyCameraPreset("petambak_arena");
+        return;
+      }
+
+      setPonds(() =>
+        createDefaultPondsState().map((p, idx) => {
+          if (!targetIndices.includes(idx)) return p;
+          if (sid === "ph_acid") return { ...p, ph: 5.5, dosingMode: "none", aeratorCount: 1, aeratorSpeed: 1 };
+          if (sid === "ph_alkaline") return { ...p, ph: 9.2, dosingMode: "none", aeratorCount: 1, aeratorSpeed: 1 };
+          if (sid === "temp_hot") return { ...p, tempC: 34.4, aeratorOn: true, aeratorCount: 1, aeratorSpeed: 1 };
+          if (sid === "temp_cold") return { ...p, tempC: 22.0, aeratorOn: true, aeratorCount: 1, aeratorSpeed: 1 };
+          if (sid === "turbid_dirty") return { ...p, turbidityNtu: 145, tdsPpm: 760, dosingMode: "none" };
+          if (sid === "water_low") return { ...p, waterLevel: "SURUT", pumpOn: false, pumpFilling: false };
+          if (sid === "mud_watchdog") return { ...p, mossy: true, pumpOn: false };
+          return p;
+        })
+      );
+
+      setPetambakStatusText(`⚠️ ${SIMULATION_SCENARIOS[sid].shortLabel} (${targetLabel})`);
+      setGameToast(`⚠️ Simulasi ${SIMULATION_SCENARIOS[sid].shortLabel} aktif di ${targetLabel}! Klik Action Button di kanan HP WA.`);
+      applyCameraPreset("petambak_arena");
+    },
+    [applyCameraPreset, clearWaTimers, onScenarioChange]
+  );
+
   const handleSelectScenario = useCallback(
-    (id: SimulationScenarioId) => {
+    (id: SimulationScenarioId, targetPondIdx?: number) => {
+      if (
+        id === "ph_acid" ||
+        id === "ph_alkaline" ||
+        id === "temp_hot" ||
+        id === "temp_cold" ||
+        id === "turbid_dirty" ||
+        id === "water_low" ||
+        id === "mud_watchdog" ||
+        id === "power_outage"
+      ) {
+        const scope: TargetPondScope =
+          targetPondIdx !== undefined ? (targetPondIdx as 0 | 1 | 2 | 3) : targetScope;
+        handleTriggerV2Scenario(id, scope);
+        return;
+      }
+      const pIdx = targetPondIdx ?? activePondIdx;
       manualOverrideUntilRef.current = performance.now() + 3500;
       const sc = SIMULATION_SCENARIOS[id];
       setScenarioId(id);
       setMossCleaned(false);
+      setAlertAcknowledged(false);
       setGameToast(sc.gameToast);
       onScenarioChange?.(id);
+
+      if (id === "manual_feeding") {
+        handleFeedPonds([pIdx]);
+        return;
+      }
+      if (id === "ota_update") {
+        handleStartOta();
+        return;
+      }
+      setPetambakStatusText("Petambak (Klik Aksi)");
+
+      if (id === "normal") {
+        clearWaTimers();
+        setActiveV2Scenario(null);
+        setWaFlowStep("idle");
+        setPonds(createDefaultPondsState());
+        setXrayMode(false);
+        setManualExplode(false);
+      } else if (id === "tds_pulse") {
+        setXrayMode(true);
+      }
+
       applyCameraPreset(sc.recommendedPreset);
       walkPetambakTo(sc.petambakTarget[0], sc.petambakTarget[1]);
-      setManualExplode(id === "power_outage" || id === "tds_pulse");
-      if (id === "feeder_cloud") {
-        actionAnimRef.current.splashUntil = performance.now() + 4500;
-      }
+      setManualExplode(id === "tds_pulse");
     },
-    [applyCameraPreset, onScenarioChange, walkPetambakTo]
+    [activePondIdx, applyCameraPreset, clearWaTimers, handleFeedPonds, handleStartOta, handleTriggerV2Scenario, onScenarioChange, targetScope, walkPetambakTo]
   );
+
+  const handleExecuteWaAction = useCallback(() => {
+    if (!activeV2Scenario || waFlowStep !== "alert") return;
+    clearWaTimers();
+    const sid = activeV2Scenario;
+    const scope = targetScope;
+    const targetIndices = scope === "all" ? [0, 1, 2, 3] : [scope];
+    const targetLabel = scope === "all" ? "Semua Kolam (1–4)" : `Kolam ${scope + 1}`;
+
+    setWaFlowStep("typing");
+
+    const t1 = window.setTimeout(() => {
+      setWaFlowStep("sent");
+    }, 900);
+    waTimersRef.current.push(t1);
+
+    const t2 = window.setTimeout(() => {
+      setWaFlowStep("executing");
+
+      if (sid === "ph_acid" || sid === "ph_alkaline" || sid === "turbid_dirty") {
+        const mode = sid === "ph_acid" ? "ph_up" : sid === "ph_alkaline" ? "ph_down" : "molasses";
+        setPonds((prev) =>
+          prev.map((p, idx) => (targetIndices.includes(idx) ? { ...p, dosingMode: mode } : p))
+        );
+        let step = 0;
+        const steps = 16;
+        const iv = window.setInterval(() => {
+          step += 1;
+          const frac = Math.min(1, step / steps);
+          setPonds((prev) =>
+            prev.map((p, idx) => {
+              if (!targetIndices.includes(idx)) return p;
+              if (sid === "ph_acid") return { ...p, ph: lerp(5.5, 7.2, frac) };
+              if (sid === "ph_alkaline") return { ...p, ph: lerp(9.2, 7.2, frac) };
+              return { ...p, turbidityNtu: lerp(145, 18, frac), tdsPpm: lerp(760, 285, frac) };
+            })
+          );
+          if (step >= steps) {
+            window.clearInterval(iv);
+            setPonds((prev) =>
+              prev.map((p, idx) => (targetIndices.includes(idx) ? { ...p, dosingMode: "none" } : p))
+            );
+            setScenarioId("normal");
+            setWaFlowStep("resolved");
+            setPetambakStatusText("Petambak (Klik Aksi)");
+            setGameToast(`✅ ${targetLabel} kembali normal setelah dosing otomatis!`);
+          }
+        }, 200);
+        waTimersRef.current.push(iv);
+      } else if (sid === "temp_hot" || sid === "temp_cold") {
+        setPonds((prev) =>
+          prev.map((p, idx) =>
+            targetIndices.includes(idx)
+              ? { ...p, aeratorOn: true, aeratorCount: 2, aeratorSpeed: 2.4 }
+              : p
+          )
+        );
+        let step = 0;
+        const steps = 16;
+        const startTemp = sid === "temp_hot" ? 34.4 : 22.0;
+        const iv = window.setInterval(() => {
+          step += 1;
+          const frac = Math.min(1, step / steps);
+          setPonds((prev) =>
+            prev.map((p, idx) =>
+              targetIndices.includes(idx) ? { ...p, tempC: lerp(startTemp, 28.3, frac) } : p
+            )
+          );
+          if (step >= steps) {
+            window.clearInterval(iv);
+            setScenarioId("normal");
+            setWaFlowStep("resolved");
+            setPetambakStatusText("Petambak (Klik Aksi)");
+            setGameToast(`✅ 2 Aerator aktif kencang di ${targetLabel}, suhu kembali stabil!`);
+          }
+        }, 210);
+        waTimersRef.current.push(iv);
+      } else if (sid === "water_low") {
+        setPonds((prev) =>
+          prev.map((p, idx) =>
+            targetIndices.includes(idx) ? { ...p, pumpOn: true, pumpFilling: true } : p
+          )
+        );
+        const tRise = window.setTimeout(() => {
+          setPonds((prev) =>
+            prev.map((p, idx) =>
+              targetIndices.includes(idx) ? { ...p, waterLevel: "NORMAL" } : p
+            )
+          );
+        }, 1100);
+        const tDone = window.setTimeout(() => {
+          setPonds((prev) =>
+            prev.map((p, idx) =>
+              targetIndices.includes(idx) ? { ...p, pumpFilling: false, pumpOn: false } : p
+            )
+          );
+          setScenarioId("normal");
+          setWaFlowStep("resolved");
+          setPetambakStatusText("Petambak (Klik Aksi)");
+          setGameToast(`✅ Pompa air selesai mengisi ${targetLabel}! Ketinggian air kembali normal.`);
+        }, 3200);
+        waTimersRef.current.push(tRise, tDone);
+      } else if (sid === "mud_watchdog") {
+        const firstIdx = targetIndices[0] ?? 0;
+        const pondWalkPts: Array<[number, number]> = [
+          [-3.85, 1.35],
+          [-1.32, 2.05],
+          [1.32, 2.05],
+          [3.85, 1.35],
+        ];
+        petambakActionRef.current = {
+          ...petambakActionRef.current,
+          active: { type: "CLEAN_MOSS", pondIndices: targetIndices },
+          stage: "WALK_TARGET",
+          stageStartedAt: performance.now(),
+          queueIdx: 0,
+          throwingPondIdx: -1,
+        };
+        const [wx, wz] = pondWalkPts[firstIdx] ?? [-1.32, 2.05];
+        walkPetambakTo(wx, wz, false);
+        setPetambakStatusText(`🧽 Mamang menuju Sensor Kolam ${firstIdx + 1}...`);
+        applyCameraPreset("petambak_arena");
+      } else if (sid === "power_outage") {
+        petambakActionRef.current = {
+          ...petambakActionRef.current,
+          active: { type: "START_GENSET" },
+          stage: "WALK_TARGET",
+          stageStartedAt: performance.now(),
+          queueIdx: 0,
+          throwingPondIdx: -1,
+        };
+        walkPetambakTo(-1.68, 0.35, false);
+        setPetambakStatusText("🔋 Mamang menuju Genset / Baterai...");
+        applyCameraPreset("petambak_arena");
+      }
+    }, 1400);
+    waTimersRef.current.push(t2);
+  }, [activeV2Scenario, applyCameraPreset, clearWaTimers, targetScope, waFlowStep, walkPetambakTo]);
 
   const handleCleanMoss = useCallback(() => {
     setMossCleaned(true);
+    setPonds((prev) => prev.map((p, i) => (i === 1 ? { ...p, mossy: false, sparkleUntil: performance.now() + 2200 } : p)));
+    petambakActionRef.current = {
+      ...petambakActionRef.current,
+      active: { type: "CLEAN_MOSS", pondIndices: [1] },
+      stage: "WALK_TARGET",
+      stageStartedAt: performance.now(),
+      queueIdx: 0,
+      throwingPondIdx: -1,
+    };
     walkPetambakTo(-1.05, 2.25);
+    setPetambakStatusText("🧼 Membilas Sensor Kolam 2...");
     actionAnimRef.current.waveUntil = performance.now() + 1800;
     actionAnimRef.current.splashUntil = performance.now() + 2200;
-    setGameToast("🧼 Hebat! Petambak sudah membilas lumut di Kolam 2. Sensor kembali bersih!");
+    setGameToast("🧼 Hebat! Petambak membilas lumut di Kolam 2. Sensor kembali bersih!");
   }, [walkPetambakTo]);
+
+  const handleAcknowledgeAlert = useCallback(() => {
+    const idx = mlState.triggeredPondIdx;
+    setAlertAcknowledged(true);
+    petambakActionRef.current = {
+      ...petambakActionRef.current,
+      active: { type: "REMEDIATE_POND", pondIdx: idx, label: `Menangani Kolam ${idx + 1}` },
+      stage: "WALK_TARGET",
+      stageStartedAt: performance.now(),
+      queueIdx: 0,
+      throwingPondIdx: -1,
+    };
+    const px = [-3.85, -1.32, 1.32, 3.85][idx] ?? -1.32;
+    const pz = idx === 0 || idx === 3 ? 1.55 : 2.15;
+    walkPetambakTo(px, pz, false);
+    setPetambakStatusText(`🔧 Menangani Kolam ${idx + 1}...`);
+    setGameToast(`✅ Alert di-Acknowledge! Petambak menuju Kolam ${idx + 1} untuk menormalkan air.`);
+  }, [mlState.triggeredPondIdx, walkPetambakTo]);
 
   const handleZoomPetambakFace = useCallback(() => {
     manualOverrideUntilRef.current = performance.now() + 4000;
@@ -1911,14 +2417,22 @@ export function ThreeUICoreHub3DStage({
       if (now - lastHoverCheckRef.current < 36) return;
       lastHoverCheckRef.current = now;
       const hit = raycastRef.current.pick(event.clientX, event.clientY);
-      if (hit.hotspotId && hit.hotspotId !== "__walkway__") {
-        const hs = HARDWARE_HOTSPOTS.find((h) => h.id === hit.hotspotId);
-        if (hs && hostRef.current) {
-          const rect = hostRef.current.getBoundingClientRect();
-          raycastRef.current.setHighlight(hs.id);
+      if (hit.hotspotId && hit.hotspotId !== "__walkway__" && hostRef.current) {
+        const rect = hostRef.current.getBoundingClientRect();
+        let label: string | null = null;
+        if (hit.hotspotId.startsWith("pond_")) {
+          label = `🐟 Kolam Lele ${hit.hotspotId.slice(5)} (Klik Buka Menu Bubble)`;
+        } else if (hit.hotspotId.startsWith("pondsensor_pcb_")) {
+          label = `🔬 PCB PondSensor Kolam ${hit.hotspotId.split("_pcb_")[1]} (Klik X-Ray)`;
+        } else {
+          const hs = HARDWARE_HOTSPOTS.find((h) => h.id === hit.hotspotId);
+          if (hs) label = hs.shortLabel;
+        }
+        if (label) {
+          raycastRef.current.setHighlight(hit.hotspotId);
           setHoveredHotspot({
-            id: hs.id,
-            label: hs.shortLabel,
+            id: hit.hotspotId,
+            label,
             x: event.clientX - rect.left,
             y: event.clientY - rect.top,
           });
@@ -1955,14 +2469,31 @@ export function ThreeUICoreHub3DStage({
       if (wasClick && raycastRef.current) {
         const hit = raycastRef.current.pick(event.clientX, event.clientY);
         if (hit.hotspotId === "__walkway__" && hit.point) {
+          setBubbleTarget(null);
           walkPetambakTo(hit.point.x, hit.point.z, true);
           if (presetRef.current === "petambak_closeup") {
             applyCameraPreset("petambak_arena");
           }
         } else if (hit.hotspotId) {
-          const hs = HARDWARE_HOTSPOTS.find((h) => h.id === hit.hotspotId);
-          if (hs) {
-            handleSelectHotspot(hs);
+          const hid = hit.hotspotId;
+          if (hid.startsWith("pond_")) {
+            const pIdx = Math.max(0, Math.min(3, parseInt(hid.slice(5), 10) - 1));
+            setActivePondIdx(pIdx);
+            setBubbleTarget({ kind: "pond", pondIdx: pIdx });
+          } else if (hid === "feed_storage_station") {
+            setBubbleTarget({ kind: "feed_storage" });
+          } else if (hid.startsWith("pondsensor_pcb")) {
+            const pIdx = hid.includes("_pcb_") ? Math.max(0, Math.min(3, parseInt(hid.split("_pcb_")[1], 10) - 1)) : 0;
+            setBubbleTarget({ kind: "pondsensor", pondIdx: pIdx });
+          } else if (hid === "box_ip65" || hid === "u6_rtc_lcd" || hid === "u1_esp32" || hid === "u5_u10_relays") {
+            setBubbleTarget({ kind: "corehub" });
+          } else if (hid === "pln_power_in" || hid === "ups_oring") {
+            setBubbleTarget({ kind: "pln_pole" });
+          } else if (hid === "petambak_character") {
+            setBubbleTarget({ kind: "petambak" });
+          } else {
+            const hs = HARDWARE_HOTSPOTS.find((h) => h.id === hid);
+            if (hs) handleSelectHotspot(hs);
           }
         }
       }
@@ -2156,22 +2687,39 @@ export function ThreeUICoreHub3DStage({
     const envRT = createDaylightEnv(THREE, renderer);
     scene.environment = envRT.texture;
     const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() || 1;
-    const grassTex = createMeadowGrassTexture(THREE, maxAniso);
-    const deckTex = createHoneyBoardwalkTexture(THREE, maxAniso);
+    const pbrGrass = createPbrMeadowGrass(THREE, maxAniso);
+    const pbrDeck = createPbrBoardwalkWood(THREE, maxAniso);
+    const pbrConcrete = createPbrConcrete(THREE, maxAniso);
+    const pbrTarpaulin = createPbrTarpaulin(THREE, maxAniso);
+    const pbrRoof = createPbrCorrugatedRoof(THREE, maxAniso);
+    const pbrFeedSack = createPbrFeedSack(THREE, maxAniso);
+    const pbrCorePcb = createPbrCoreHubPcb(THREE, maxAniso);
+    const pbrPondPcb = createPbrPondSensorPcb(THREE, maxAniso);
+    const contactShadowTex = createContactShadowTexture(THREE);
+    const contactShadowMat = new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.72,
+    });
+    const grassTex = pbrGrass.map;
+    const deckTex = pbrDeck.map;
     const wiremeshTex = createWiremeshTexture(THREE, maxAniso);
     const paranetTex = createParanetTexture(THREE, maxAniso);
-    const roofTex = createCorrugatedRoofTexture(THREE, maxAniso);
+    const roofTex = pbrRoof.map;
     const barkTex = createTreeBarkTexture(THREE, maxAniso);
-    const corePcbTex = createCoreHubV4PcbTexture(THREE, maxAniso);
-    const pondPcbTex = createPondSensorV3PcbTexture(THREE, maxAniso);
+    const corePcbTex = pbrCorePcb.map;
+    const pondPcbTex = pbrPondPcb.map;
     const signTextures: any[] = [];
 
     const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 180);
 
-    // Eye-Comfort Balanced Sky Dome Shader (Teduh Nyaman / Pagi Teduh / Malam Tenang — zero whiteout glare!)
+    // Eye-Comfort Balanced Sky Dome Shader + Weather Atmosphere (Sun Heat / Rain / Night)
     const skyUniforms = {
       uNight: { value: 0 },
       uComfort: { value: 1 },
+      uSunHeat: { value: 0 },
+      uRain: { value: 0 },
     };
     const skyMat = new THREE.ShaderMaterial({
       uniforms: skyUniforms,
@@ -2188,28 +2736,32 @@ export function ThreeUICoreHub3DStage({
       fragmentShader: `
         uniform float uNight;
         uniform float uComfort;
+        uniform float uSunHeat;
+        uniform float uRain;
         varying vec3 vWorldPos;
         void main() {
           float h = clamp((normalize(vWorldPos).y + 0.12) / 1.12, 0.0, 1.0);
 
-          // Soft anti-glare tropical morning ("Pagi Teduh")
           vec3 dayLow = vec3(0.55, 0.70, 0.75);
           vec3 dayMid = vec3(0.28, 0.50, 0.62);
           vec3 dayTop = vec3(0.14, 0.33, 0.46);
           vec3 dayCol = mix(dayLow, mix(dayMid, dayTop, smoothstep(0.18, 0.88, h)), smoothstep(0.0, 0.55, h));
 
-          // Eye-comfort dark-device friendly golden-teal overcast ("Teduh Nyaman")
           vec3 comfLow = vec3(0.36, 0.47, 0.46);
           vec3 comfMid = vec3(0.18, 0.30, 0.35);
           vec3 comfTop = vec3(0.09, 0.17, 0.21);
           vec3 comfCol = mix(comfLow, mix(comfMid, comfTop, smoothstep(0.18, 0.88, h)), smoothstep(0.0, 0.55, h));
 
-          // Calm twilight night scenario
-          vec3 nightLow = vec3(0.11, 0.19, 0.27);
-          vec3 nightTop = vec3(0.04, 0.08, 0.14);
+          vec3 heatCol = mix(vec3(0.76, 0.56, 0.34), vec3(0.34, 0.44, 0.52), smoothstep(0.0, 0.8, h));
+          vec3 rainCol = mix(vec3(0.22, 0.28, 0.33), vec3(0.10, 0.14, 0.19), smoothstep(0.0, 0.8, h));
+
+          vec3 nightLow = vec3(0.09, 0.16, 0.23);
+          vec3 nightTop = vec3(0.03, 0.06, 0.11);
           vec3 nightCol = mix(nightLow, nightTop, smoothstep(0.0, 0.85, h));
 
           vec3 baseSky = mix(dayCol, comfCol, uComfort);
+          baseSky = mix(baseSky, heatCol, uSunHeat * 0.72);
+          baseSky = mix(baseSky, rainCol, uRain * 0.78);
           gl_FragColor = vec4(mix(baseSky, nightCol, uNight), 1.0);
         }
       `,
@@ -2246,20 +2798,23 @@ export function ThreeUICoreHub3DStage({
       clouds.push({ grp: cg, baseX: cx, speed: 0.14 + Math.abs(cz) * 0.005 });
     }
 
-    // Physically Balanced Eye-Comfort Aquaculture Lighting (never blinding, never dark!)
-    const hemiLight = new THREE.HemisphereLight(0xd4e6ec, 0x3b4e3a, 0.56);
-    const keyLight = new THREE.DirectionalLight(0xffe5c2, 1.06);
+    // AAA Crisp PCFSoftShadowMap Lighting (4096px where supported, zero shadow acne / peter-panning!)
+    const maxTex = renderer.capabilities?.maxTextureSize || 2048;
+    const shadowRes = maxTex >= 4096 ? 4096 : 2048;
+    const hemiLight = new THREE.HemisphereLight(0xd4e6ec, 0x3b4e3a, 0.58);
+    const keyLight = new THREE.DirectionalLight(0xffe5c2, 1.12);
     keyLight.position.set(11.5, 17.5, 10.5);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 2048;
-    keyLight.shadow.mapSize.height = 2048;
-    keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 48;
-    keyLight.shadow.camera.left = -14.5;
-    keyLight.shadow.camera.right = 14.5;
-    keyLight.shadow.camera.top = 13.5;
-    keyLight.shadow.camera.bottom = -12.5;
-    keyLight.shadow.bias = -0.0006;
+    keyLight.shadow.mapSize.width = shadowRes;
+    keyLight.shadow.mapSize.height = shadowRes;
+    keyLight.shadow.camera.near = 3;
+    keyLight.shadow.camera.far = 42;
+    keyLight.shadow.camera.left = -12.5;
+    keyLight.shadow.camera.right = 12.5;
+    keyLight.shadow.camera.top = 11.5;
+    keyLight.shadow.camera.bottom = -10.5;
+    keyLight.shadow.bias = -0.00025;
+    keyLight.shadow.normalBias = 0.028;
 
     const rimLight = new THREE.DirectionalLight(0x8bc0d1, 0.32);
     rimLight.position.set(-11.0, 9.0, -8.5);
@@ -2293,10 +2848,13 @@ export function ThreeUICoreHub3DStage({
     const blackPlasticMat = new THREE.MeshStandardMaterial({ color: 0x202729, metalness: 0.14, roughness: 0.48, envMapIntensity: 0.35 });
     const redEmergencyMat = new THREE.MeshStandardMaterial({ color: 0xd6392e, roughness: 0.32, metalness: 0.1, envMapIntensity: 0.35 });
     const blueTarpaulinMat = new THREE.MeshStandardMaterial({
-      color: 0x135d8c,
-      roughness: 0.44,
+      color: 0xffffff,
+      map: pbrTarpaulin.map,
+      normalMap: pbrTarpaulin.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.42,
       metalness: 0.05,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.42,
       side: THREE.DoubleSide,
     });
     const wiremeshMat = new THREE.MeshStandardMaterial({
@@ -2323,10 +2881,12 @@ export function ThreeUICoreHub3DStage({
     const purpleModuleMat = new THREE.MeshStandardMaterial({ color: 0x5d3ea8, roughness: 0.42, envMapIntensity: 0.35 });
     const copperMat = new THREE.MeshStandardMaterial({ color: 0xc77032, metalness: 0.78, roughness: 0.28 });
     const yellowCapMat = new THREE.MeshStandardMaterial({ color: 0xdfb23c, roughness: 0.38, envMapIntensity: 0.35 });
-    const clearAcrylicMat = new THREE.MeshStandardMaterial({
-      color: 0xb7dbe6,
-      metalness: 0.06,
-      roughness: 0.12,
+    const clearAcrylicMat = new THREE.MeshPhysicalMaterial({
+      color: 0xc2e6f0,
+      metalness: 0.04,
+      roughness: 0.09,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.12,
       transparent: true,
       opacity: 0.22,
       depthWrite: false,
@@ -2337,20 +2897,36 @@ export function ThreeUICoreHub3DStage({
     const woodPostMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.78, envMapIntensity: 0.25 });
     const bambooMat = new THREE.MeshStandardMaterial({ color: 0x8f7a44, roughness: 0.72, envMapIntensity: 0.25 });
     const roofTileMat = new THREE.MeshStandardMaterial({
-      color: 0xb5c2c4,
-      map: roofTex,
-      roughness: 0.52,
-      metalness: 0.45,
-      envMapIntensity: 0.45,
+      color: 0xc4d0d2,
+      map: pbrRoof.map,
+      normalMap: pbrRoof.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.46,
+      metalness: 0.52,
+      envMapIntensity: 0.52,
     });
     const foliageMat1 = new THREE.MeshStandardMaterial({ color: 0x2c5c30, roughness: 0.8, envMapIntensity: 0.22, side: THREE.DoubleSide });
     const foliageMat2 = new THREE.MeshStandardMaterial({ color: 0x3f753a, roughness: 0.78, envMapIntensity: 0.22, side: THREE.DoubleSide });
     const foliageMat3 = new THREE.MeshStandardMaterial({ color: 0x528842, roughness: 0.76, envMapIntensity: 0.22, side: THREE.DoubleSide });
     const barkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTex, roughness: 0.9, envMapIntensity: 0.2 });
     const earthBundMat = new THREE.MeshStandardMaterial({ color: 0x5c4b37, roughness: 0.92, envMapIntensity: 0.2 });
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x676d69, roughness: 0.86, envMapIntensity: 0.24 });
+    const concreteMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: pbrConcrete.map,
+      normalMap: pbrConcrete.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughness: 0.84,
+      envMapIntensity: 0.26,
+    });
     const darkDrainMat = new THREE.MeshStandardMaterial({ color: 0x1e2c2b, roughness: 0.35, metalness: 0.12, envMapIntensity: 0.45 });
-    const sackMat = new THREE.MeshStandardMaterial({ color: 0xcab88f, roughness: 0.88, envMapIntensity: 0.22 });
+    const sackMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: pbrFeedSack.map,
+      normalMap: pbrFeedSack.normalMap,
+      normalScale: new THREE.Vector2(0.6, 0.6),
+      roughness: 0.86,
+      envMapIntensity: 0.24,
+    });
     const torenOrangeMat = new THREE.MeshStandardMaterial({ color: 0xc9621e, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.35 });
     const drumBlueMat = new THREE.MeshStandardMaterial({ color: 0x16558f, roughness: 0.42, metalness: 0.06, envMapIntensity: 0.35 });
 
@@ -2359,7 +2935,15 @@ export function ThreeUICoreHub3DStage({
     // =========================================================================
     const ruralGround = new THREE.Mesh(
       new THREE.PlaneGeometry(96, 96),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, roughness: 0.92, envMapIntensity: 0.2 })
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: pbrGrass.map,
+        normalMap: pbrGrass.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: pbrGrass.roughnessMap,
+        roughness: 0.9,
+        envMapIntensity: 0.24,
+      })
     );
     ruralGround.rotation.x = -Math.PI / 2;
     ruralGround.position.y = -0.88;
@@ -2394,9 +2978,18 @@ export function ThreeUICoreHub3DStage({
     }
 
     // Main Concrete & Paving-Block Pond Inspection Deck (ends cleanly at z = 4.76 before the sunken drainage channel!)
+    const boardwalkMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: pbrDeck.map,
+      normalMap: pbrDeck.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: pbrDeck.roughnessMap,
+      roughness: 0.78,
+      envMapIntensity: 0.32,
+    });
     const mainWalkway = new THREE.Mesh(
       createRoundedBoxGeo(THREE, 15.0, 0.12, 8.8, 0.22, 0.02),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, map: deckTex, roughness: 0.82, envMapIntensity: 0.24 })
+      boardwalkMat
     );
     mainWalkway.position.set(0, -0.84, 0.36);
     mainWalkway.receiveShadow = true;
@@ -2406,7 +2999,7 @@ export function ThreeUICoreHub3DStage({
     // Front Walk Apron South of Drainage Trench (z = 5.42..6.55)
     const southApron = new THREE.Mesh(
       createRoundedBoxGeo(THREE, 15.0, 0.12, 1.12, 0.16, 0.02),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, map: deckTex, roughness: 0.84, envMapIntensity: 0.24 })
+      boardwalkMat
     );
     southApron.position.set(0, -0.84, 5.98);
     southApron.receiveShadow = true;
@@ -2831,46 +3424,25 @@ export function ThreeUICoreHub3DStage({
       scene.add(sh);
     }
 
-    // Wooden Pallet + Stacked "PAKAN LELE 781-2" Feed Sacks + Blue Probiotic Drums + Timber Tool Rack w/ Mesh Net Bag
-    const farmPropsGrp = new THREE.Group();
-    farmPropsGrp.position.set(4.15, -0.78, -1.35);
-    const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 0.96), woodPostMat);
-    pallet.position.y = 0.04;
-    farmPropsGrp.add(pallet);
-    for (let s = 0; s < 4; s++) {
-      const sack = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.46, 0.16, 0.64, 0.07, 0.025), sackMat);
-      sack.position.set((s % 2) * 0.44 - 0.22, 0.15 + Math.floor(s / 2) * 0.16, (s % 2) * -0.04);
-      sack.rotation.y = (s % 2) * 0.14;
-      sack.castShadow = true;
-      farmPropsGrp.add(sack);
-    }
-    // 2 Blue Probiotic / Molasses Drums with Black Clamping Lids
-    for (let d = 0; d < 2; d++) {
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.76, 18), drumBlueMat);
-      drum.position.set(0.95 + d * 0.56, 0.38, 0.08 - d * 0.18);
-      drum.castShadow = true;
-      const dLid = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.05, 18), blackPlasticMat);
-      dLid.position.set(0.95 + d * 0.56, 0.77, 0.08 - d * 0.18);
-      farmPropsGrp.add(drum, dLid);
-    }
-    // Proper Landing Net (Serok Ikan Lele) with Conical Woven Mesh Bag + Sorting Bucket (no floating empty ring!)
-    const netPole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.38, 8), bambooMat);
-    netPole.position.set(-0.82, 0.68, -0.15);
-    netPole.rotation.z = 0.18;
-    const netRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.014, 8, 20), galvanizedMat);
-    netRing.position.set(-0.95, 1.36, -0.15);
-    netRing.rotation.x = Math.PI / 2;
-    const netBag = new THREE.Mesh(
-      new THREE.ConeGeometry(0.195, 0.34, 14, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0x243b37, wireframe: true, transparent: true, opacity: 0.78 })
+    // AAA Feed Storage Station (Tong Pakan + Stacked Sacks + Landing Net — replaces X-Y Feeder!)
+    const feedStation = buildFeedStorageStation(
+      THREE,
+      {
+        woodPostMat,
+        sackMat,
+        drumBlueMat,
+        blackPlasticMat,
+        bambooMat,
+        galvanizedMat,
+        tealAccentMat,
+        yellowCapMat,
+        contactShadowMat,
+      },
+      createRoundedBoxGeo
     );
-    netBag.rotation.x = Math.PI;
-    netBag.position.set(-0.95, 1.19, -0.15);
-    const sortBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.3, 16), drumBlueMat);
-    sortBucket.position.set(-0.72, 0.15, 0.32);
-    farmPropsGrp.add(netPole, netRing, netBag, sortBucket);
-    scene.add(farmPropsGrp);
-    tagInteractive(farmPropsGrp, "silo_feeder_gantry");
+    signTextures.push(feedStation.signTex);
+    scene.add(feedStation.group);
+    tagInteractive(feedStation.group, "feed_storage_station");
 
     // 6 Station Floor Rings
     const stationRings: Array<{ mesh: any; mat: any; phase: CoreHubPhase; x: number; z: number }> = [];
@@ -3191,7 +3763,14 @@ export function ThreeUICoreHub3DStage({
 
     const coreBoard = new THREE.Mesh(
       new THREE.BoxGeometry(2.52, 0.045, 1.71),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, map: corePcbTex, roughness: 0.5 })
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: pbrCorePcb.map,
+        bumpMap: pbrCorePcb.bumpMap,
+        bumpScale: 0.015,
+        roughness: 0.42,
+        metalness: 0.15,
+      })
     );
     coreHubPcbLayer.add(coreBoard);
     tagInteractive(coreBoard, "u1_esp32");
@@ -3289,17 +3868,26 @@ export function ThreeUICoreHub3DStage({
 
     const pondActors: Array<{
       group: any;
+      waterDisc: any;
       waterMat: any;
-      turbProbeMat: any;
-      tdsProbeMat: any;
-      floatBobber: any;
+      fiveSensors: FiveSensorRig;
       diffuserMat: any;
+      aerator2Grp: any;
+      aerator2Mat: any;
+      dosingDrops: any[];
+      dosingDropMat: any;
+      dosingRippleRing: any;
+      dosingRippleMat: any;
+      pumpStreamMesh: any;
+      pumpFoamRing: any;
       ip67Lid: any;
       pondPcbGroup: any;
       qTdsGlowMat: any;
       splashRing: any;
       splashMat: any;
       mossGroup: any;
+      mossFlakes: any[];
+      sparkleGroup: any;
       idx: number;
     }> = [];
 
@@ -3462,7 +4050,12 @@ export function ThreeUICoreHub3DStage({
         signBoard
       );
       basinGrp.add(basinShellGrp);
-      tagInteractive(basinShellGrp, "tarpaulin_ponds");
+      // Grounded Contact Shadow beneath Pond Plinth
+      const pondShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 2.65), contactShadowMat);
+      pondShadow.rotation.x = -Math.PI / 2;
+      pondShadow.position.y = -0.435;
+      basinGrp.add(pondShadow);
+      tagInteractive(basinShellGrp, `pond_${i + 1}`);
 
       // Flexible Blue Aeration Hose from Hi-Blow Manifold into this Pond's Uniring Diffuser!
       const airStart = new THREE.Vector3(2.39 + i * 0.175, -0.52, -0.22);
@@ -3478,11 +4071,13 @@ export function ThreeUICoreHub3DStage({
       );
       cablesGroup.add(airHoseMesh);
 
-      // Realistic Aquaculture Olive-Teal Water Surface Shader (natural aquaculture look, never neon!)
+      // AAA Physical Aquaculture Water Surface Shader (pH tint, Turbidity, Low DO, Fresnel & Caustics)
       const waterUniforms = {
         uTime: { value: 0 },
         uFault: { value: 0 },
         uLowDo: { value: 0 },
+        uTurbidity: { value: 0 },
+        uPhShift: { value: 0 },
       };
       const waterMat = new THREE.ShaderMaterial({
         uniforms: waterUniforms,
@@ -3499,21 +4094,31 @@ export function ThreeUICoreHub3DStage({
           uniform float uTime;
           uniform float uFault;
           uniform float uLowDo;
+          uniform float uTurbidity;
+          uniform float uPhShift;
           varying vec2 vUv;
           void main() {
             vec2 p = (vUv - 0.5) * 2.0;
             float r = length(p);
-            float wave = sin(r * 18.0 - uTime * 3.0) * 0.5 + 0.5;
-            float caustic = sin(p.x * 12.0 + uTime * 1.5) * cos(p.y * 12.0 - uTime * 1.3) * 0.5 + 0.5;
-            // Realistic catfish pond olive-teal water with soft aerator micro-foam
-            vec3 healthy = mix(vec3(0.09, 0.34, 0.36), vec3(0.24, 0.52, 0.50), wave * 0.32 + caustic * 0.58);
+            float wave = sin(r * 18.0 - uTime * 3.2) * 0.5 + 0.5;
+            float caustic = sin(p.x * 13.0 + uTime * 1.6) * cos(p.y * 13.0 - uTime * 1.4) * 0.5 + 0.5;
+            vec3 healthy = mix(vec3(0.08, 0.34, 0.37), vec3(0.24, 0.54, 0.52), wave * 0.32 + caustic * 0.58);
+            vec3 turbid = mix(vec3(0.32, 0.24, 0.12), vec3(0.48, 0.37, 0.20), wave * 0.4 + caustic * 0.4);
+            vec3 acid = vec3(0.76, 0.16, 0.16);
+            vec3 alk = vec3(0.48, 0.16, 0.72);
             vec3 lowDo = mix(vec3(0.34, 0.31, 0.12), vec3(0.62, 0.52, 0.22), wave * 0.5 + caustic * 0.5);
             vec3 fault = mix(vec3(0.22, 0.38, 0.14), vec3(0.45, 0.58, 0.22), wave * 0.5 + caustic * 0.5);
-            vec3 col = mix(healthy, lowDo, uLowDo);
-            col = mix(col, fault, uFault);
-            float foam = smoothstep(0.62, 0.92, wave * caustic) * (1.0 - smoothstep(0.2, 0.7, r)) * 0.22;
-            col += vec3(foam);
-            float alpha = (1.0 - smoothstep(0.95, 1.0, r)) * 0.54;
+
+            vec3 col = mix(healthy, turbid, clamp(uTurbidity, 0.0, 1.0));
+            col = mix(col, acid, clamp(-uPhShift, 0.0, 1.0) * 0.74);
+            col = mix(col, alk, clamp(uPhShift, 0.0, 1.0) * 0.74);
+            col = mix(col, lowDo, uLowDo * 0.7);
+            col = mix(col, fault, uFault * 0.65);
+
+            float fresnel = pow(clamp(r, 0.0, 1.0), 2.4) * 0.22;
+            float foam = smoothstep(0.60, 0.92, wave * caustic) * (1.0 - smoothstep(0.2, 0.75, r)) * 0.26;
+            col += vec3(foam + fresnel);
+            float alpha = (1.0 - smoothstep(0.95, 1.0, r)) * mix(0.56, 0.84, clamp(uTurbidity, 0.0, 1.0));
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -3550,39 +4155,11 @@ export function ThreeUICoreHub3DStage({
       pvcCollar.position.y = 0.32;
       pipeAndProbesGrp.add(pvcPipe, pvcCollar);
 
-      const phProbe = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8),
-        new THREE.MeshStandardMaterial({ color: 0x2f80ed, roughness: 0.25 })
-      );
-      phProbe.position.set(-0.045, -0.06, 0.02);
-
-      const tdsProbeMat = new THREE.MeshStandardMaterial({
-        color: 0x56ccf2,
-        emissive: 0x2f80ed,
-        emissiveIntensity: 0.25,
-        metalness: 0.5,
-        roughness: 0.2,
+      const fiveSensors = buildEnhancedFiveSensorsRig(THREE, pipeAndProbesGrp, {
+        aluminumMat,
+        yellowCapMat,
+        blackPlasticMat,
       });
-      const tdsProbe = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.38, 8), tdsProbeMat);
-      tdsProbe.position.set(0.045, -0.08, 0.02);
-
-      const turbProbeMat = new THREE.MeshStandardMaterial({
-        color: 0xeb5757,
-        emissive: 0x6fcf97,
-        emissiveIntensity: 0.35,
-        roughness: 0.3,
-      });
-      const turbProbe = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.15, 0.036), turbProbeMat);
-      turbProbe.position.set(0, -0.14, 0.045);
-
-      const ds18Probe = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 8), aluminumMat);
-      ds18Probe.position.set(-0.01, -0.08, -0.045);
-
-      const floatBobber = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.032, 0.032, 0.075, 10),
-        yellowCapMat
-      );
-      floatBobber.position.set(0.04, 0.03, -0.04);
 
       // Visible 3D Green Moss Clumps on Pond 2 sensor when "Sensor Kotor" active!
       const mossGroup = new THREE.Group();
@@ -3598,9 +4175,9 @@ export function ThreeUICoreHub3DStage({
       }
       mossGroup.visible = false;
 
-      pipeAndProbesGrp.add(phProbe, tdsProbe, turbProbe, ds18Probe, floatBobber, mossGroup);
+      pipeAndProbesGrp.add(mossGroup);
       swGroup.add(pipeAndProbesGrp);
-      tagInteractive(pipeAndProbesGrp, "stilling_well_lele");
+      tagInteractive(pipeAndProbesGrp, `pond_${i + 1}`);
 
       // Bright Cream IP67 Junction Box atop Pipe
       const ip67BoxGrp = new THREE.Group();
@@ -3616,7 +4193,13 @@ export function ThreeUICoreHub3DStage({
       pondPcbGroup.position.set(0, 0.49, 0);
       const psBoard = new THREE.Mesh(
         new THREE.BoxGeometry(0.46, 0.024, 0.345),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, map: pondPcbTex, roughness: 0.45 })
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: pbrPondPcb.map,
+          bumpMap: pbrPondPcb.bumpMap,
+          bumpScale: 0.012,
+          roughness: 0.4,
+        })
       );
       pondPcbGroup.add(psBoard);
 
@@ -3639,30 +4222,127 @@ export function ThreeUICoreHub3DStage({
       ip67Lid.position.set(0, 0.56, 0);
       ip67BoxGrp.add(pondPcbGroup, ip67Lid);
       swGroup.add(ip67BoxGrp);
-      tagInteractive(ip67BoxGrp, "pondsensor_pcb");
-      tagInteractive(qTdsGroup, "q_tds_filters");
+      tagInteractive(ip67BoxGrp, `pondsensor_pcb_${i + 1}`);
 
       basinGrp.add(swGroup);
 
-      // Aerator Diffuser Ring + Blue Porous Air Stone inside Pond
+      // Aerator Diffuser Ring #1 (left) + Aerator #2 (right, activated for Suhu Panas/Dingin)
       const aeratorGrp = new THREE.Group();
       const diffuserMat = new THREE.MeshStandardMaterial({
         color: 0x56ccf2,
         emissive: 0x2f80ed,
         emissiveIntensity: 0.6,
       });
-      const diffuser = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.024, 8, 24), diffuserMat);
+      const diffuser = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.024, 8, 24), diffuserMat);
       diffuser.rotation.x = Math.PI / 2;
-      diffuser.position.set(0, -0.17, 0.16);
+      diffuser.position.set(-0.26, -0.17, 0.16);
       const airStone = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.06, 0.1, 12),
+        new THREE.CylinderGeometry(0.055, 0.055, 0.1, 12),
         new THREE.MeshStandardMaterial({ color: 0x2d9cdb, roughness: 0.65 })
       );
       airStone.rotation.z = Math.PI / 2;
-      airStone.position.set(0, -0.15, 0.16);
+      airStone.position.set(-0.26, -0.15, 0.16);
       aeratorGrp.add(diffuser, airStone);
       basinGrp.add(aeratorGrp);
       tagInteractive(aeratorGrp, "aerator_diffuser");
+
+      const aerator2Grp = new THREE.Group();
+      const aerator2Mat = new THREE.MeshStandardMaterial({
+        color: 0xfb923c,
+        emissive: 0xea580c,
+        emissiveIntensity: 1.4,
+      });
+      const diffuser2 = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.024, 8, 24), aerator2Mat);
+      diffuser2.rotation.x = Math.PI / 2;
+      diffuser2.position.set(0.30, -0.17, 0.16);
+      const airStone2 = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 0.1, 12),
+        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.5 })
+      );
+      airStone2.rotation.z = Math.PI / 2;
+      airStone2.position.set(0.30, -0.15, 0.16);
+      aerator2Grp.add(diffuser2, airStone2);
+      aerator2Grp.visible = false;
+      basinGrp.add(aerator2Grp);
+
+      // Automatic Dosing Dispenser Nozzle + Falling Liquid Droplets (pH Up / pH Down / Molasses)
+      const dosingHead = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.10, 0.14),
+        creamBoxMat
+      );
+      dosingHead.position.set(0.36, 0.52, -0.58);
+      const dosingNozzle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.012, 0.10, 8),
+        aluminumMat
+      );
+      dosingNozzle.position.set(0.36, 0.43, -0.58);
+      basinGrp.add(dosingHead, dosingNozzle);
+
+      const dosingDropMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.85,
+        roughness: 0.2,
+      });
+      const dosingDrops: any[] = [];
+      for (let d = 0; d < 5; d++) {
+        const drop = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), dosingDropMat);
+        drop.scale.set(0.85, 1.35, 0.85);
+        drop.position.set(0.36, 0.36 - d * 0.06, -0.58);
+        drop.visible = false;
+        basinGrp.add(drop);
+        dosingDrops.push(drop);
+      }
+      const dosingRippleMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+      });
+      const dosingRippleRing = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.10, 20), dosingRippleMat);
+      dosingRippleRing.rotation.x = -Math.PI / 2;
+      dosingRippleRing.position.set(0.36, 0.215, -0.58);
+      basinGrp.add(dosingRippleRing);
+
+      // Visible Pump Inlet Water Stream + Foam Ring (Air Surut Recovery)
+      const pumpStreamCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.42, 0.48, -0.76),
+        new THREE.Vector3(-0.42, 0.38, -0.60),
+        new THREE.Vector3(-0.42, 0.02, -0.48),
+      ]);
+      const pumpStreamMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(pumpStreamCurve, 14, 0.032, 8, false),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.84 })
+      );
+      pumpStreamMesh.visible = false;
+      const pumpFoamRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.07, 0.14, 20),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+      );
+      pumpFoamRing.rotation.x = -Math.PI / 2;
+      pumpFoamRing.position.set(-0.42, 0.06, -0.48);
+      pumpFoamRing.visible = false;
+      basinGrp.add(pumpStreamMesh, pumpFoamRing);
+
+      // Falling Moss Flakes + Clean Sparkle Stars around Sensor Probe
+      const mossFlakes: any[] = [];
+      const flakeMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.88 });
+      for (let mf = 0; mf < 6; mf++) {
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), flakeMat);
+        fl.visible = false;
+        pipeAndProbesGrp.add(fl);
+        mossFlakes.push(fl);
+      }
+      const sparkleGroup = new THREE.Group();
+      const sparkleMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      for (let sp = 0; sp < 4; sp++) {
+        const ang = (sp / 4) * Math.PI * 2;
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), sparkleMat);
+        star.position.set(Math.cos(ang) * 0.18, -0.04 + (sp % 2) * 0.12, Math.sin(ang) * 0.18);
+        sparkleGroup.add(star);
+      }
+      sparkleGroup.visible = false;
+      pipeAndProbesGrp.add(sparkleGroup);
 
       // Realistic Schooling 3D Ikan Lele (5-6 per pond = 22 catfish total!)
       const fishCount = i === 1 || i === 2 ? 6 : 5;
@@ -3684,17 +4364,26 @@ export function ThreeUICoreHub3DStage({
 
       pondActors.push({
         group: basinGrp,
+        waterDisc,
         waterMat,
-        turbProbeMat,
-        tdsProbeMat,
-        floatBobber,
+        fiveSensors,
         diffuserMat,
+        aerator2Grp,
+        aerator2Mat,
+        dosingDrops,
+        dosingDropMat,
+        dosingRippleRing,
+        dosingRippleMat,
+        pumpStreamMesh,
+        pumpFoamRing,
         ip67Lid,
         pondPcbGroup,
         qTdsGlowMat,
         splashRing,
         splashMat,
         mossGroup,
+        mossFlakes,
+        sparkleGroup,
         idx: i,
       });
     }
@@ -3709,8 +4398,8 @@ export function ThreeUICoreHub3DStage({
     );
     pondGroup.add(packetInst);
 
-    // 112 Instanced Sparkling White Oxygen Bubbles
-    const bubbleCount = 112;
+    // 224 Instanced Sparkling White Oxygen Bubbles (supports 1 -> 2 Aerators per pond!)
+    const bubbleCount = 224;
     const bubbleInst = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.026, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 }),
@@ -3729,72 +4418,8 @@ export function ThreeUICoreHub3DStage({
     pondGroup.add(pelletInst);
 
     // =========================================================================
-    // 4. GALVANIZED STEEL SMART FEEDER GANTRY & GROUNDED SILO + 2-SIDED WHATSAPP BILLBOARD
+    // 4. 2-SIDED WHATSAPP/TELEGRAM CLOUD BILLBOARD (X-Y FEEDER REMOVED!)
     // =========================================================================
-    const gantryGroup = new THREE.Group();
-    rootGroup.add(gantryGroup);
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xaab8b8, metalness: 0.65, roughness: 0.34, envMapIntensity: 0.55 });
-    const railTop = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.085, 0.11), railMat);
-    railTop.position.set(0, 1.72, 2.9);
-    const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 2.58, 12), railMat);
-    postL.position.set(-4.8, 0.43, 2.9);
-    const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 2.58, 12), railMat);
-    postR.position.set(4.8, 0.43, 2.9);
-
-    // Grounded 4-Legged Steel Silo Frame + Auger Conveyor Pipe to Feeder Rail (NO floating silo!)
-    const siloX = 5.25;
-    const siloZ = 2.28;
-    for (const [slx, slz] of [
-      [-0.3, -0.3],
-      [0.3, -0.3],
-      [-0.3, 0.3],
-      [0.3, 0.3],
-    ]) {
-      const sLeg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.48, 0.055), galvanizedMat);
-      sLeg.position.set(siloX + slx, -0.04, siloZ + slz);
-      sLeg.castShadow = true;
-      const sFoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.14), darkMetalMat);
-      sFoot.position.set(siloX + slx, -0.76, siloZ + slz);
-      gantryGroup.add(sLeg, sFoot);
-    }
-    const siloBrace1 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.04), galvanizedMat);
-    siloBrace1.position.set(siloX, -0.36, siloZ + 0.3);
-    const siloBrace2 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.04), galvanizedMat);
-    siloBrace2.position.set(siloX, -0.36, siloZ - 0.3);
-    // Inclined Auger Screw Conveyor Tube connecting Silo Cone up to Gantry Rail
-    const augerCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(siloX, 0.16, siloZ),
-      new THREE.Vector3(siloX - 0.25, 0.95, 2.65),
-      new THREE.Vector3(4.55, 1.66, 2.9),
-    ]);
-    const augerTube = new THREE.Mesh(new THREE.TubeGeometry(augerCurve, 12, 0.048, 8, false), aluminumMat);
-    gantryGroup.add(siloBrace1, siloBrace2, augerTube);
-
-    const siloTank = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.95, 20), tealAccentMat);
-    siloTank.position.set(siloX, 0.92, siloZ);
-    siloTank.castShadow = true;
-    const siloLid = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.43, 0.08, 20), yellowCapMat);
-    siloLid.position.set(siloX, 1.42, siloZ);
-    const siloWindow = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.48, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0xb06b2b, roughness: 0.6 })
-    );
-    siloWindow.position.set(siloX, 0.92, siloZ + 0.41);
-    const siloCone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.32, 20), brassMat);
-    siloCone.rotation.x = Math.PI;
-    siloCone.position.set(siloX, 0.28, siloZ);
-
-    const feederCarriage = new THREE.Group();
-    feederCarriage.position.set(3.85, 1.62, 2.9);
-    const carBody = new THREE.Mesh(createRoundedBoxGeo(THREE, 0.44, 0.18, 0.32, 0.03, 0.01), yellowCapMat);
-    const carHopper = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.3, 14), tealAccentMat);
-    carHopper.rotation.x = Math.PI;
-    carHopper.position.y = -0.23;
-    feederCarriage.add(carBody, carHopper);
-    gantryGroup.add(railTop, postL, postR, siloTank, siloLid, siloWindow, siloCone, feederCarriage);
-    tagInteractive(gantryGroup, "silo_feeder_gantry");
-
-    // Crisp Double-Sided 3D WhatsApp Notification Billboard (elevated cleanly ABOVE Rumah Jaga ridge, ZERO clipping!)
     const cloudGroup = new THREE.Group();
     cloudGroup.position.set(-0.35, 3.24, -0.85);
     rootGroup.add(cloudGroup);
@@ -3839,7 +4464,7 @@ export function ThreeUICoreHub3DStage({
     tagInteractive(cloudGroup, "whatsapp_cloud_signal");
 
     // =========================================================================
-    // 5. CUSTOM-FACED ROBLOX R15 PETAMBAK AVATAR
+    // 5. CUSTOM-FACED ROBLOX R15 PETAMBAK AVATAR + 3D PROPS + WEATHER & EFFECTS
     // =========================================================================
     const petambak = createRobloxPetambakAvatar(THREE, maxAniso, () => {
       renderOnceRef.current?.();
@@ -3848,6 +4473,27 @@ export function ThreeUICoreHub3DStage({
     petambak.root.rotation.y = petambak.rotY;
     scene.add(petambak.root);
     tagInteractive(petambak.root, "petambak_character");
+
+    // Soft Contact Shadow following Petambak feet
+    const petambakShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.82), contactShadowMat);
+    petambakShadow.rotation.x = -Math.PI / 2;
+    petambakShadow.position.set(petambak.x, -0.775, petambak.z);
+    scene.add(petambakShadow);
+
+    const petambakProps = buildPetambakProps(THREE, petambak, {
+      tealAccentMat,
+      yellowCapMat,
+      blackPlasticMat,
+      aluminumMat,
+    });
+    const gensetUnit = buildGensetBatteryUnit(THREE, {
+      blackPlasticMat,
+      aluminumMat,
+      contactShadowMat,
+    });
+    rootGroup.add(gensetUnit.group);
+    tagInteractive(gensetUnit.group, "ups_oring");
+    const fxPool = buildWeatherAndEffectPools(THREE, scene, coreHubPcbLayer, cloudGroup);
 
     // Raycaster
     const raycaster = new THREE.Raycaster();
@@ -3879,7 +4525,7 @@ export function ThreeUICoreHub3DStage({
     // Crisp HD Canvas Drawers
     const drawLcd = (sc: typeof SIMULATION_SCENARIOS.normal, t: number) => {
       const isOutage = sc.id === "power_outage";
-      const isDanger = sc.id === "low_do_fuzzy" || (sc.id === "mud_watchdog" && !mossCleanedRef.current);
+      const isDanger = sc.id === "ph_acid" || sc.id === "ph_alkaline" || sc.id === "turbid_dirty" || sc.id === "water_low" || (sc.id === "mud_watchdog" && !mossCleanedRef.current);
       lcdCtx.fillStyle = isOutage ? "#3A2A08" : isDanger ? "#421515" : "#0D4738";
       lcdCtx.fillRect(0, 0, 1024, 384);
       lcdCtx.strokeStyle = isOutage ? "#FFD659" : isDanger ? "#FF9C92" : "#7FD3A0";
@@ -3888,12 +4534,20 @@ export function ThreeUICoreHub3DStage({
 
       lcdCtx.fillStyle = isOutage ? "#FFE89E" : isDanger ? "#FFC2BC" : "#D6FFF0";
       lcdCtx.font = "bold 76px monospace";
+      const isReset = performance.now() < petambakActionRef.current.hardResetUntil;
       const blink = Math.floor(t * 2) % 2 === 0 ? ":" : " ";
-      const line1 = (sc.id === "mud_watchdog" && mossCleanedRef.current ? "SENSOR 2: BERSIH" : sc.lcdLine1).replace(
-        ":",
-        blink
-      );
-      const line2 = sc.id === "mud_watchdog" && mossCleanedRef.current ? "AIR AMAN KEMBALI" : sc.lcdLine2;
+      const line1 = isReset
+        ? "RESET SW1 AKTIF "
+        : isOutage
+        ? "PLN MATI!UPS8.2V"
+        : (sc.id === "mud_watchdog" && mossCleanedRef.current ? "SENSOR 2: BERSIH" : sc.lcdLine1).replace(":", blink);
+      const line2 = isReset
+        ? "BOOTING ESP32..."
+        : isOutage
+        ? `OFFLINE LOG:${String(offlineLogsRef.current).padStart(2, "0")}  `
+        : sc.id === "mud_watchdog" && mossCleanedRef.current
+        ? "AIR AMAN KEMBALI"
+        : sc.lcdLine2;
       lcdCtx.fillText(line1, 44, 148);
       lcdCtx.fillText(line2, 44, 294);
       lcdTex.needsUpdate = true;
@@ -4243,6 +4897,209 @@ export function ThreeUICoreHub3DStage({
         petambak.root.position.set(petambak.x, smoothY, petambak.z);
         petambak.root.rotation.y = petambak.rotY;
 
+        // Track Petambak Contact Shadow (softly scales down when jumping)
+        petambakShadow.position.set(petambak.x, -0.775, petambak.z);
+        const jumpLift = Math.max(0, smoothY - (-0.8));
+        petambakShadow.scale.setScalar(clamp(1.0 - jumpLift * 0.45, 0.45, 1.0));
+
+        // Petambak Action Queue State Machine (Feed Bucket, Night Flashlight LCD Check, Clean Moss, Remediate)
+        const actState = petambakActionRef.current;
+        const act = actState.active;
+        let showBucket = false;
+        let showFlashlight = false;
+        let showRinse = false;
+        let showBrush = false;
+        let scrubbingPondIdx = -1;
+        let activeThrowPond = -1;
+
+        if (act) {
+          const distToTarget = Math.hypot(
+            petambak.x - petambakControlRef.current.targetX,
+            petambak.z - petambakControlRef.current.targetZ
+          );
+          if (act.type === "FEED_PONDS") {
+            const targetIdx = act.pondIndices[actState.queueIdx] ?? 0;
+            if (actState.stage === "WALK_STORAGE") {
+              if (distToTarget < 0.42) {
+                actState.stage = "SCOOP";
+                actState.stageStartedAt = now;
+                setPetambakStatusText("🪣 Mengambil Pelet dari Tong...");
+              }
+            } else if (actState.stage === "SCOOP") {
+              showBucket = true;
+              petambak.upperTorso.rotation.x = 0.28;
+              if (now - actState.stageStartedAt > 850) {
+                actState.stage = "WALK_TARGET";
+                actState.stageStartedAt = now;
+                const tp = pondPositions[targetIdx];
+                walkPetambakTo(tp.x, tp.z - 1.25, false);
+                setPetambakStatusText(`🚶 Membawa Pakan ke Kolam ${targetIdx + 1}...`);
+              }
+            } else if (actState.stage === "WALK_TARGET") {
+              showBucket = true;
+              if (distToTarget < 0.45) {
+                actState.stage = "DO_ACTION";
+                actState.stageStartedAt = now;
+                actState.throwingPondIdx = targetIdx;
+                actionAnimRef.current.splashUntil = now + 2400;
+                setPetambakStatusText(`🐟 Menabur Pelet ke Kolam ${targetIdx + 1}!`);
+              }
+            } else if (actState.stage === "DO_ACTION") {
+              showBucket = true;
+              activeThrowPond = targetIdx;
+              const tp = pondPositions[targetIdx];
+              petambak.rotY = Math.atan2(tp.x - petambak.x, tp.z - petambak.z);
+              petambak.upperArmR.rotation.x = -1.35 + Math.sin(elapsed * 13) * 0.55;
+              if (now - actState.stageStartedAt > 2000) {
+                // Overfeeding cascade check!
+                const curPond = pondsRef.current[targetIdx];
+                const nextCount = (curPond?.feedCountWindow ?? 0) + 1;
+                if (nextCount >= 3) {
+                  handleUpdatePond(targetIdx, {
+                    feedCountWindow: 0,
+                    turbidityNtu: Math.min(160, (curPond?.turbidityNtu ?? 20) + 75),
+                    tdsPpm: Math.min(820, (curPond?.tdsPpm ?? 290) + 340),
+                    aeratorOn: true,
+                    pumpOn: true,
+                  });
+                  setGameToast(
+                    `⚠️ Overfeeding di Kolam ${targetIdx + 1}! Sisa pakan mengendap menaikkan Turbidity & TDS!`
+                  );
+                } else {
+                  setPonds((prev) =>
+                    prev.map((p, i) => (i === targetIdx ? { ...p, feedCountWindow: nextCount } : p))
+                  );
+                }
+                if (actState.queueIdx + 1 < act.pondIndices.length) {
+                  actState.queueIdx += 1;
+                  actState.stage = "WALK_TARGET";
+                  const nextTp = pondPositions[act.pondIndices[actState.queueIdx]];
+                  walkPetambakTo(nextTp.x, nextTp.z - 1.25, false);
+                  setPetambakStatusText(`🚶 Lanjut ke Kolam ${act.pondIndices[actState.queueIdx] + 1}...`);
+                } else {
+                  actState.active = null;
+                  actState.stage = "IDLE";
+                  actState.throwingPondIdx = -1;
+                  setPetambakStatusText("Petambak (Klik Aksi)");
+                }
+              }
+            }
+          } else if (act.type === "CHECK_LCD_OFFLINE") {
+            showFlashlight = true;
+            if (actState.stage === "WALK_TARGET" && distToTarget < 0.48) {
+              actState.stage = "DO_ACTION";
+              actState.stageStartedAt = now;
+              setShowLcdModal(true);
+              setPetambakStatusText("📟 Membaca LCD Lokal (UPS Aktif)");
+            } else if (actState.stage === "DO_ACTION") {
+              petambak.upperArmR.rotation.x = -1.15;
+              if (now - actState.stageStartedAt > 3600) {
+                actState.active = null;
+                actState.stage = "IDLE";
+                setPetambakStatusText(scId === "power_outage" ? "⚡ Mati Lampu! Klik Cek LCD" : "Petambak (Klik Aksi)");
+              }
+            }
+          } else if (act.type === "CLEAN_MOSS") {
+            const targetIdx = act.pondIndices[actState.queueIdx] ?? 0;
+            showBrush = true;
+            if (actState.stage === "WALK_TARGET" && distToTarget < 0.55) {
+              actState.stage = "DO_ACTION";
+              actState.stageStartedAt = now;
+              setPetambakStatusText(`🧽 Menyikat Sensor Kolam ${targetIdx + 1}...`);
+            } else if (actState.stage === "DO_ACTION") {
+              scrubbingPondIdx = targetIdx;
+              const tp = pondPositions[targetIdx];
+              petambak.rotY = Math.atan2(tp.x - petambak.x, tp.z - petambak.z);
+              petambak.upperArmR.rotation.x = -1.25 + Math.sin(elapsed * 18) * 0.42;
+              petambak.upperArmR.rotation.z = -0.25 + Math.cos(elapsed * 18) * 0.25;
+              if (now - actState.stageStartedAt > 1750) {
+                setPonds((prev) =>
+                  prev.map((p, i) =>
+                    i === targetIdx ? { ...p, mossy: false, sparkleUntil: now + 2400 } : p
+                  )
+                );
+                if (actState.queueIdx + 1 < act.pondIndices.length) {
+                  actState.queueIdx += 1;
+                  actState.stage = "WALK_TARGET";
+                  const nextIdx = act.pondIndices[actState.queueIdx];
+                  const nextWalkPts: Array<[number, number]> = [
+                    [-3.85, 1.35],
+                    [-1.32, 2.05],
+                    [1.32, 2.05],
+                    [3.85, 1.35],
+                  ];
+                  const [nx, nz] = nextWalkPts[nextIdx] ?? [-1.32, 2.05];
+                  walkPetambakTo(nx, nz, false);
+                  setPetambakStatusText(`🚶 Lanjut bersihkan Sensor Kolam ${nextIdx + 1}...`);
+                } else {
+                  actState.active = null;
+                  actState.stage = "IDLE";
+                  setMossCleaned(true);
+                  setScenarioId("normal");
+                  setWaFlowStep((prev) => (prev === "executing" ? "resolved" : prev));
+                  setPetambakStatusText("Petambak (Klik Aksi)");
+                  setGameToast("✅ Sensor sudah bersih kinclong! Data pembacaan kembali akurat.");
+                }
+              }
+            }
+          } else if (act.type === "START_GENSET") {
+            showFlashlight = true;
+            if (actState.stage === "WALK_TARGET" && distToTarget < 0.55) {
+              actState.stage = "DO_ACTION";
+              actState.stageStartedAt = now;
+              setPetambakStatusText("🔋 Menyalakan Saklar Genset / Baterai...");
+            } else if (actState.stage === "DO_ACTION") {
+              petambak.rotY = Math.atan2(-1.68 - petambak.x, -0.32 - petambak.z);
+              petambak.upperArmR.rotation.x = -1.2 + Math.sin(elapsed * 12) * 0.3;
+              if (now - actState.stageStartedAt > 1100) {
+                actState.active = null;
+                actState.stage = "IDLE";
+                setGensetActive(true);
+                setScenarioId("normal");
+                setWaFlowStep((prev) => (prev === "executing" ? "resolved" : prev));
+                setPetambakStatusText("Petambak (Klik Aksi)");
+                setGameToast("✅ Daya cadangan Genset / Baterai aktif! Lampu tambak & sinyal kembali online.");
+              }
+            }
+          } else if (act.type === "REMEDIATE_POND") {
+            if (actState.stage === "WALK_TARGET" && distToTarget < 0.55) {
+              actState.stage = "DO_ACTION";
+              actState.stageStartedAt = now;
+            } else if (actState.stage === "DO_ACTION") {
+              petambak.upperArmR.rotation.x = -1.0 + Math.sin(elapsed * 10) * 0.3;
+              if (now - actState.stageStartedAt > 1500) {
+                handleUpdatePond(act.pondIdx, {
+                  ph: 7.2,
+                  tempC: 28.3,
+                  tdsPpm: 285,
+                  turbidityNtu: 18,
+                  waterLevel: "NORMAL",
+                  mossy: false,
+                  aeratorOn: act.pondIdx % 2 === 0,
+                  pumpOn: false,
+                });
+                setScenarioId("normal");
+                actState.active = null;
+                actState.stage = "IDLE";
+                setPetambakStatusText("Petambak (Klik Aksi)");
+                setGameToast(`✅ Kolam ${act.pondIdx + 1} sudah ditangani Petambak dan kembali normal!`);
+              }
+            }
+          }
+        }
+        petambakProps.feedBucket.visible = showBucket;
+        petambakProps.flashlight.visible = showFlashlight;
+        petambakProps.flashlightLight.intensity = showFlashlight ? 2.4 : 0;
+        petambakProps.rinseBottle.visible = showRinse;
+        petambakProps.cleanBrush.visible = showBrush;
+
+        // Genset / Backup Battery Switch & LED state
+        const isGensetOn = gensetActiveRef.current;
+        gensetUnit.switchMesh.rotation.x = lerp(gensetUnit.switchMesh.rotation.x, isGensetOn ? -0.45 : 0.45, k);
+        gensetUnit.ledMat.color.setHex(isGensetOn ? 0x10b981 : 0xef4444);
+        gensetUnit.ledMat.emissive.setHex(isGensetOn ? 0x10b981 : 0xef4444);
+        gensetUnit.ledMat.emissiveIntensity = isGensetOn ? 1.8 : 0.35;
+
         // Gentle face fill light tracks Petambak softly (no blowout glare!)
         faceFillLight.position.set(petambak.x + 0.4, smoothY + 1.52, petambak.z + 1.25);
 
@@ -4274,25 +5131,45 @@ export function ThreeUICoreHub3DStage({
           setNearbyStationPhase((prev) => (prev === found ? prev : found));
         }
 
-        // 2. Smooth Simulation & Day/Night Sky Blending
-        const targetHubExplode = manualExplodeRef.current ? 1.0 : preset.explodeHub;
+        // 2. Smooth Simulation, Weather (Sun Heat / Rain) & Day/Night Sky Blending
+        const isXrayActive = xrayModeRef.current || preset.id === "sensor_xray" || scId === "tds_pulse";
+        const targetHubExplode = manualExplodeRef.current || isXrayActive ? 1.0 : preset.explodeHub;
         const targetPondExplode =
-          preset.id === "pondsensor_pcb" || scId === "tds_pulse"
+          preset.id === "pondsensor_pcb" || isXrayActive
             ? 1.0
             : manualExplodeRef.current
             ? 0.7
             : preset.explodePondBox;
-        const isNightScenario = scId === "power_outage" || scId === "low_do_fuzzy";
+        const isNightScenario = scId === "power_outage";
+        const isRainScenario = scId === "temp_cold" || scId === "ph_acid";
+        const isHeatScenario = scId === "temp_hot";
         smoothHubExplode = lerp(smoothHubExplode, targetHubExplode, k);
         smoothPondExplode = lerp(smoothPondExplode, targetPondExplode, k);
         smoothNight = lerp(smoothNight, isNightScenario ? 1 : 0, k);
         smoothComfort = lerp(smoothComfort, lightingModeRef.current === "comfort" ? 1 : 0, k);
         smoothOutage = lerp(smoothOutage, scId === "power_outage" ? 1 : 0, k);
-        smoothLowDo = lerp(smoothLowDo, scId === "low_do_fuzzy" ? 1 : 0, k);
+        smoothLowDo = 0;
         smoothFault = lerp(smoothFault, scId === "mud_watchdog" && !mossCleanedRef.current ? 1 : 0, k);
 
         skyUniforms.uNight.value = smoothNight;
         skyUniforms.uComfort.value = smoothComfort;
+        skyUniforms.uSunHeat.value = lerp(skyUniforms.uSunHeat.value, isHeatScenario ? 1 : 0, k);
+        skyUniforms.uRain.value = lerp(skyUniforms.uRain.value, isRainScenario ? 1 : 0, k);
+
+        // 3D Rain Streaks Animation
+        fxPool.rainInst.visible = isRainScenario;
+        if (isRainScenario) {
+          for (let ri = 0; ri < fxPool.rainDrops.length; ri++) {
+            const rd = fxPool.rainDrops[ri];
+            rd.y -= dt * rd.speed;
+            if (rd.y < -0.8) rd.y = 9.2;
+            dummyObj.position.set(rd.x, rd.y, rd.z);
+            dummyObj.scale.set(1, 1, 1);
+            dummyObj.updateMatrix();
+            fxPool.rainInst.setMatrixAt(ri, dummyObj.matrix);
+          }
+          fxPool.rainInst.instanceMatrix.needsUpdate = true;
+        }
         const baseKey = lerp(1.18, 1.04, smoothComfort);
         const baseHemi = lerp(0.64, 0.56, smoothComfort);
         keyLight.intensity = lerp(baseKey, 0.42, smoothNight);
@@ -4372,50 +5249,163 @@ export function ThreeUICoreHub3DStage({
           upsFlowMat.emissiveIntensity = 0.15;
         }
 
-        // Vibrate Aerator Air Pump playfully when oxygen boost is running
-        const aeratorBoosting = scId === "low_do_fuzzy";
+        // Vibrate Aerator Air Pump playfully when 2-aerator boost is running
+        const livePonds = pondsRef.current;
+        const aeratorBoosting = livePonds.some((p) => p.aeratorCount === 2);
         aeratorPumpGrp.position.y = -0.58 + (aeratorBoosting ? Math.sin(elapsed * 42) * 0.025 : 0);
         aeratorPumpGrp.scale.setScalar(
           aeratorBoosting ? 1.0 + Math.sin(elapsed * 20) * 0.04 : highlightedId === "aerator_diffuser" ? 1.06 : 1.0
         );
 
-        const alarmBlink =
-          (scId === "mud_watchdog" && !mossCleanedRef.current) || scId === "low_do_fuzzy" || scId === "power_outage";
+        const isHardResetting = now < petambakActionRef.current.hardResetUntil;
+        const anyDanger = livePonds.some(
+          (p) => p.ph < 6.0 || p.ph > 8.8 || p.turbidityNtu > 85 || p.tdsPpm > 600 || p.waterLevel === "SURUT" || p.mossy
+        );
+        const alarmBlink = !isHardResetting && (anyDanger || scId === "power_outage");
         ledAlmMat.emissiveIntensity = alarmBlink ? 0.5 + 1.2 * Math.max(0, Math.sin(elapsed * 9)) : 0.08;
-        ledStsMat.emissiveIntensity = 0.8 + 0.4 * Math.sin(elapsed * 3.5);
-        ledFdrMat.emissiveIntensity = scId === "feeder_cloud" ? 1.5 + 0.4 * Math.sin(elapsed * 7) : 0.08;
+        ledStsMat.emissiveIntensity = isHardResetting ? 0.02 : scId === "power_outage" ? 0.25 + 0.5 * Math.max(0, Math.sin(elapsed * 6)) : 0.8 + 0.4 * Math.sin(elapsed * 3.5);
+        ledFdrMat.emissiveIntensity = otaProgressRef.current !== null ? 1.6 : 0.05;
 
+        // Hard Reset SW1 visual depress + Buzzer BZ1 Acoustic Waves + LittleFS Glow + ESP32 Processing Ring
+        fxPool.sw1ButtonMesh.position.y = isHardResetting ? 0.068 : 0.085;
+        fxPool.littleFsMat.emissiveIntensity = scId === "power_outage" ? 0.9 + 0.7 * Math.sin(elapsed * 5) : 0.12;
+        fxPool.wifiOfflineCross.visible = scId === "power_outage";
+        fxPool.espProcRingMesh.rotation.z = elapsed * 2.8;
+        fxPool.espProcRingMat.opacity = isXrayActive || otaProgressRef.current !== null ? 0.72 : 0;
+
+        for (let bw = 0; bw < fxPool.buzzerWaves.length; bw++) {
+          const wave = fxPool.buzzerWaves[bw];
+          if (alarmBlink) {
+            const cyc = ((elapsed * 2.2 + bw * 0.5) % 1 + 1) % 1;
+            wave.mesh.scale.setScalar(0.8 + cyc * 2.6);
+            wave.mat.opacity = (1 - cyc) * 0.78;
+          } else {
+            wave.mat.opacity = 0;
+          }
+        }
+
+        // 8 Individual Relay LEDs (2 per pond: ch0=Aerator, ch1=Pompa)
         for (let r = 0; r < relayLedMats.length; r++) {
-          const active = scId === "low_do_fuzzy" || (scId === "normal" && r % 2 === 0);
+          const pIdx = Math.floor(r / 2);
+          const isPump = r % 2 === 1;
+          const pState = livePonds[pIdx];
+          const active = !isHardResetting && scId !== "power_outage" && (isPump ? pState?.pumpOn : pState?.aeratorOn);
           relayLedMats[r].color.setHex(active ? 0x7fd3a0 : 0x243633);
           relayLedMats[r].emissive.setHex(active ? 0x2ecc71 : 0x0b1614);
           relayLedMats[r].emissiveIntensity = active ? 1.35 : 0.05;
         }
 
-        // 6. Ponds, Moss Blob, Splash Ripples & 9 Expressive Ikan Lele
-        const tdsPulseWindow = scId === "tds_pulse" ? Math.sin(elapsed * 4.5) > 0.3 : Math.sin(elapsed * 1.4) > 0.82;
-        const splashing = scId === "feeder_cloud" || now < actionAnimRef.current.splashUntil;
+        // 6. Ponds, 5 Physical Sensor Animations, Water Level, Moss Blob & Splash Ripples
+        const tdsPulseWindow = scId === "tds_pulse" || isXrayActive ? Math.sin(elapsed * 4.5) > 0.25 : Math.sin(elapsed * 1.4) > 0.82;
+        const splashing = activeThrowPond >= 0 || now < actionAnimRef.current.splashUntil;
         for (const p of pondActors) {
-          p.waterMat.uniforms.uTime.value = elapsed;
-          p.waterMat.uniforms.uFault.value = p.idx === 1 ? smoothFault : 0;
-          p.waterMat.uniforms.uLowDo.value = smoothLowDo;
+          const pState = livePonds[p.idx];
+          const targetWaterY = pState.waterLevel === "SURUT" ? -0.06 : 0.2;
+          p.waterDisc.position.y = lerp(p.waterDisc.position.y, targetWaterY, k);
 
-          const boxLift = p.idx === 0 ? smoothPondExplode : smoothPondExplode * 0.45;
+          p.waterMat.uniforms.uTime.value = elapsed;
+          p.waterMat.uniforms.uFault.value = pState.mossy ? 1 : 0;
+          p.waterMat.uniforms.uLowDo.value = smoothLowDo;
+          p.waterMat.uniforms.uTurbidity.value = clamp((pState.turbidityNtu - 18) / 110, 0, 1);
+          p.waterMat.uniforms.uPhShift.value = pState.ph < 6.4 ? -(6.4 - pState.ph) : pState.ph > 8.4 ? pState.ph - 8.4 : 0;
+
+          const boxLift = p.idx === 0 || isXrayActive ? smoothPondExplode : smoothPondExplode * 0.45;
           p.pondPcbGroup.position.y = 0.49 + boxLift * 0.24;
           p.ip67Lid.position.y = 0.56 + boxLift * 0.52;
 
+          // 5-Sensor Physical Working Animations:
+          const fs = p.fiveSensors;
+          // 1) pH Ionic Halo
+          fs.phHaloMat.color.setHex(pState.ph < 6.2 ? 0xff5252 : pState.ph > 8.6 ? 0xa855f7 : 0x2ecc71);
+          const phPulse = 0.85 + 0.35 * Math.sin(elapsed * 4 + p.idx);
+          fs.phHaloMesh.scale.setScalar(phPulse);
+          // 2) DS18B20 Thermal Glow
+          fs.tempAuraMat.color.setHex(pState.tempC > 32 ? 0xff5722 : pState.tempC < 24.5 ? 0x38bdf8 : 0x2ecc71);
+          fs.tempRingMesh.position.y = -0.22 + ((elapsed * 0.28 + p.idx * 0.2) % 0.22);
+          // 3) TDS Micro-Electric Arc gated by Q_TDS BC327
           p.qTdsGlowMat.emissiveIntensity = tdsPulseWindow ? 1.85 : 0.1;
-          p.tdsProbeMat.emissiveIntensity = tdsPulseWindow ? 1.55 : 0.12;
+          fs.tdsProbeMat.emissiveIntensity = tdsPulseWindow ? 1.55 : 0.12;
+          fs.tdsArcMat.opacity = tdsPulseWindow ? 0.78 : 0.05;
+          fs.tdsArcMesh.scale.setScalar(tdsPulseWindow ? 0.9 + 0.25 * Math.sin(elapsed * 18) : 0.6);
+          // 4) Turbidity Optical LED Beam + Drifting Silt Particles
+          const isTurbid = pState.turbidityNtu > 50;
+          fs.siltCluster.visible = isTurbid;
+          if (isTurbid) fs.siltCluster.rotation.y = elapsed * 1.4;
+          fs.turbBeamMat.color.setHex(pState.mossy || isTurbid ? 0xff6b4a : 0x7fd3a0);
+          fs.turbBeamMat.opacity = pState.mossy ? 0.15 : isTurbid ? 0.28 : 0.9;
+          fs.turbProbeMat.emissive.setHex(pState.mossy ? 0xff5e52 : 0x6fcf97);
+          fs.turbProbeMat.emissiveIntensity = pState.mossy ? 1.3 + 0.6 * Math.sin(elapsed * 10) : 0.3;
+          // 5) Water Level Float Switch + Dry-Run Warning
+          const targetFloatY = pState.waterLevel === "SURUT" ? -0.15 : 0.03;
+          fs.floatBobber.position.y = lerp(fs.floatBobber.position.y, targetFloatY, k) + Math.sin(elapsed * 2.4 + p.idx) * 0.008;
+          fs.dryRunRingMat.opacity = pState.waterLevel === "SURUT" ? 0.55 + 0.35 * Math.sin(elapsed * 8) : 0;
 
-          const isMossy = p.idx === 1 && scId === "mud_watchdog" && !mossCleanedRef.current;
-          p.mossGroup.visible = isMossy;
-          p.turbProbeMat.emissive.setHex(isMossy ? 0xff5e52 : 0x6fcf97);
-          p.turbProbeMat.emissiveIntensity = isMossy ? 1.3 + 0.6 * Math.sin(elapsed * 10) : 0.3;
+          // 5-Color Vertical Signal Beads ascending into PondSensor IP67
+          for (const sb of fs.sensorBeads) {
+            const cyc = ((elapsed * 0.85 + sb.phase) % 1 + 1) % 1;
+            sb.mesh.position.set(sb.x, lerp(sb.startY, sb.endY, cyc), sb.z);
+            sb.mesh.visible = isXrayActive || smoothPondExplode > 0.2;
+          }
 
-          p.floatBobber.position.y = 0.03 + Math.sin(elapsed * 2.4 + p.idx) * 0.014;
-          p.diffuserMat.emissiveIntensity = aeratorBoosting ? 1.8 : 0.55;
+          p.mossGroup.visible = pState.mossy;
+          p.diffuserMat.emissiveIntensity = pState.aeratorOn ? 1.7 : 0.2;
+          p.aerator2Grp.visible = pState.aeratorOn && pState.aeratorCount === 2;
 
-          if (splashing) {
+          // Dosing droplets (pH Up = emerald, pH Down = sky blue, Molasses = amber)
+          const isDosing = pState.dosingMode !== "none";
+          if (isDosing) {
+            const dHex =
+              pState.dosingMode === "ph_up"
+                ? 0x10b981
+                : pState.dosingMode === "ph_down"
+                ? 0x38bdf8
+                : 0xd97706;
+            p.dosingDropMat.color.setHex(dHex);
+            p.dosingDropMat.emissive.setHex(dHex);
+            p.dosingRippleMat.color.setHex(dHex);
+            for (let d = 0; d < p.dosingDrops.length; d++) {
+              const cyc = ((elapsed * 2.4 + d * 0.2) % 1 + 1) % 1;
+              p.dosingDrops[d].visible = true;
+              p.dosingDrops[d].position.set(0.36, lerp(0.40, 0.19, cyc), -0.58);
+            }
+            const rCyc = ((elapsed * 2.0 + p.idx * 0.2) % 1 + 1) % 1;
+            p.dosingRippleRing.position.y = p.waterDisc.position.y + 0.015;
+            p.dosingRippleRing.scale.setScalar(0.5 + rCyc * 2.2);
+            p.dosingRippleMat.opacity = (1 - rCyc) * 0.85;
+          } else {
+            for (let d = 0; d < p.dosingDrops.length; d++) {
+              p.dosingDrops[d].visible = false;
+            }
+            p.dosingRippleMat.opacity = 0;
+          }
+
+          // Pump Water Stream (Air Surut Recovery)
+          p.pumpStreamMesh.visible = pState.pumpFilling;
+          p.pumpFoamRing.visible = pState.pumpFilling;
+          if (pState.pumpFilling) {
+            p.pumpFoamRing.position.y = p.waterDisc.position.y + 0.015;
+            p.pumpFoamRing.scale.setScalar(0.85 + Math.sin(elapsed * 14 + p.idx) * 0.28);
+          }
+
+          // Scrubbing Moss Flakes + Clean Sparkles
+          const isScrubbingThis = scrubbingPondIdx === p.idx;
+          for (let mf = 0; mf < p.mossFlakes.length; mf++) {
+            const fl = p.mossFlakes[mf];
+            fl.visible = isScrubbingThis;
+            if (isScrubbingThis) {
+              const cyc = ((elapsed * 2.2 + mf * 0.17) % 1 + 1) % 1;
+              const ang = mf * 1.1;
+              fl.position.set(Math.cos(ang) * (0.06 + cyc * 0.14), -0.04 - cyc * 0.24, Math.sin(ang) * (0.06 + cyc * 0.14));
+            }
+          }
+          const isSparkling = now < pState.sparkleUntil;
+          p.sparkleGroup.visible = isSparkling;
+          if (isSparkling) {
+            p.sparkleGroup.rotation.y = elapsed * 4.5;
+            p.sparkleGroup.scale.setScalar(0.85 + 0.35 * Math.sin(elapsed * 12));
+          }
+
+          if (splashing && (activeThrowPond < 0 || activeThrowPond === p.idx)) {
             const cyc = ((elapsed * 1.6 + p.idx * 0.27) % 1 + 1) % 1;
             p.splashRing.scale.setScalar(0.5 + cyc * 2.4);
             p.splashMat.opacity = (1 - cyc) * 0.72;
@@ -4429,8 +5419,8 @@ export function ThreeUICoreHub3DStage({
         const pipeCenterZ = -0.4;
         const pipeSafeR = 0.18;
         for (const fish of catfishRigs) {
-          const isFeeding = scId === "feeder_cloud";
-          const isSurfacing = scId === "low_do_fuzzy";
+          const isFeeding = scId === "manual_feeding" || activeThrowPond === fish.pondIdx;
+          const isSurfacing = false;
           const swimSpeed = isFeeding ? fish.speed * 1.6 : isSurfacing ? fish.speed * 1.35 : fish.speed;
           fish.angle += dt * swimSpeed;
 
@@ -4494,7 +5484,8 @@ export function ThreeUICoreHub3DStage({
               break;
             }
           }
-          fy = clamp(fy, -0.12, 0.09);
+          const isPondLow = livePonds[fish.pondIdx]?.waterLevel === "SURUT";
+          fy = isPondLow ? clamp(fy - 0.14, -0.18, -0.10) : clamp(fy, -0.12, 0.09);
 
           fish.root.position.set(fx, fy, fz);
           fish.root.rotation.y = rotY;
@@ -4516,43 +5507,92 @@ export function ThreeUICoreHub3DStage({
         }
         packetInst.instanceMatrix.needsUpdate = true;
 
-        // Rising Sparkling Oxygen Bubbles
-        const bubbleSpeed = aeratorBoosting ? 1.28 : scId === "power_outage" ? 0.28 : 0.52;
-        const bubbleScale = aeratorBoosting ? 1.5 : scId === "power_outage" ? 0.5 : 0.85;
+        // Rising Sparkling Oxygen Bubbles (per-pond 1 or 2 Aerators with blubub-blubub speed!)
         for (let b = 0; b < bubbleCount; b++) {
           const pIdx = b % 4;
+          const pState = livePonds[pIdx];
           const pp = pondPositions[pIdx];
-          const cyc = ((elapsed * bubbleSpeed + b * 0.137) % 1 + 1) % 1;
+          const isSecondCol = Math.floor(b / 4) % 2 === 1;
+          const colActive =
+            scId !== "power_outage" &&
+            pState.aeratorOn &&
+            (!isSecondCol || pState.aeratorCount === 2);
+          if (!colActive) {
+            dummyObj.scale.setScalar(0.0001);
+            dummyObj.position.set(pp.x, pp.y - 0.5, pp.z);
+            dummyObj.updateMatrix();
+            bubbleInst.setMatrixAt(b, dummyObj.matrix);
+            continue;
+          }
+          const bSpeed = 0.55 * (pState.aeratorSpeed || 1);
+          const bScale = pState.aeratorCount === 2 ? 1.45 : 0.85;
+          const cyc = ((elapsed * bSpeed + b * 0.137) % 1 + 1) % 1;
           const ang = b * 2.399;
-          const rad = 0.22 + Math.sin(cyc * 6 + b) * 0.04;
+          const rad = (pState.aeratorCount === 2 ? 0.25 : 0.20) + Math.sin(cyc * 6 + b) * 0.04;
+          const colOffsetX = isSecondCol ? 0.30 : -0.26;
           dummyObj.position.set(
-            pp.x + Math.cos(ang) * rad,
+            pp.x + colOffsetX + Math.cos(ang) * rad,
             pp.y - 0.15 + cyc * 0.38,
             pp.z + 0.16 + Math.sin(ang) * rad
           );
-          dummyObj.scale.setScalar(bubbleScale * (0.55 + 0.55 * Math.sin(cyc * Math.PI)));
+          dummyObj.scale.setScalar(bScale * (0.55 + 0.55 * Math.sin(cyc * Math.PI)));
           dummyObj.updateMatrix();
           bubbleInst.setMatrixAt(b, dummyObj.matrix);
         }
         bubbleInst.instanceMatrix.needsUpdate = true;
 
-        // Smart Feeder Gantry & Falling Pellets across widened 4-pond span
-        const feederActive = scId === "feeder_cloud";
-        pelletInst.visible = feederActive;
-        const targetFeederX = feederActive ? Math.sin(elapsed * 0.85) * 3.85 : 3.85;
-        feederCarriage.position.x = lerp(feederCarriage.position.x, targetFeederX, k);
-        if (feederActive) {
-          const gx = feederCarriage.position.x;
+        // Manual Petambak Parabolic Pellet Scatter (NO X-Y Feeder!)
+        const throwing = activeThrowPond >= 0;
+        pelletInst.visible = throwing;
+        if (throwing) {
+          const tp = pondPositions[activeThrowPond];
           for (let pe = 0; pe < pelletCount; pe++) {
-            const cyc = ((elapsed * 1.15 + pe * 0.091) % 1 + 1) % 1;
-            const spreadX = Math.sin(pe * 12.98) * 0.32 * cyc;
-            const spreadZ = Math.cos(pe * 78.23) * 0.32 * cyc;
-            dummyObj.position.set(gx + spreadX, 1.38 - cyc * 1.68, 2.9 + spreadZ);
+            const cyc = ((elapsed * 1.65 + pe * 0.087) % 1 + 1) % 1;
+            const sx = lerp(petambak.x, tp.x + Math.sin(pe * 12.98) * 0.48, cyc);
+            const sz = lerp(petambak.z, tp.z + Math.cos(pe * 78.23) * 0.48, cyc);
+            const sy = lerp(0.45, tp.y + 0.18, cyc) + Math.sin(cyc * Math.PI) * 0.65;
+            dummyObj.position.set(sx, sy, sz);
             dummyObj.scale.setScalar(1 - cyc * 0.25);
             dummyObj.updateMatrix();
             pelletInst.setMatrixAt(pe, dummyObj.matrix);
           }
           pelletInst.instanceMatrix.needsUpdate = true;
+        }
+
+        // Auto-Sync Burst Particles (LittleFS -> Cloud when PLN turns back ON!)
+        const syncing = now < petambakActionRef.current.autoSyncUntil;
+        fxPool.autoSyncInst.visible = syncing;
+        if (syncing) {
+          for (let si = 0; si < 36; si++) {
+            const cyc = ((elapsed * 1.8 + si * 0.07) % 1 + 1) % 1;
+            dummyObj.position.set(
+              lerp(0.18, -0.35, cyc) + Math.sin(si * 5.1) * 0.18,
+              lerp(0.55, 3.15, cyc),
+              lerp(-0.65, -0.85, cyc) + Math.cos(si * 3.7) * 0.14
+            );
+            dummyObj.scale.setScalar(0.8 + Math.sin(cyc * Math.PI) * 0.5);
+            dummyObj.updateMatrix();
+            fxPool.autoSyncInst.setMatrixAt(si, dummyObj.matrix);
+          }
+          fxPool.autoSyncInst.instanceMatrix.needsUpdate = true;
+        }
+
+        // OTA Firmware Download Stream (Cloud -> ESP32 Antenna!)
+        const otaRunning = otaProgressRef.current !== null;
+        fxPool.otaInst.visible = otaRunning;
+        if (otaRunning) {
+          for (let oi = 0; oi < 28; oi++) {
+            const cyc = ((elapsed * 1.5 + oi * 0.09) % 1 + 1) % 1;
+            dummyObj.position.set(
+              lerp(-0.35, -0.26, cyc) + Math.sin(oi * 4.3) * 0.12,
+              lerp(3.15, 0.72, cyc),
+              lerp(-0.85, -0.85, cyc) + Math.cos(oi * 2.9) * 0.12
+            );
+            dummyObj.scale.setScalar(0.85);
+            dummyObj.updateMatrix();
+            fxPool.otaInst.setMatrixAt(oi, dummyObj.matrix);
+          }
+          fxPool.otaInst.instanceMatrix.needsUpdate = true;
         }
 
         // WhatsApp Notification Billboard Float (cleanly above Rumah Jaga ridge!)
@@ -4631,10 +5671,48 @@ export function ThreeUICoreHub3DStage({
             aeratorPumpGrp.localToWorld(tmpVec.set(0, 0.45, 0));
           } else if (hs.anchorType === "cloud_signal") {
             cloudGroup.localToWorld(tmpVec);
-          } else if (hs.anchorType === "feeder_gantry") {
-            gantryGroup.localToWorld(tmpVec);
+          } else if (hs.anchorType === "feed_storage") {
+            tmpVec.set(4.15, 0.55, -1.35);
           }
           projectAndPlace(btn, tmpVec, true);
+        }
+
+        // Contextual 3D Bubble Menu Projection (clamped safely inside viewport!)
+        const bt = bubbleTargetRef.current;
+        const bubbleEl = bubbleDomRef.current;
+        if (bt && bubbleEl && isInteractiveRef.current) {
+          if (bt.kind === "pond") {
+            const pp = pondPositions[bt.pondIdx] ?? pondPositions[0];
+            tmpVec.set(pp.x, pp.y + 0.65, pp.z);
+          } else if (bt.kind === "feed_storage") {
+            tmpVec.set(4.15, 0.72, -1.35);
+          } else if (bt.kind === "pondsensor") {
+            const pp = pondPositions[bt.pondIdx] ?? pondPositions[0];
+            tmpVec.set(pp.x, pp.y + 0.9, pp.z - 0.4);
+          } else if (bt.kind === "corehub") {
+            tmpVec.set(0, 1.25, -0.65);
+          } else if (bt.kind === "pln_pole") {
+            tmpVec.set(-2.15, 1.85, -0.55);
+          } else {
+            tmpVec.set(petambak.x, petambak.root.position.y + 1.8, petambak.z);
+          }
+          projVec.copy(tmpVec).project(camera);
+          const bubbleW = bubbleEl.offsetWidth || 340;
+          const bubbleH = bubbleEl.offsetHeight || 300;
+          const sx = clamp(
+            (projVec.x * 0.5 + 0.5) * vw,
+            bubbleW * 0.5 + 12,
+            Math.max(bubbleW * 0.5 + 14, vw - bubbleW * 0.5 - 12)
+          );
+          const sy = clamp(
+            (-projVec.y * 0.5 + 0.5) * vh,
+            bubbleH + 64,
+            Math.max(bubbleH + 66, vh - 140)
+          );
+          bubbleEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          bubbleEl.style.opacity = "1";
+        } else if (bubbleEl) {
+          bubbleEl.style.opacity = "0";
         }
       } catch {
         // Resilient loop
@@ -4743,17 +5821,22 @@ export function ThreeUICoreHub3DStage({
         const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
         mats.forEach((m: any) => m.dispose?.());
       });
-      grassTex.dispose();
-      deckTex.dispose();
+      disposePbrPack(pbrGrass);
+      disposePbrPack(pbrDeck);
+      disposePbrPack(pbrConcrete);
+      disposePbrPack(pbrTarpaulin);
+      disposePbrPack(pbrRoof);
+      disposePbrPack(pbrFeedSack);
+      disposePbrPack(pbrCorePcb);
+      disposePbrPack(pbrPondPcb);
+      contactShadowTex.dispose();
       wiremeshTex.dispose();
       paranetTex.dispose();
-      roofTex.dispose();
       barkTex.dispose();
-      corePcbTex.dispose();
-      pondPcbTex.dispose();
       lcdTex.dispose();
       voltTex.dispose();
       waCardTex.dispose();
+      gensetUnit.faceplateTex.dispose();
       signTextures.forEach((t) => t.dispose?.());
       petambak.textures.forEach((t) => t.dispose?.());
       envRT.dispose();
@@ -4815,16 +5898,51 @@ export function ThreeUICoreHub3DStage({
           />
         )}
 
-        {/* Friendly Nameplate above Petambak */}
+        {/* Friendly Dynamic Status Bubble above Petambak */}
         <button
           ref={petambakTagRef as any}
           type="button"
-          onClick={handleZoomPetambakFace}
+          onClick={() => setBubbleTarget({ kind: "petambak" })}
           className="absolute top-0 left-0 z-10 rounded-full bg-[#102321]/92 border border-[#E6B34A]/80 px-3 py-0.5 text-[11px] font-bold text-[#F5EFE6] shadow-md whitespace-nowrap transition-opacity duration-150 hover:bg-[#1A3B37]"
           style={{ opacity: 0 }}
         >
-          Petambak (Klik Lihat Wajah)
+          {petambakStatusText}
         </button>
+
+        {/* Contextual 3D Bubble Menu (Kolam 1-4, Tong Pakan, PondSensor, CoreHub, PLN, Petambak) */}
+        <ContextualBubbleMenu
+          bubbleRef={bubbleDomRef}
+          target={bubbleTarget}
+          ponds={ponds}
+          selectedTargetScope={targetScope}
+          onSelectTargetScope={setTargetScope}
+          onTriggerV2Scenario={handleTriggerV2Scenario}
+          isPowerOutage={scenarioId === "power_outage"}
+          isBoxOpen={manualExplode}
+          isXrayMode={xrayMode}
+          hatMode={hatMode}
+          onClose={() => setBubbleTarget(null)}
+          onFeedPonds={handleFeedPonds}
+          onToggleAerator={handleToggleAerator}
+          onTogglePump={handleTogglePump}
+          onTriggerScenario={(sid, pIdx) => handleSelectScenario(sid, pIdx)}
+          onToggleXray={() => {
+            setXrayMode((prev) => {
+              const next = !prev;
+              if (next) applyCameraPreset("sensor_xray");
+              return next;
+            });
+          }}
+          onToggleBoxOpen={() => setManualExplode((prev) => !prev)}
+          onOpenLcdModal={() => setShowLcdModal(true)}
+          onHardReset={handleHardReset}
+          onStartOta={handleStartOta}
+          onTogglePowerOutage={handleTogglePowerOutage}
+          onPetambakCheckLcd={handlePetambakCheckLcd}
+          onCleanMoss={handleCleanMoss}
+          onToggleHat={handleToggleHat}
+          onZoomPetambakFace={handleZoomPetambakFace}
+        />
 
         {/* Eye-Comfort 3D Callout Labels */}
         {primaryPinHotspots.map((hs) => {
@@ -4917,8 +6035,43 @@ export function ThreeUICoreHub3DStage({
               <button
                 type="button"
                 onClick={() => {
+                  setShowMiniLab((prev) => {
+                    const next = !prev;
+                    if (next) setShowGuideDrawer(false);
+                    return next;
+                  });
+                }}
+                aria-expanded={showMiniLab}
+                className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-bold border shadow-md transition-all whitespace-nowrap ${
+                  showMiniLab
+                    ? "bg-[#1A6B9E] text-white border-[#7DD3FC]"
+                    : "bg-[#0F211F]/92 text-[#EDEAE2] border-[#294D47] hover:bg-[#183430]"
+                }`}
+              >
+                <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Lab 8 Skenario</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPhoneMockup((prev) => !prev)}
+                aria-pressed={showPhoneMockup}
+                className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-bold border shadow-md transition-all whitespace-nowrap ${
+                  showPhoneMockup
+                    ? "bg-[#1C8547] text-white border-[#7FD3A0]"
+                    : "bg-[#0F211F]/92 text-[#EDEAE2] border-[#294D47] hover:bg-[#183430]"
+                }`}
+              >
+                <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">HP Notif</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setShowGuideDrawer((prev) => {
                     const next = !prev;
+                    if (next) setShowMiniLab(false);
                     if (next && window.innerWidth < 640) setSelectedHotspot(null);
                     return next;
                   });
@@ -5038,6 +6191,59 @@ export function ThreeUICoreHub3DStage({
               {gameToast}
             </div>
           </div>
+
+      {/* ===================================================================== */}
+      {/* INTERACTIVE 12-SCENARIO MINI-LAB DRAWER & ZOOMED LCD 16x2 MODAL       */}
+      {/* ===================================================================== */}
+      <ScenarioMiniLabDrawer
+        open={showMiniLab}
+        ponds={ponds}
+        activePondIdx={activePondIdx}
+        isPowerOutage={scenarioId === "power_outage"}
+        offlineLogsCount={offlineLogsCount}
+        isXrayMode={xrayMode}
+        otaProgress={otaProgress}
+        mlState={mlState}
+        validationCount={mlValidationCount}
+        onSelectPondIdx={setActivePondIdx}
+        onUpdatePond={handleUpdatePond}
+        onTriggerScenario={(sid, pIdx) => handleSelectScenario(sid, pIdx)}
+        onTogglePowerOutage={handleTogglePowerOutage}
+        onPetambakCheckLcd={handlePetambakCheckLcd}
+        onToggleXray={() => {
+          setXrayMode((prev) => {
+            const next = !prev;
+            if (next) applyCameraPreset("sensor_xray");
+            return next;
+          });
+        }}
+        onHardReset={handleHardReset}
+        onStartOta={handleStartOta}
+        onFieldValidateMl={() => {
+          setMlValidationCount((v) => v + 1);
+          setGameToast("🧠 Validasi lapangan tercatat! Model Random Forest Self-Learning diperbarui.");
+        }}
+        onClose={() => setShowMiniLab(false)}
+      />
+
+      <LcdZoomModal
+        open={showLcdModal}
+        line1={
+          scenarioId === "power_outage"
+            ? "PLN MATI!UPS8.2V"
+            : activeScenario.lcdLine1
+        }
+        line2={
+          scenarioId === "power_outage"
+            ? `OFFLINE LOG:${String(offlineLogsCount).padStart(2, "0")}  `
+            : activeScenario.lcdLine2
+        }
+        isPowerOutage={scenarioId === "power_outage"}
+        isDanger={mlState.status === "BAHAYA"}
+        vbusText={scenarioId === "power_outage" ? "UPS 2S 8.2V" : "PLN 12.1V"}
+        offlineLogsCount={offlineLogsCount}
+        onClose={() => setShowLcdModal(false)}
+      />
 
       {/* ===================================================================== */}
       {/* IN-STAGE FLOATING LEFT GUIDEBOOK PANEL (EYE-COMFORT DARK SLATE)       */}
@@ -5196,6 +6402,28 @@ export function ThreeUICoreHub3DStage({
             ⟲
           </button>
         </div>
+
+        {/* Multi-Channel Phone Notification Mockup (Storyboard V2 Smartphone WA + Right Action Button) */}
+        <PhoneNotificationMockup
+          visible={showPhoneMockup && !selectedHotspot}
+          activeV2Scenario={activeV2Scenario}
+          targetScope={targetScope}
+          waFlowStep={waFlowStep}
+          onExecuteWaAction={handleExecuteWaAction}
+          isPowerOutage={scenarioId === "power_outage"}
+          offlineLogsCount={offlineLogsCount}
+          lastSyncCount={lastSyncCount}
+          pond={ponds[mlState.triggeredPondIdx] ?? ponds[0]}
+          mlState={mlState}
+          acknowledged={alertAcknowledged}
+          onAcknowledge={handleAcknowledgeAlert}
+          onClose={() => {
+            clearWaTimers();
+            setShowPhoneMockup(false);
+            setActiveV2Scenario(null);
+            setWaFlowStep("idle");
+          }}
+        />
 
         {/* Desktop Right Inspector Card (sm+) / Mobile Bottom-Sheet Card (< sm) */}
         {selectedHotspot && (
