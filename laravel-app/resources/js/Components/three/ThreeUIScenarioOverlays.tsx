@@ -428,8 +428,8 @@ export function ContextualBubbleMenu({
             </div>
           </div>
 
-          {/* BARIS BAWAH: AKSI BAWAAN PETAMBAK */}
-          <div className="pt-1.5 border-t border-[#1f493b] grid grid-cols-3 gap-1">
+          {/* BARIS BAWAH: AKSI BAWAAN PETAMBAK + RESET NORMAL */}
+          <div className="pt-1.5 border-t border-[#1f493b] grid grid-cols-2 sm:grid-cols-4 gap-1">
             <button
               type="button"
               onClick={() => {
@@ -456,6 +456,16 @@ export function ContextualBubbleMenu({
               className="rounded-lg bg-[#16352b] hover:bg-[#1e473a] border border-[#2d5a4b] px-1.5 py-1.5 text-[10.5px] font-semibold text-[#e2e8f0]"
             >
               👤 Lihat Wajah
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onTriggerScenario("normal");
+                onClose();
+              }}
+              className="rounded-lg bg-[#14532d] hover:bg-[#166534] border border-[#4ade80] px-1.5 py-1.5 text-[10.5px] font-bold text-[#dcfce7]"
+            >
+              ☀️ Reset Normal
             </button>
           </div>
         </div>
@@ -573,8 +583,8 @@ export function PhoneNotificationMockup({
                 </div>
               )}
 
-              {/* Bubble 4: Konfirmasi Bot Sedang Eksekusi */}
-              {(waFlowStep === "sent" || waFlowStep === "executing" || isResolved) && (
+              {/* Bubble 4: Konfirmasi Bot Sedang Eksekusi (muncul ~0.5 detik setelah perintah terkirim) */}
+              {(waFlowStep === "executing" || isResolved) && (
                 <div className="max-w-[92%] rounded-xl rounded-tl-none bg-white border border-[#86efac] px-2.5 py-2 shadow-sm">
                   <div className="text-[9.5px] font-extrabold text-[#059669]">BOT KONFIRMASI:</div>
                   <div className="mt-0.5 text-[#1e293b] leading-snug">
@@ -622,7 +632,11 @@ export function PhoneNotificationMockup({
               style={{ backgroundColor: isBusy ? "#1e3a34" : spec.btnColor }}
               className="w-full rounded-xl border border-white/70 px-3 py-2.5 text-[11.5px] font-extrabold text-white shadow-md transition-opacity disabled:opacity-80 leading-snug"
             >
-              {isBusy ? spec.processingLabel : spec.actionBtnLabel}
+              {waFlowStep === "typing" || waFlowStep === "sent"
+                ? "Mengirim perintah..."
+                : isBusy
+                ? spec.processingLabel
+                : spec.actionBtnLabel}
             </button>
           )}
 

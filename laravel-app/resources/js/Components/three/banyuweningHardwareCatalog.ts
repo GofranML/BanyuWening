@@ -1344,7 +1344,7 @@ export const ARCH_CHAPTERS: ArchChapterSpec[] = [
     features: [
       {
         title: "Uji Semua 5 Parameter Air",
-        desc: "Simulasikan pH asam/basa, suhu panas/dingin, air keruh/TDS, air surut/meluap, dan oksigen rendah.",
+        desc: "Simulasikan pH asam/basa, suhu panas/dingin, air keruh, air surut, sensor lumutan, dan mati lampu.",
       },
       {
         title: "Aksi Bilas Sensor oleh Petambak",

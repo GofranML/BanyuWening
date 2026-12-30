@@ -1935,8 +1935,8 @@ export function ThreeUICoreHub3DStage({
         return;
       }
 
-      setPonds(() =>
-        createDefaultPondsState().map((p, idx) => {
+      setPonds((prev) =>
+        prev.map((p, idx) => {
           if (!targetIndices.includes(idx)) return p;
           if (sid === "ph_acid") return { ...p, ph: 5.5, dosingMode: "none", aeratorCount: 1, aeratorSpeed: 1 };
           if (sid === "ph_alkaline") return { ...p, ph: 9.2, dosingMode: "none", aeratorCount: 1, aeratorSpeed: 1 };
@@ -2022,7 +2022,7 @@ export function ThreeUICoreHub3DStage({
 
     const t1 = window.setTimeout(() => {
       setWaFlowStep("sent");
-    }, 900);
+    }, 1200);
     waTimersRef.current.push(t1);
 
     const t2 = window.setTimeout(() => {
@@ -2083,6 +2083,16 @@ export function ThreeUICoreHub3DStage({
             setWaFlowStep("resolved");
             setPetambakStatusText("Petambak (Klik Aksi)");
             setGameToast(`✅ 2 Aerator aktif kencang di ${targetLabel}, suhu kembali stabil!`);
+            const tCoolDown = window.setTimeout(() => {
+              setPonds((prev) =>
+                prev.map((p, idx) =>
+                  targetIndices.includes(idx)
+                    ? { ...p, aeratorCount: 1, aeratorSpeed: 1 }
+                    : p
+                )
+              );
+            }, 1400);
+            waTimersRef.current.push(tCoolDown);
           }
         }, 210);
         waTimersRef.current.push(iv);
@@ -2144,7 +2154,7 @@ export function ThreeUICoreHub3DStage({
         setPetambakStatusText("🔋 Mamang menuju Genset / Baterai...");
         applyCameraPreset("petambak_arena");
       }
-    }, 1400);
+    }, 1700);
     waTimersRef.current.push(t2);
   }, [activeV2Scenario, applyCameraPreset, clearWaTimers, targetScope, waFlowStep, walkPetambakTo]);
 
@@ -4071,11 +4081,10 @@ export function ThreeUICoreHub3DStage({
       );
       cablesGroup.add(airHoseMesh);
 
-      // AAA Physical Aquaculture Water Surface Shader (pH tint, Turbidity, Low DO, Fresnel & Caustics)
+      // AAA Physical Aquaculture Water Surface Shader (pH tint, Turbidity, Fresnel & Caustics)
       const waterUniforms = {
         uTime: { value: 0 },
         uFault: { value: 0 },
-        uLowDo: { value: 0 },
         uTurbidity: { value: 0 },
         uPhShift: { value: 0 },
       };
@@ -4093,7 +4102,6 @@ export function ThreeUICoreHub3DStage({
         fragmentShader: `
           uniform float uTime;
           uniform float uFault;
-          uniform float uLowDo;
           uniform float uTurbidity;
           uniform float uPhShift;
           varying vec2 vUv;
@@ -4106,13 +4114,11 @@ export function ThreeUICoreHub3DStage({
             vec3 turbid = mix(vec3(0.32, 0.24, 0.12), vec3(0.48, 0.37, 0.20), wave * 0.4 + caustic * 0.4);
             vec3 acid = vec3(0.76, 0.16, 0.16);
             vec3 alk = vec3(0.48, 0.16, 0.72);
-            vec3 lowDo = mix(vec3(0.34, 0.31, 0.12), vec3(0.62, 0.52, 0.22), wave * 0.5 + caustic * 0.5);
             vec3 fault = mix(vec3(0.22, 0.38, 0.14), vec3(0.45, 0.58, 0.22), wave * 0.5 + caustic * 0.5);
 
             vec3 col = mix(healthy, turbid, clamp(uTurbidity, 0.0, 1.0));
             col = mix(col, acid, clamp(-uPhShift, 0.0, 1.0) * 0.74);
             col = mix(col, alk, clamp(uPhShift, 0.0, 1.0) * 0.74);
-            col = mix(col, lowDo, uLowDo * 0.7);
             col = mix(col, fault, uFault * 0.65);
 
             float fresnel = pow(clamp(r, 0.0, 1.0), 2.4) * 0.22;
@@ -4620,7 +4626,6 @@ export function ThreeUICoreHub3DStage({
     let smoothNight = 0;
     let smoothComfort = 1;
     let smoothOutage = 0;
-    let smoothLowDo = 0;
     let smoothFault = 0;
 
     const pondObstacles = pondPositions.map((p) => ({ x: p.x, z: p.z, r: 1.34 }));
@@ -5148,7 +5153,6 @@ export function ThreeUICoreHub3DStage({
         smoothNight = lerp(smoothNight, isNightScenario ? 1 : 0, k);
         smoothComfort = lerp(smoothComfort, lightingModeRef.current === "comfort" ? 1 : 0, k);
         smoothOutage = lerp(smoothOutage, scId === "power_outage" ? 1 : 0, k);
-        smoothLowDo = 0;
         smoothFault = lerp(smoothFault, scId === "mud_watchdog" && !mossCleanedRef.current ? 1 : 0, k);
 
         skyUniforms.uNight.value = smoothNight;
@@ -5305,7 +5309,6 @@ export function ThreeUICoreHub3DStage({
 
           p.waterMat.uniforms.uTime.value = elapsed;
           p.waterMat.uniforms.uFault.value = pState.mossy ? 1 : 0;
-          p.waterMat.uniforms.uLowDo.value = smoothLowDo;
           p.waterMat.uniforms.uTurbidity.value = clamp((pState.turbidityNtu - 18) / 110, 0, 1);
           p.waterMat.uniforms.uPhShift.value = pState.ph < 6.4 ? -(6.4 - pState.ph) : pState.ph > 8.4 ? pState.ph - 8.4 : 0;
 
@@ -6506,23 +6509,9 @@ export function ThreeUICoreHub3DStage({
         )}
       </div>
 
-      {/* Interactive "Bilas Sensor Sekarang!" Mini-Game Button when Sensor is Mossy */}
-      {scenarioId === "mud_watchdog" && !mossCleaned && (
-        <div className="absolute bottom-[146px] left-1/2 -translate-x-1/2 z-30">
-          <button
-            type="button"
-            onClick={handleCleanMoss}
-            className="inline-flex items-center gap-2 rounded-full bg-[#229150] text-white border border-[#8CE0A9] px-5 py-2 text-[13px] font-bold shadow-2xl hover:bg-[#1C7A43]"
-          >
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
-            <span>Klik untuk Bilas Lumut Sensor Kolam 2</span>
-          </button>
-        </div>
-      )}
-
       {/* Proximity Action Button when Petambak walks onto a Station */}
-      {nearbyStationPhase !== null && !selectedHotspot && !(scenarioId === "mud_watchdog" && !mossCleaned) && (
-        <div className="absolute bottom-[146px] left-1/2 -translate-x-1/2 z-20">
+      {nearbyStationPhase !== null && !selectedHotspot && (
+        <div className="absolute bottom-[184px] left-1/2 -translate-x-1/2 z-20">
           <button
             type="button"
             onClick={() => handleJumpStation(nearbyStationPhase)}
@@ -6534,10 +6523,61 @@ export function ThreeUICoreHub3DStage({
       )}
 
       {/* ===================================================================== */}
-      {/* FLOATING BOTTOM ACTION BAR: JOYSTICK + LONCAT + SCENARIOS (MOBILE+PC) */}
+      {/* FLOATING BOTTOM ACTION BAR: 5 TARGET KOLAM + JOYSTICK + SCENARIOS     */}
       {/* ===================================================================== */}
       <div className="pointer-events-none absolute bottom-0 inset-x-0 z-20 px-2.5 sm:px-5 pb-[max(0.55rem,env(safe-area-inset-bottom))]">
         <div className="pointer-events-auto rounded-2xl bg-[#0E1E1C]/94 border border-[#284B46] shadow-2xl backdrop-blur-md px-2.5 sm:px-3.5 py-2 flex flex-col gap-1.5">
+          {/* Row 0: 5 Tombol Target Kolam (Semua Kolam 1-4 & Kolam 1/2/3/4) + Reset Normal */}
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[#1f493b]/80 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="group"
+            aria-label="Pilih Target Kolam Simulasi (5 Tombol)"
+          >
+            <span className="hidden md:inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-[#6ee7b7] shrink-0 mr-0.5">
+              Target Kolam:
+            </span>
+            <button
+              type="button"
+              onClick={() => setTargetScope("all")}
+              aria-pressed={targetScope === "all"}
+              className={`min-h-[34px] shrink-0 rounded-xl px-2.5 py-1 text-[11.5px] font-extrabold border transition-colors whitespace-nowrap ${
+                targetScope === "all"
+                  ? "bg-[#15803d] border-[#4ade80] text-white shadow-sm"
+                  : "bg-[#0f241d] border-[#2d5a4b] text-[#d1fae5] hover:bg-[#1e473a]"
+              }`}
+            >
+              [1] Semua Kolam (1–4)
+            </button>
+            {([0, 1, 2, 3] as const).map((idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setTargetScope(idx)}
+                aria-pressed={targetScope === idx}
+                className={`min-h-[34px] shrink-0 rounded-xl px-2.5 py-1 text-[11.5px] font-bold border transition-colors whitespace-nowrap ${
+                  targetScope === idx
+                    ? "bg-[#15803d] border-[#4ade80] text-white shadow-sm"
+                    : "bg-[#0f241d] border-[#2d5a4b] text-[#d1fae5] hover:bg-[#1e473a]"
+                }`}
+              >
+                [{idx + 2}] Kolam {idx + 1}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setBubbleTarget({ kind: "petambak" })}
+              className="min-h-[34px] shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-bold bg-[#16352b] hover:bg-[#1e473a] border border-[#34d399]/60 text-[#a7f3d0] whitespace-nowrap ml-auto"
+            >
+              🧑‍🌾 Menu Petambak
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectScenario("normal")}
+              className="min-h-[34px] shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-bold bg-[#14532d] hover:bg-[#166534] border border-[#4ade80]/70 text-[#dcfce7] whitespace-nowrap"
+            >
+              ☀️ Reset Normal
+            </button>
+          </div>
           {/* Row 1: Thumb Joystick + Touch Loncat Button + Horizontal-Scroll Scenario Strip on Mobile */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 shrink-0">
