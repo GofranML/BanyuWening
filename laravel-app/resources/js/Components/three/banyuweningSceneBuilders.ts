@@ -38,6 +38,18 @@ export interface GensetBatteryUnitRig {
   faceplateTex: any;
 }
 
+export type DosingTankKey = "ph_up" | "ph_down" | "molasses";
+
+export interface DosingTanksStationRig {
+  group: any;
+  tankGroups: Record<DosingTankKey, any>;
+  ledMats: Record<DosingTankKey, any>;
+  pipeMats: Record<DosingTankKey, any>;
+  curves: Record<DosingTankKey, any[]>;
+  flowInsts: Record<DosingTankKey, any>;
+  textures: any[];
+}
+
 export interface WeatherAndEffectsPool {
   rainInst: any;
   rainDrops: Array<{ x: number; y: number; z: number; speed: number }>;
@@ -372,19 +384,64 @@ export function buildPetambakProps(
   rinseBottle.visible = false;
   petambakRig.lowerArmR.add(rinseBottle);
 
-  // Yellow Scrubbing Brush / Sponge Cloth held in Right Hand (Storyboard V2 Sensor Lumutan)
+  // Realistic Long-Handled Scrubbing Brush held in Right Hand (Storyboard V2 Sensor Lumutan)
   const cleanBrush = new THREE.Group();
-  cleanBrush.position.set(0, -0.25, 0.11);
-  const brushHandle = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.042, 0.068),
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 })
-  );
-  const brushBristles = new THREE.Mesh(
-    new THREE.BoxGeometry(0.105, 0.036, 0.062),
-    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.92 })
-  );
-  brushBristles.position.y = -0.036;
-  cleanBrush.add(brushHandle, brushBristles);
+  cleanBrush.position.set(0, -0.24, 0.08);
+
+  const woodHandleMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.58 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.38 });
+  const bristleMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.88 });
+  const foamMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.25,
+    transparent: true,
+    opacity: 0.88,
+  });
+
+  // Ergonomic wooden handle extending forward out of the hand
+  const handleShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.019, 0.26, 10), woodHandleMat);
+  handleShaft.rotation.x = Math.PI / 2;
+  handleShaft.position.set(0, 0, 0.04);
+  const handleGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.095, 10), gripMat);
+  handleGrip.rotation.x = Math.PI / 2;
+  handleGrip.position.set(0, 0, -0.04);
+  const hangRing = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.004, 6, 12), mats.aluminumMat);
+  hangRing.position.set(0, 0, -0.10);
+
+  // Curved yellow-orange brush head block + rounded front nose
+  const brushHead = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.030, 0.135), headMat);
+  brushHead.position.set(0, 0.004, 0.19);
+  const brushNose = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.030, 12), headMat);
+  brushNose.position.set(0, 0.004, 0.255);
+
+  cleanBrush.add(handleShaft, handleGrip, hangRing, brushHead, brushNose);
+
+  // 20 individual visible bristle tufts (4x5 grid) protruding downward
+  for (let gx = 0; gx < 4; gx++) {
+    for (let gz = 0; gz < 5; gz++) {
+      const bx = (gx - 1.5) * 0.021;
+      const bz = 0.135 + gz * 0.028;
+      const tuft = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0085, 0.052, 6), bristleMat);
+      tuft.position.set(bx, -0.034, bz);
+      tuft.rotation.z = (gx - 1.5) * 0.08;
+      tuft.rotation.x = (gz - 2) * 0.06;
+      cleanBrush.add(tuft);
+    }
+  }
+
+  // Soap-foam accent bubbles near bristle tips
+  const foamCoords: Array<[number, number, number]> = [
+    [-0.032, -0.055, 0.22],
+    [0.028, -0.052, 0.17],
+    [0.005, -0.058, 0.25],
+  ];
+  for (const [fx, fy, fz] of foamCoords) {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), foamMat);
+    bubble.position.set(fx, fy, fz);
+    cleanBrush.add(bubble);
+  }
+
   cleanBrush.visible = false;
   petambakRig.lowerArmR.add(cleanBrush);
 
@@ -585,4 +642,205 @@ export function buildWeatherAndEffectPools(
     espProcRingMesh,
     espProcRingMat,
   };
+}
+
+/**
+ * 5. 3 Dedicated Chemical Dosing Storage Tanks (pH Up, pH Down, Molasses) + 3 Distribution Pipes to 4 Ponds
+ */
+export function buildDosingTanksStation(
+  THREE: any,
+  pondPositions: any[],
+  mats: {
+    concreteMat: any;
+    blackPlasticMat: any;
+    aluminumMat: any;
+    contactShadowMat: any;
+  }
+): DosingTanksStationRig {
+  const group = new THREE.Group();
+  const textures: any[] = [];
+
+  // Raised concrete plinth platform on the left side behind Kolam 1 (-4.05, -0.78, -0.55)
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.85, 1.25), mats.contactShadowMat);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(-4.05, -0.774, -0.55);
+  group.add(shadow);
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.10, 0.92), mats.concreteMat);
+  plinth.position.set(-4.05, -0.73, -0.55);
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  const tankSpecs: Array<{
+    key: DosingTankKey;
+    x: number;
+    colorHex: number;
+    pipeHex: number;
+    title: string;
+    subtitle: string;
+    headerColor: string;
+  }> = [
+    {
+      key: "ph_up",
+      x: -3.25,
+      colorHex: 0x10b981,
+      pipeHex: 0x10b981,
+      title: "PENAIK pH",
+      subtitle: "CAIRAN pH UP",
+      headerColor: "#10b981",
+    },
+    {
+      key: "ph_down",
+      x: -4.05,
+      colorHex: 0x38bdf8,
+      pipeHex: 0x38bdf8,
+      title: "PENURUN pH",
+      subtitle: "CAIRAN pH DOWN",
+      headerColor: "#38bdf8",
+    },
+    {
+      key: "molasses",
+      x: -4.85,
+      colorHex: 0xd97706,
+      pipeHex: 0xd97706,
+      title: "MOLASE",
+      subtitle: "PENJERNIH AIR",
+      headerColor: "#f59e0b",
+    },
+  ];
+
+  const tankGroups = {} as Record<DosingTankKey, any>;
+  const ledMats = {} as Record<DosingTankKey, any>;
+  const pipeMats = {} as Record<DosingTankKey, any>;
+  const curves = {} as Record<DosingTankKey, any[]>;
+  const flowInsts = {} as Record<DosingTankKey, any>;
+
+  const tankGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.14,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.34,
+    clearcoat: 0.9,
+  });
+
+  tankSpecs.forEach((spec, modeIdx) => {
+    const tGrp = new THREE.Group();
+    tGrp.position.set(spec.x, -0.68, -0.55);
+
+    // Bottom & top steel collar rings
+    const botCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.295, 0.06, 20), mats.blackPlasticMat);
+    botCollar.position.y = 0.03;
+    const topCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.285, 0.06, 20), mats.blackPlasticMat);
+    topCollar.position.y = 0.78;
+    tGrp.add(botCollar, topCollar);
+
+    // Translucent outer tank cylinder
+    const outerCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.265, 0.74, 20), tankGlassMat);
+    outerCyl.position.y = 0.41;
+    outerCyl.castShadow = true;
+    tGrp.add(outerCyl);
+
+    // Colored inner liquid cylinder
+    const liquidMat = new THREE.MeshStandardMaterial({
+      color: spec.colorHex,
+      emissive: spec.colorHex,
+      emissiveIntensity: 0.22,
+      roughness: 0.22,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const liquidCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.56, 18), liquidMat);
+    liquidCyl.position.y = 0.33;
+    tGrp.add(liquidCyl);
+
+    // Top peristaltic dosing pump motor + glowing LED
+    const pumpBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.18), mats.blackPlasticMat);
+    pumpBox.position.set(0, 0.89, 0);
+    pumpBox.castShadow = true;
+    const pumpRotor = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12), mats.aluminumMat);
+    pumpRotor.rotation.x = Math.PI / 2;
+    pumpRotor.position.set(0, 0.89, 0.095);
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: spec.colorHex,
+      emissive: spec.colorHex,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    });
+    const ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), ledMat);
+    ledMesh.position.set(0.075, 0.94, 0.092);
+    tGrp.add(pumpBox, pumpRotor, ledMesh);
+
+    // Crisp front canvas signboard
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = 96;
+    const ctx = cv.getContext("2d")!;
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.fillStyle = spec.headerColor;
+    ctx.fillRect(6, 6, 244, 42);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 24px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(spec.title, 128, 35);
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText(spec.subtitle, 128, 76);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.encoding = THREE.sRGBEncoding;
+    textures.push(tex);
+
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.17, 0.022),
+      new THREE.MeshBasicMaterial({ map: tex })
+    );
+    signBoard.position.set(0, 0.44, 0.275);
+    tGrp.add(signBoard);
+
+    group.add(tGrp);
+    tankGroups[spec.key] = tGrp;
+    ledMats[spec.key] = ledMat;
+
+    // 3 Color-Coded Distribution Pipes from this tank to all 4 ponds' dosing nozzles
+    const pipeMat = new THREE.MeshStandardMaterial({
+      color: spec.pipeHex,
+      emissive: spec.pipeHex,
+      emissiveIntensity: 0.12,
+      roughness: 0.35,
+      metalness: 0.15,
+    });
+    pipeMats[spec.key] = pipeMat;
+    const modeCurves: any[] = [];
+    const headerZ = 0.28 + modeIdx * 0.085;
+    const headerY = -0.69 + modeIdx * 0.022;
+
+    for (let i = 0; i < pondPositions.length; i++) {
+      const end = pondPositions[i];
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(spec.x, -0.52, -0.27),
+        new THREE.Vector3(spec.x, headerY, headerZ),
+        new THREE.Vector3(end.x + 0.36, headerY, headerZ),
+        new THREE.Vector3(end.x + 0.36, headerY, end.z - 0.85),
+        new THREE.Vector3(end.x + 0.36, end.y + 0.43, end.z - 0.58),
+      ]);
+      modeCurves.push(curve);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.015, 6, false), pipeMat);
+      group.add(tube);
+    }
+    curves[spec.key] = modeCurves;
+
+    // Flowing liquid beads (24 total = 6 beads x 4 ponds) along this tank's pipe
+    const flowInst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.032, 8, 6),
+      new THREE.MeshBasicMaterial({ color: spec.colorHex }),
+      24
+    );
+    flowInst.visible = false;
+    group.add(flowInst);
+    flowInsts[spec.key] = flowInst;
+  });
+
+  return { group, tankGroups, ledMats, pipeMats, curves, flowInsts, textures };
 }

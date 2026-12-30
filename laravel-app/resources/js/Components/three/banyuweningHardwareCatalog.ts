@@ -326,6 +326,9 @@ export type HotspotAnchorType =
   | "pond_underwater"
   | "pond_basin"
   | "pond_aerator"
+  | "tank_ph_up"
+  | "tank_ph_down"
+  | "tank_molasses"
   | "pond_fish"
   | "feed_storage"
   | "cloud_signal"
@@ -1137,6 +1140,66 @@ export const HARDWARE_HOTSPOTS: HardwareHotspotSpec[] = [
     plainDetail:
       "Dapat dikontrol otomatis oleh ML Random Forest maupun manual override dari Bubble Menu kolam.",
     relatedScenario: "temp_hot",
+    showPin: true,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "tank_ph_up",
+    designator: "Tabung Penaik pH",
+    categoryLabel: "TANGKI DOSING OTOMATIS",
+    shortLabel: "Tabung Penyimpanan Cairan Penaik pH (pH Up)",
+    board: "pond",
+    anchorType: "tank_ph_up",
+    localPos: [0, 1.05, 0],
+    cameraPreset: "petambak_arena",
+    petambakTarget: [-3.25, 0.55],
+    mainFunction:
+      "Menyimpan cairan penaik pH (pH Up) yang dialirkan otomatis melalui pipa hijau ke nozzle dosing di 4 kolam saat air terlalu asam.",
+    clientPitch:
+      "Saat Bot WA menerima perintah 'Naikkan pH', pompa dosing langsung mengalirkan cairan dari tabung ini ke kolam target tanpa perlu takar manual.",
+    plainDetail:
+      "Terhubung langsung ke 4 kolam lewat pipa khusus Penaik pH dengan aliran terkontrol otomatis.",
+    relatedScenario: "ph_acid",
+    showPin: true,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "tank_ph_down",
+    designator: "Tabung Penurun pH",
+    categoryLabel: "TANGKI DOSING OTOMATIS",
+    shortLabel: "Tabung Penyimpanan Cairan Penurun pH (pH Down)",
+    board: "pond",
+    anchorType: "tank_ph_down",
+    localPos: [0, 1.05, 0],
+    cameraPreset: "petambak_arena",
+    petambakTarget: [-4.05, 0.55],
+    mainFunction:
+      "Menyimpan cairan penurun pH (pH Down) yang dialirkan otomatis melalui pipa biru ke nozzle dosing di 4 kolam saat air terlalu basa.",
+    clientPitch:
+      "Mencegah lonjakan amonia beracun akibat pH tinggi dengan injeksi cairan penurun pH presisi lewat perintah Bot WA.",
+    plainDetail:
+      "Terhubung ke seluruh 4 kolam melalui pipa khusus Penurun pH yang terpisah agar cairan tidak tercampur.",
+    relatedScenario: "ph_alkaline",
+    showPin: true,
+    requiresBoxOpen: false,
+  },
+  {
+    id: "tank_molasses",
+    designator: "Tabung Molase",
+    categoryLabel: "TANGKI DOSING OTOMATIS",
+    shortLabel: "Tabung Penyimpanan Cairan Molase",
+    board: "pond",
+    anchorType: "tank_molasses",
+    localPos: [0, 1.05, 0],
+    cameraPreset: "petambak_arena",
+    petambakTarget: [-4.85, 0.55],
+    mainFunction:
+      "Menyimpan cairan molase penjernih air yang dialirkan melalui pipa amber ke nozzle dosing di 4 kolam saat air keruh.",
+    clientPitch:
+      "Menjernihkan air keruh dan menstabilkan mikroba baik di kolam secara otomatis begitu petambak klik 'Alirkan Cairan Molase' di pop-up WA.",
+    plainDetail:
+      "Memiliki jalur pipa sendiri menuju nozzle tiap kolam sehingga dosis molase cepat merata.",
+    relatedScenario: "turbid_dirty",
     showPin: true,
     requiresBoxOpen: false,
   },

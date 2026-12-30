@@ -47,11 +47,13 @@ import {
   disposePbrPack,
 } from "./banyuweningPbrTextures";
 import {
+  buildDosingTanksStation,
   buildEnhancedFiveSensorsRig,
   buildFeedStorageStation,
   buildGensetBatteryUnit,
   buildPetambakProps,
   buildWeatherAndEffectPools,
+  type DosingTankKey,
   type FiveSensorRig,
 } from "./banyuweningSceneBuilders";
 import {
@@ -1983,7 +1985,13 @@ export function ThreeUICoreHub3DStage({
       onScenarioChange?.(id);
 
       if (id === "manual_feeding") {
-        handleFeedPonds([pIdx]);
+        const pondIndices =
+          targetPondIdx !== undefined
+            ? [targetPondIdx]
+            : targetScope === "all"
+            ? [0, 1, 2, 3]
+            : [targetScope];
+        handleFeedPonds(pondIndices);
         return;
       }
       if (id === "ota_update") {
@@ -4499,6 +4507,17 @@ export function ThreeUICoreHub3DStage({
     });
     rootGroup.add(gensetUnit.group);
     tagInteractive(gensetUnit.group, "ups_oring");
+
+    const dosingTanks = buildDosingTanksStation(THREE, pondPositions, {
+      concreteMat,
+      blackPlasticMat,
+      aluminumMat,
+      contactShadowMat,
+    });
+    rootGroup.add(dosingTanks.group);
+    tagInteractive(dosingTanks.tankGroups.ph_up, "tank_ph_up");
+    tagInteractive(dosingTanks.tankGroups.ph_down, "tank_ph_down");
+    tagInteractive(dosingTanks.tankGroups.molasses, "tank_molasses");
     const fxPool = buildWeatherAndEffectPools(THREE, scene, coreHubPcbLayer, cloudGroup);
 
     // Raycaster
@@ -4628,7 +4647,12 @@ export function ThreeUICoreHub3DStage({
     let smoothOutage = 0;
     let smoothFault = 0;
 
-    const pondObstacles = pondPositions.map((p) => ({ x: p.x, z: p.z, r: 1.34 }));
+    const pondObstacles = [
+      ...pondPositions.map((p) => ({ x: p.x, z: p.z, r: 1.34 })),
+      { x: -3.25, z: -0.55, r: 0.62 },
+      { x: -4.05, z: -0.55, r: 0.62 },
+      { x: -4.85, z: -0.55, r: 0.62 },
+    ];
 
     const drawFrame = (now: number) => {
       if (disposed) return;
@@ -4936,8 +4960,14 @@ export function ThreeUICoreHub3DStage({
               if (now - actState.stageStartedAt > 850) {
                 actState.stage = "WALK_TARGET";
                 actState.stageStartedAt = now;
-                const tp = pondPositions[targetIdx];
-                walkPetambakTo(tp.x, tp.z - 1.25, false);
+                const feedWalkPts: Array<[number, number]> = [
+                  [-3.85, 1.35],
+                  [-1.32, 2.05],
+                  [1.32, 2.05],
+                  [3.85, 1.35],
+                ];
+                const [fx, fz] = feedWalkPts[targetIdx] ?? [-1.32, 2.05];
+                walkPetambakTo(fx, fz, false);
                 setPetambakStatusText(`🚶 Membawa Pakan ke Kolam ${targetIdx + 1}...`);
               }
             } else if (actState.stage === "WALK_TARGET") {
@@ -4978,9 +5008,16 @@ export function ThreeUICoreHub3DStage({
                 if (actState.queueIdx + 1 < act.pondIndices.length) {
                   actState.queueIdx += 1;
                   actState.stage = "WALK_TARGET";
-                  const nextTp = pondPositions[act.pondIndices[actState.queueIdx]];
-                  walkPetambakTo(nextTp.x, nextTp.z - 1.25, false);
-                  setPetambakStatusText(`🚶 Lanjut ke Kolam ${act.pondIndices[actState.queueIdx] + 1}...`);
+                  const nextIdx = act.pondIndices[actState.queueIdx];
+                  const feedWalkPts: Array<[number, number]> = [
+                    [-3.85, 1.35],
+                    [-1.32, 2.05],
+                    [1.32, 2.05],
+                    [3.85, 1.35],
+                  ];
+                  const [nx, nz] = feedWalkPts[nextIdx] ?? [-1.32, 2.05];
+                  walkPetambakTo(nx, nz, false);
+                  setPetambakStatusText(`🚶 Lanjut beri makan Kolam ${nextIdx + 1}...`);
                 } else {
                   actState.active = null;
                   actState.stage = "IDLE";
@@ -5496,6 +5533,39 @@ export function ThreeUICoreHub3DStage({
           updateCatfishSwim(fish, tailPhase, swimAmp, turnBend);
         }
 
+        // 3 Dosing Storage Tanks & 3 Distribution Pipes Flow Animation (pH Up, pH Down, Molasses)
+        const dosingKeys: DosingTankKey[] = ["ph_up", "ph_down", "molasses"];
+        for (const dKey of dosingKeys) {
+          const activeForMode = livePonds.some((p) => p.dosingMode === dKey);
+          dosingTanks.ledMats[dKey].emissiveIntensity = activeForMode
+            ? 1.6 + 0.6 * Math.sin(elapsed * 10)
+            : 0.25;
+          dosingTanks.pipeMats[dKey].emissiveIntensity = activeForMode ? 0.85 : 0.12;
+          const flowInst = dosingTanks.flowInsts[dKey];
+          flowInst.visible = activeForMode;
+          if (activeForMode) {
+            const modeCurves = dosingTanks.curves[dKey];
+            for (let fi = 0; fi < 24; fi++) {
+              const pIdx = fi % 4;
+              if (livePonds[pIdx]?.dosingMode !== dKey) {
+                dummyObj.scale.setScalar(0.0001);
+                dummyObj.position.set(0, -10, 0);
+                dummyObj.updateMatrix();
+                flowInst.setMatrixAt(fi, dummyObj.matrix);
+                continue;
+              }
+              const slot = Math.floor(fi / 4) / 6;
+              const u = clamp(((elapsed * 0.72 + slot) % 1 + 1) % 1, 0.002, 0.998);
+              modeCurves[pIdx].getPointAt(u, tmpVec);
+              dummyObj.position.copy(tmpVec);
+              dummyObj.scale.setScalar(0.85 + 0.35 * Math.sin(u * Math.PI));
+              dummyObj.updateMatrix();
+              flowInst.setMatrixAt(fi, dummyObj.matrix);
+            }
+            flowInst.instanceMatrix.needsUpdate = true;
+          }
+        }
+
         // Data Packets along cables
         const pktSpeed = aeratorBoosting ? 0.68 : scId === "power_outage" ? 0.42 : 0.34;
         for (let i = 0; i < packetCount; i++) {
@@ -5672,6 +5742,12 @@ export function ThreeUICoreHub3DStage({
             pondActors[1].group.localToWorld(tmpVec);
           } else if (hs.anchorType === "pond_aerator") {
             aeratorPumpGrp.localToWorld(tmpVec.set(0, 0.45, 0));
+          } else if (hs.anchorType === "tank_ph_up") {
+            dosingTanks.tankGroups.ph_up.localToWorld(tmpVec);
+          } else if (hs.anchorType === "tank_ph_down") {
+            dosingTanks.tankGroups.ph_down.localToWorld(tmpVec);
+          } else if (hs.anchorType === "tank_molasses") {
+            dosingTanks.tankGroups.molasses.localToWorld(tmpVec);
           } else if (hs.anchorType === "cloud_signal") {
             cloudGroup.localToWorld(tmpVec);
           } else if (hs.anchorType === "feed_storage") {
@@ -5840,6 +5916,7 @@ export function ThreeUICoreHub3DStage({
       voltTex.dispose();
       waCardTex.dispose();
       gensetUnit.faceplateTex.dispose();
+      dosingTanks.textures.forEach((t: any) => t.dispose?.());
       signTextures.forEach((t) => t.dispose?.());
       petambak.textures.forEach((t) => t.dispose?.());
       envRT.dispose();
